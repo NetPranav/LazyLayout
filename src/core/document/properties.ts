@@ -204,7 +204,7 @@ const CAP_OPTIONS = ["none", "round", "square", "lineArrow", "triangleArrow", "r
  * and parameter names are in `core/render/fxStack.ts`; defaults here are neutral (a new effect is written with its own
  * starting values by `layer.addEffect`).
  */
-const FX_TYPE_OPTIONS = ["none", "blur", "glow", "dropShadow", "colorAdjust", "displacement", "noise", "halftone", "goo"] as const;
+const FX_TYPE_OPTIONS = ["none", "blur", "glow", "dropShadow", "colorAdjust", "displacement", "noise", "halftone"] as const;
 /**
  * Property links (Phase 76): up to 8 per layer, one numbered slot each. A link makes one of this layer's properties follow a
  * property of another layer (or of this one): `link.N.target` is the property path it drives, `link.N.source` the layer id
@@ -303,8 +303,6 @@ function fxSlotDefs(): Record<string, Def> {
     out[at("spacing")] = ranged(px(12, null, "paint", VISUAL), { min: 3, max: 80 });
     out[at("reach")] = ranged(px(180, null, "paint", VISUAL), { min: 10, max: 1200 });
     out[at("gap")] = ranged(num(0.3, null, "paint", VISUAL), { min: 0, max: 1 });
-    // Goo: how far apart shapes still melt together
-    out[at("melt")] = ranged(px(14, null, "paint", VISUAL), { min: 1, max: 80 });
   }
   return out;
 }

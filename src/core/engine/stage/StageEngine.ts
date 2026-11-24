@@ -9,7 +9,7 @@ import { ParityMonitor, parityEnabled } from "./parity";
 import type { AdapterHost, EngineAdapter } from "./types";
 import { ScrollDriver, type ScrollHost } from "../../scroll/ScrollDriver";
 import { BindingDriver, type BindingDriverHost } from "./BindingDriver";
-import { boundLayerIds, copiedLayerIds } from "./styleWrites";
+import { boundLayerIds, copiedLayerIds, parentedLayerIds } from "./styleWrites";
 import { StateDriver, type StateDriverHost } from "./StateDriver";
 import { VariantDriver, type VariantDriverHost } from "./VariantDriver";
 import { LayoutDriver, type LayoutDriverHost } from "./LayoutDriver";
@@ -155,7 +155,7 @@ export function installStageEngine(renderer: StageRenderer, options: StageEngine
     else adapter.setInputs({ bound: bound ?? undefined });
   };
   const syncBoundLayers = () => {
-    if (adapter instanceof StageAdapters) adapter.setBoundLayers(new Set([...(options.bindings ? boundLayerIds(getDocument()) : []), ...copiedLayerIds(getDocument()), ...(options.states ? stateLayerIds(getDocument()) : [])]));
+    if (adapter instanceof StageAdapters) adapter.setBoundLayers(new Set([...(options.bindings ? boundLayerIds(getDocument()) : []), ...copiedLayerIds(getDocument()), ...parentedLayerIds(getDocument()), ...(options.states ? stateLayerIds(getDocument()) : [])]));
   };
   syncBoundLayers();
   let scrollWasLive = false;

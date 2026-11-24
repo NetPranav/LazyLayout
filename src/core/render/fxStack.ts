@@ -24,10 +24,10 @@ import type { PropReader } from "./compositing";
  */
 
 export const FX_SLOTS = 8;
-export const FX_TYPES = ["blur", "glow", "dropShadow", "colorAdjust", "displacement", "noise", "halftone", "goo"] as const;
+export const FX_TYPES = ["blur", "glow", "dropShadow", "colorAdjust", "displacement", "noise", "halftone"] as const;
 export type FxType = (typeof FX_TYPES)[number];
 
-export const FX_LABELS: Record<FxType, string> = { blur: "Blur", glow: "Glow", dropShadow: "Drop shadow", colorAdjust: "Colour adjust", displacement: "Displacement", noise: "Noise", halftone: "Halftone (follows the pointer)", goo: "Goo (shapes melt together)" };
+export const FX_LABELS: Record<FxType, string> = { blur: "Blur", glow: "Glow", dropShadow: "Drop shadow", colorAdjust: "Colour adjust", displacement: "Displacement", noise: "Noise", halftone: "Halftone (follows the pointer)" };
 
 /** The parameters each effect has (the rest of a slot's properties are ignored for it). */
 export const FX_PARAMS: Record<FxType, readonly string[]> = {
@@ -38,7 +38,6 @@ export const FX_PARAMS: Record<FxType, readonly string[]> = {
   displacement: ["scale", "frequency", "seed"],
   noise: ["amount", "size", "seed"],
   halftone: ["spacing", "reach", "gap"],
-  goo: ["melt"],
 };
 
 /** What a new effect starts with (`layer.addEffect`), so adding one shows something. */
@@ -50,14 +49,13 @@ export const FX_DEFAULTS: Record<FxType, Readonly<Record<string, number | string
   displacement: { scale: 20, frequency: 0.02, seed: 1 },
   noise: { amount: 0.3, size: 1, seed: 1 },
   halftone: { spacing: 12, reach: 180, gap: 0.3 },
-  goo: { melt: 14 },
 };
 
 /** The path of one parameter of one slot. */
 export const fxPath = (slot: number, param: string): string => `fx.${slot}.${param}`;
 export const isFxPath = (path: string): boolean => path.startsWith("fx.");
 /** Every property of one slot, for clearing it. */
-export const FX_SLOT_PARAMS = ["type", "enabled", "radius", "intensity", "x", "y", "opacity", "color", "brightness", "contrast", "saturate", "hueRotate", "scale", "frequency", "seed", "amount", "size", "spacing", "reach", "gap", "melt"] as const;
+export const FX_SLOT_PARAMS = ["type", "enabled", "radius", "intensity", "x", "y", "opacity", "color", "brightness", "contrast", "saturate", "hueRotate", "scale", "frequency", "seed", "amount", "size", "spacing", "reach", "gap"] as const;
 
 export interface FxEffect {
   slot: number;
@@ -97,7 +95,7 @@ const colourOf = (e: FxEffect, fallback: string): string => {
 const withOpacity = (colour: string, opacity: number): string => (opacity >= 1 ? colour : `color-mix(in srgb, ${colour} ${round(clamp(opacity, 0, 1) * 100)}%, transparent)`);
 
 /** Whether an effect is drawn by an SVG filter (the rest are CSS). */
-export const isSvgEffect = (type: FxType): boolean => type === "displacement" || type === "noise" || type === "halftone" || type === "goo";
+export const isSvgEffect = (type: FxType): boolean => type === "displacement" || type === "noise" || type === "halftone";
 
 /** The CSS `filter` functions one effect makes, or none when it would change nothing. */
 export function fxCssFunctions(e: FxEffect): string[] {
@@ -179,7 +177,6 @@ export function fxFilterSpec(layerId: string, e: FxEffect): FxFilterSpec | null 
     };
   }
   if (e.type === "halftone") return halftoneFilterSpec(layerId, id, e);
-  if (e.type === "goo") return gooFilterSpec(id, e);
   return null;
 }
 
@@ -229,28 +226,6 @@ function halftoneFilterSpec(layerId: string, id: string, e: FxEffect): FxFilterS
       { tag: "feComposite", attrs: { in: "dots", in2: "spot", operator: "arithmetic", k2: S, k4: round(0.5 + 0.1 * S), "data-ll-halftone-k": round(gap * S), result: "t" } },
       { tag: "feColorMatrix", attrs: { in: "t", type: "matrix", values: "0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  1 0 0 0 0", result: "m" } },
       { tag: "feComposite", attrs: { in: "SourceGraphic", in2: "m", operator: "in" } },
-    ],
-  };
-}
-
-/**
- * Goo: the shapes inside the layer melt together where they come near each other, and pull apart in a neck as they
- * separate, like drops of liquid. The layer is blurred by `melt` px and its alpha thresholded back to a hard edge
- * (`GOO_SHARPNESS`), which joins shapes closer than about the blur; the layer itself is drawn over that silhouette. A
- * round shape's thresholded edge lies just inside its own, so every shape keeps its own crisp edge (a rim, a highlight)
- * and only the joins between shapes are new.
- */
-export const GOO_SHARPNESS = 40;
-function gooFilterSpec(id: string, e: FxEffect): FxFilterSpec {
-  const melt = clamp(num(e, "melt", 14), 1, 80);
-  const S = GOO_SHARPNESS;
-  return {
-    id,
-    region: Math.ceil(melt * 3),
-    primitives: [
-      { tag: "feGaussianBlur", attrs: { in: "SourceGraphic", stdDeviation: round(melt), result: "b" } },
-      { tag: "feColorMatrix", attrs: { in: "b", type: "matrix", values: `1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 ${S} ${round(-S * 0.5)}`, result: "g" } },
-      { tag: "feMerge", attrs: {}, children: [{ tag: "feMergeNode", attrs: { in: "g" } }, { tag: "feMergeNode", attrs: { in: "SourceGraphic" } }] },
     ],
   };
 }

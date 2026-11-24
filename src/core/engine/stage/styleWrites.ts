@@ -1,3 +1,4 @@
+import { getLayerParentRef } from "../../geometry/parentTransforms";
 import { sequenceGrid, sequencePosition } from "../../render/sequence";
 import { sheenBackground, variationSettings } from "../../text/axis";
 import type { MotionDocument } from "../../document/schema";
@@ -50,6 +51,9 @@ export function animatedPaths(doc: MotionDocument, layerId: string): Set<string>
   if (own) for (const expr of readExpressions(own)) if (expr.enabled) paths.add(expr.target);
   // Design track D4: and a property a binding drives (the pointer or scroll may move it).
   for (const b of Object.values(doc.bindings ?? {})) if (b.enabled && b.target.kind === "property" && b.target.on.kind === "layer" && b.target.on.ref === layerId) paths.add(b.target.path);
+  // Phase 73: a layer with a transform parent has its transform written every frame (the parent may move)
+  const parent = getLayerParentRef(doc.layers[layerId]);
+  if (parent && doc.layers[parent]) paths.add("transform.x");
   // Design track D15: a layer with states has every property a state sets written (a state may be on, or easing in or out).
   for (const state of Object.values(doc.states ?? {})) if (state.layerId === layerId) for (const k of Object.keys(state.props)) paths.add(k);
   return paths;
@@ -59,6 +63,19 @@ export function animatedPaths(doc: MotionDocument, layerId: string): Set<string>
 export function boundLayerIds(doc: MotionDocument): Set<string> {
   const out = new Set<string>();
   for (const b of Object.values(doc.bindings ?? {})) if (b.enabled && b.target.kind === "property" && b.target.on.kind === "layer") out.add(b.target.on.ref);
+  return out;
+}
+
+/**
+ * Layers with a transform parent (Phase 73, the pick whip): the kernel draws them every frame, because the parent may be
+ * moved by anything (keyframes, the pointer, the scroll) and only the kernel puts the parent's pose and the layer's together.
+ */
+export function parentedLayerIds(doc: MotionDocument): Set<string> {
+  const out = new Set<string>();
+  for (const layer of Object.values(doc.layers)) {
+    const parent = getLayerParentRef(layer);
+    if (parent && doc.layers[parent]) out.add(layer.id);
+  }
   return out;
 }
 
@@ -81,6 +98,7 @@ export function animatedLayers(doc: MotionDocument): Map<string, Set<string>> {
   for (const layer of Object.values(doc.layers)) if (hasFx(layer.properties, layer.motionBlur === true || speedEffectsOn(layer.properties)) || hasLinks(layer.properties) || hasExpressions(layer.properties) || followsPath(layer.properties)) layerIds.add(layer.id);
   for (const b of Object.values(doc.bindings ?? {})) if (b.enabled && b.target.kind === "property" && b.target.on.kind === "layer") layerIds.add(b.target.on.ref);
   for (const state of Object.values(doc.states ?? {})) layerIds.add(state.layerId);
+  for (const id of parentedLayerIds(doc)) layerIds.add(id);
   for (const [source, targets] of mattesOf(doc)) {
     layerIds.add(source);
     for (const id of targets) layerIds.add(id);
