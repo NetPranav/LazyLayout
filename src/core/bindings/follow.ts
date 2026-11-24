@@ -24,6 +24,8 @@ export interface FollowOptions {
   axis: "both" | "x" | "y";
   /** The fastest it moves, in px a second, on each axis (0 or unset: no limit). Below the pointer's speed it falls behind. */
   maxSpeed?: number;
+  /** 0–1: how far it overshoots the pointer and swings back, like jelly (0: it eases in). Uses the lag as its time. */
+  bounce?: number;
 }
 export const DEFAULT_FOLLOW: FollowOptions = { pin: "center", lag: 0.15, offsetX: 0, offsetY: 0, axis: "both" };
 
@@ -74,7 +76,9 @@ export function followDrafts(layerId: string, box: PageBox, options: FollowOptio
     operators.push({ op: "component", axis }, { op: "add", x: Math.round((axis === "x" ? local.x : local.y) * 1e6) / 1e6 });
     // a top speed first (it falls behind a fast pointer), then the lag (it eases in)
     if (options.maxSpeed && options.maxSpeed > 0) operators.push({ op: "slew", rate: options.maxSpeed });
-    if (lag > 0) operators.push({ op: "smooth", tau: lag });
+    const bounce = Math.min(0.95, Math.max(0, options.bounce ?? 0));
+    if (lag > 0 && bounce > 0) operators.push({ op: "spring", spring: { bounce, time: Math.max(0.05, lag * 4) } });
+    else if (lag > 0) operators.push({ op: "smooth", tau: lag });
     return {
       expr: { signal: { kind: "pointerIn", channel: "px", space: "page" }, operators },
       target: { kind: "property", on: { kind: "layer", ref: layerId }, path: axis === "x" ? "transform.x" : "transform.y" },

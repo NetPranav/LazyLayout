@@ -24,10 +24,10 @@ import type { PropReader } from "./compositing";
  */
 
 export const FX_SLOTS = 8;
-export const FX_TYPES = ["blur", "glow", "dropShadow", "colorAdjust", "displacement", "noise", "halftone", "alphaThreshold"] as const;
+export const FX_TYPES = ["blur", "glow", "dropShadow", "colorAdjust", "displacement", "noise", "halftone", "alphaThreshold", "edgeOnly", "shine", "refract", "colorSplit"] as const;
 export type FxType = (typeof FX_TYPES)[number];
 
-export const FX_LABELS: Record<FxType, string> = { blur: "Blur", glow: "Glow", dropShadow: "Drop shadow", colorAdjust: "Colour adjust", displacement: "Displacement", noise: "Noise", halftone: "Halftone (follows the pointer)", alphaThreshold: "Alpha threshold" };
+export const FX_LABELS: Record<FxType, string> = { blur: "Blur", glow: "Glow", dropShadow: "Drop shadow", colorAdjust: "Colour adjust", displacement: "Displacement", noise: "Noise", halftone: "Halftone (follows the pointer)", alphaThreshold: "Alpha threshold", edgeOnly: "Edge only", shine: "Shine", refract: "Refract (bend at the edges)", colorSplit: "Colour split" };
 
 /** The parameters each effect has (the rest of a slot's properties are ignored for it). */
 export const FX_PARAMS: Record<FxType, readonly string[]> = {
@@ -39,6 +39,10 @@ export const FX_PARAMS: Record<FxType, readonly string[]> = {
   noise: ["amount", "size", "seed"],
   halftone: ["spacing", "reach", "gap"],
   alphaThreshold: ["cut", "softness"],
+  edgeOnly: ["width", "feather"],
+  shine: ["angle", "height", "size", "shininess", "strength", "lightOnly"],
+  refract: ["strength", "width"],
+  colorSplit: ["spread", "angle"],
 };
 
 /** What a new effect starts with (`layer.addEffect`), so adding one shows something. */
@@ -51,13 +55,17 @@ export const FX_DEFAULTS: Record<FxType, Readonly<Record<string, number | string
   noise: { amount: 0.3, size: 1, seed: 1 },
   halftone: { spacing: 12, reach: 180, gap: 0.3 },
   alphaThreshold: { cut: 0.5, softness: 0.1 },
+  edgeOnly: { width: 8, feather: 4 },
+  shine: { angle: 225, height: 45, size: 10, shininess: 20, strength: 1, lightOnly: 0 },
+  refract: { strength: 40, width: 20 },
+  colorSplit: { spread: 2, angle: 0 },
 };
 
 /** The path of one parameter of one slot. */
 export const fxPath = (slot: number, param: string): string => `fx.${slot}.${param}`;
 export const isFxPath = (path: string): boolean => path.startsWith("fx.");
 /** Every property of one slot, for clearing it. */
-export const FX_SLOT_PARAMS = ["type", "enabled", "radius", "intensity", "x", "y", "opacity", "color", "brightness", "contrast", "saturate", "hueRotate", "scale", "frequency", "seed", "amount", "size", "spacing", "reach", "gap", "cut", "softness"] as const;
+export const FX_SLOT_PARAMS = ["type", "enabled", "radius", "intensity", "x", "y", "opacity", "color", "brightness", "contrast", "saturate", "hueRotate", "scale", "frequency", "seed", "amount", "size", "spacing", "reach", "gap", "cut", "softness", "width", "angle", "height", "shininess", "strength", "lightOnly", "feather", "spread"] as const;
 
 export interface FxEffect {
   slot: number;
@@ -97,7 +105,7 @@ const colourOf = (e: FxEffect, fallback: string): string => {
 const withOpacity = (colour: string, opacity: number): string => (opacity >= 1 ? colour : `color-mix(in srgb, ${colour} ${round(clamp(opacity, 0, 1) * 100)}%, transparent)`);
 
 /** Whether an effect is drawn by an SVG filter (the rest are CSS). */
-export const isSvgEffect = (type: FxType): boolean => type === "displacement" || type === "noise" || type === "halftone" || type === "alphaThreshold";
+export const isSvgEffect = (type: FxType): boolean => type === "displacement" || type === "noise" || type === "halftone" || type === "alphaThreshold" || type === "edgeOnly" || type === "shine" || type === "refract" || type === "colorSplit";
 
 /** The CSS `filter` functions one effect makes, or none when it would change nothing. */
 export function fxCssFunctions(e: FxEffect): string[] {
@@ -180,6 +188,10 @@ export function fxFilterSpec(layerId: string, e: FxEffect): FxFilterSpec | null 
   }
   if (e.type === "halftone") return halftoneFilterSpec(layerId, id, e);
   if (e.type === "alphaThreshold") return alphaThresholdSpec(id, e);
+  if (e.type === "edgeOnly") return edgeOnlySpec(id, e);
+  if (e.type === "shine") return shineSpec(id, e);
+  if (e.type === "refract") return refractSpec(id, e);
+  if (e.type === "colorSplit") return colorSplitSpec(id, e);
   return null;
 }
 
@@ -247,6 +259,105 @@ export function alphaThresholdSpec(id: string, e: FxEffect): FxFilterSpec {
     id,
     region: 0,
     primitives: [{ tag: "feColorMatrix", attrs: { in: "SourceGraphic", type: "matrix", values: `1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 ${round(k)} ${round(-(cut - w / 2) * k)}` } }],
+  };
+}
+
+/**
+ * Edge only: keeps a band `width` px wide along the inside of the layer's edge and clears the middle, so a filled shape
+ * becomes its own outline in its own colours. After Blur and Alpha threshold it outlines the joined shape, necks and all.
+ */
+export function edgeOnlySpec(id: string, e: FxEffect): FxFilterSpec {
+  const width = clamp(num(e, "width", 8), 0.5, 200);
+  const soft = clamp(num(e, "feather", 4), 0, 100);
+  return {
+    id,
+    region: 0,
+    primitives: [
+      { tag: "feMorphology", attrs: { in: "SourceAlpha", operator: "erode", radius: round(width), result: "inner" } },
+      ...(soft > 0 ? [{ tag: "feGaussianBlur" as const, attrs: { in: "inner", stdDeviation: round(soft), result: "inner" } }] : []),
+      { tag: "feComposite", attrs: { in: "SourceGraphic", in2: "inner", operator: "out" } },
+    ],
+  };
+}
+
+/**
+ * Shine: a soft white highlight inside every lobe of the layer's shape, on the side the light comes from (`angle`, in
+ * degrees: 225 is the top left), as on a glossy drop. The shape minus itself moved `size` px away from the light leaves a
+ * crescent on the lit side of each lobe, whatever its size; its thickest middle is kept (`shininess` keeps less), moved in
+ * from the rim (a higher `height` moves it further in), softened and laid on in white. `lightOnly` 1 draws the highlight
+ * alone (to lay it over other layers).
+ */
+export function shineSpec(id: string, e: FxEffect): FxFilterSpec {
+  const size = clamp(num(e, "size", 10), 0.5, 100);
+  const strength = clamp(num(e, "strength", 1), 0, 10);
+  const lightOnly = num(e, "lightOnly", 0) >= 0.5;
+  const t = 0.35 + 0.5 * Math.min(1, clamp(num(e, "shininess", 20), 1, 128) / 128);
+  const inset = size * (0.2 + clamp(num(e, "height", 45), 0, 90) / 90);
+  const a = (num(e, "angle", 225) * Math.PI) / 180;
+  const ux = Math.cos(a);
+  const uy = Math.sin(a);
+  const k = 10;
+  return {
+    id,
+    region: 0,
+    primitives: [
+      { tag: "feOffset", attrs: { in: "SourceAlpha", dx: round(-ux * size), dy: round(-uy * size), result: "away" } },
+      { tag: "feComposite", attrs: { in: "SourceAlpha", in2: "away", operator: "out", result: "crescent" } },
+      { tag: "feGaussianBlur", attrs: { in: "crescent", stdDeviation: round(size * 0.45), result: "cb" } },
+      { tag: "feColorMatrix", attrs: { in: "cb", type: "matrix", values: `0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 ${k} ${round(-t * k)}`, result: "core" } },
+      { tag: "feOffset", attrs: { in: "core", dx: round(-ux * inset), dy: round(-uy * inset), result: "inset" } },
+      { tag: "feGaussianBlur", attrs: { in: "inset", stdDeviation: round(Math.max(0.5, size * 0.2)), result: "soft" } },
+      { tag: "feFlood", attrs: { "flood-color": "#ffffff", "flood-opacity": round(Math.min(1, strength)), result: "white" } },
+      { tag: "feComposite", attrs: { in: "white", in2: "soft", operator: "in", result: "spot" } },
+      { tag: "feComposite", attrs: { in: "spot", in2: "SourceAlpha", operator: "in", result: "lit" } },
+      ...(lightOnly ? [] : [{ tag: "feMerge" as const, attrs: {}, children: [{ tag: "feMergeNode" as const, attrs: { in: "SourceGraphic" } }, { tag: "feMergeNode" as const, attrs: { in: "lit" } }] }]),
+    ],
+  };
+}
+
+/**
+ * Refract: bends what the layer shows near its edges, as a curved glass or a drop of water does: the slope of its own
+ * (blurred) shape pushes each pixel's sample towards the middle, so content swells towards the rim. `width` is how far in
+ * from the edge the bend reaches; `strength` how far it pushes, in px (below 0 it pinches instead of swelling).
+ */
+export function refractSpec(id: string, e: FxEffect): FxFilterSpec {
+  const width = clamp(num(e, "width", 20), 1, 200);
+  const strength = clamp(num(e, "strength", 40), -400, 400);
+  return {
+    id,
+    region: 0,
+    primitives: [
+      { tag: "feGaussianBlur", attrs: { in: "SourceAlpha", stdDeviation: round(width), result: "h" } },
+      // the slope across (red) and down (green) of the blurred shape, 0.5 where it is flat
+      { tag: "feConvolveMatrix", attrs: { in: "h", order: 3, kernelMatrix: "-1 0 1 -2 0 2 -1 0 1", divisor: 1, bias: 0.5, preserveAlpha: "true", edgeMode: "duplicate", result: "gx" } },
+      { tag: "feConvolveMatrix", attrs: { in: "h", order: 3, kernelMatrix: "-1 -2 -1 0 0 0 1 2 1", divisor: 1, bias: 0.5, preserveAlpha: "true", edgeMode: "duplicate", result: "gy" } },
+      { tag: "feColorMatrix", attrs: { in: "gx", type: "matrix", values: "0 0 0 1 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0 1", result: "rx" } },
+      { tag: "feColorMatrix", attrs: { in: "gy", type: "matrix", values: "0 0 0 0 0  0 0 0 1 0  0 0 0 0 0  0 0 0 0 1", result: "gy2" } },
+      { tag: "feComposite", attrs: { in: "rx", in2: "gy2", operator: "arithmetic", k2: 1, k3: 1, result: "map" } },
+      { tag: "feDisplacementMap", attrs: { in: "SourceGraphic", in2: "map", scale: round(-strength), xChannelSelector: "R", yChannelSelector: "G", result: "bent" } },
+      { tag: "feComposite", attrs: { in: "bent", in2: "SourceAlpha", operator: "in" } },
+    ],
+  };
+}
+
+/** Colour split: red moves `spread` px one way along `angle` and blue the other, as a lens's colour fringes do. */
+export function colorSplitSpec(id: string, e: FxEffect): FxFilterSpec {
+  const amount = clamp(num(e, "spread", 2), 0, 50);
+  const a = (num(e, "angle", 0) * Math.PI) / 180;
+  const dx = round(amount * Math.cos(a));
+  const dy = round(amount * Math.sin(a));
+  return {
+    id,
+    region: Math.ceil(amount),
+    primitives: [
+      { tag: "feColorMatrix", attrs: { in: "SourceGraphic", type: "matrix", values: "1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0", result: "r0" } },
+      { tag: "feOffset", attrs: { in: "r0", dx, dy, result: "r" } },
+      { tag: "feColorMatrix", attrs: { in: "SourceGraphic", type: "matrix", values: "0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0", result: "g" } },
+      { tag: "feColorMatrix", attrs: { in: "SourceGraphic", type: "matrix", values: "0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0", result: "b0" } },
+      { tag: "feOffset", attrs: { in: "b0", dx: -dx, dy: -dy, result: "b" } },
+      { tag: "feBlend", attrs: { in: "r", in2: "g", mode: "screen", result: "rg" } },
+      { tag: "feBlend", attrs: { in: "rg", in2: "b", mode: "screen" } },
+    ],
   };
 }
 

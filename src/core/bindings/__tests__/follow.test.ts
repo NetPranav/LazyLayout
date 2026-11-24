@@ -65,6 +65,15 @@ describe("Follow (D6)", () => {
     assert.equal(run(60, 2), 800);
   });
 
+  it("a bounce overshoots the pointer, then settles on it", () => {
+    const rt = createBindingRuntime(bindings({ ...DEFAULT_FOLLOW, pin: "center", lag: 0.15, bounce: 0.5 }), host);
+    rt.step({ time: 0, dt: 1 / 60, seed: 0, read: () => [box.x + 100, box.y + 50] as Value });
+    let most = -Infinity, x = 0;
+    for (let i = 1; i <= 240; i++) { x = rt.step({ time: i / 60, dt: 1 / 60, seed: 0, read: () => [box.x + 100 + 300, box.y + 50] as Value }).get("L")!.get("transform.x")!; most = Math.max(most, x); }
+    assert.ok(most > 310, `overshoots (${most})`);
+    assert.ok(Math.abs(x - 300) < 1, `settles (${x})`);
+  });
+
   it("one axis leaves the other alone", () => {
     const out = createBindingRuntime(bindings({ ...DEFAULT_FOLLOW, axis: "x", lag: 0 }), host).step(frame(300, 300, 0)).get("L")!;
     assert.ok(out.has("transform.x"));

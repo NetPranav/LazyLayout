@@ -95,6 +95,7 @@ export const DrivenBySection: React.FC<InspectorSectionProps> = ({ selectedId, i
   const [pin, setPin] = useState<PresetPinName>(DEFAULT_FOLLOW.pin);
   const [lag, setLag] = useState(DEFAULT_FOLLOW.lag);
   const [maxSpeed, setMaxSpeed] = useState(0);
+  const [bounce, setBounce] = useState(0);
   const [offX, setOffX] = useState(0);
   const [offY, setOffY] = useState(0);
   const [followNote, setFollowNote] = useState("");
@@ -108,7 +109,9 @@ export const DrivenBySection: React.FC<InspectorSectionProps> = ({ selectedId, i
     setLagOf(selectedId);
     const f = bindingsOf(selectedId).find((b) => b.name === FOLLOW_NAME);
     const s = f?.expr.operators?.find((o) => o.op === "smooth") as { tau?: number } | undefined;
-    setLag(f ? (s?.tau ?? 0) : DEFAULT_FOLLOW.lag);
+    const sp = f?.expr.operators?.find((o) => o.op === "spring") as { spring?: { bounce?: number; time?: number } } | undefined;
+    setLag(f ? (s?.tau ?? (sp?.spring?.time !== undefined ? sp.spring.time / 4 : 0)) : DEFAULT_FOLLOW.lag);
+    setBounce(sp?.spring?.bounce ?? 0);
     const m = f?.expr.operators?.find((o) => o.op === "slew") as { rate?: number } | undefined;
     setMaxSpeed(m?.rate ?? 0);
   }
@@ -158,7 +161,7 @@ export const DrivenBySection: React.FC<InspectorSectionProps> = ({ selectedId, i
       setFollowNote("The layer is not on the page right now.");
       return;
     }
-    setDriversNamed(selectedId, FOLLOW_NAME, followDrafts(selectedId, m.box, { pin, lag, offsetX: offX, offsetY: offY, axis: "both", maxSpeed }, m.pose), "Follow pointer");
+    setDriversNamed(selectedId, FOLLOW_NAME, followDrafts(selectedId, m.box, { pin, lag, offsetX: offX, offsetY: offY, axis: "both", maxSpeed, bounce }, m.pose), "Follow pointer");
     setFollowNote("");
   };
   const look = () => {
@@ -275,6 +278,9 @@ export const DrivenBySection: React.FC<InspectorSectionProps> = ({ selectedId, i
       </OptionRow>
       <OptionRow label="Max speed">
         <NumberField size="sm" aria-label="Follow max speed" title="The fastest the layer moves, in px a second; slower than the pointer and it falls behind, then catches up. 0 is no limit." value={maxSpeed} min={0} step={50} onChange={(v) => setMaxSpeed(Math.max(0, v))} />
+      </OptionRow>
+      <OptionRow label="Bounce">
+        <NumberField size="sm" aria-label="Follow bounce" title="0–1: how far the layer overshoots the pointer and swings back, like jelly. 0 eases in without overshooting." value={bounce} min={0} max={0.95} step={0.05} onChange={(v) => setBounce(Math.min(0.95, Math.max(0, v)))} />
       </OptionRow>
       <OptionRow label="Offset">
         <div className="ll:grid ll:grid-cols-2 ll:gap-1.5 ll:w-full">

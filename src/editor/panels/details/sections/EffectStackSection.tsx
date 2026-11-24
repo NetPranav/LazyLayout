@@ -44,6 +44,14 @@ const PARAM: Record<string, { label: string; min?: number; max?: number; step: n
   reach: { label: "Reach", min: 10, max: 1200, step: 5, title: "How far round the pointer the dots spread, in pixels." },
   gap: { label: "Gap", min: 0, max: 100, step: 5, percent: true, title: "How small the dots get under the pointer: more leaves more space between them." },
   cut: { label: "Cut", min: 0, max: 100, step: 5, percent: true, title: "How opaque a pixel must be to become solid; less than this becomes clear." },
+  width: { label: "Width", min: 0.5, max: 200, step: 1, title: "How wide, in pixels: the band along the edge (Edge only) or how far in from the edge the bend reaches (Refract)." },
+  angle: { label: "Angle", min: -360, max: 360, step: 15, title: "Which way, in degrees: where the light comes from (Shine) or the line the colours split along (Colour split)." },
+  height: { label: "Height", min: 0, max: 90, step: 5, title: "How high the light is, in degrees: low lights only the edge facing it, 90 lights from straight above." },
+  shininess: { label: "Shininess", min: 1, max: 128, step: 1, title: "How small and sharp the highlight is: more is glossier." },
+  strength: { label: "Strength", min: -400, max: 400, step: 1, title: "How strong: the light's brightness (Shine) or how far the bend pushes, in pixels (Refract; below 0 it shrinks instead)." },
+  feather: { label: "Feather", min: 0, max: 100, step: 1, title: "How soft the inner side of the band is, in pixels." },
+  spread: { label: "Spread", min: 0, max: 50, step: 0.5, title: "How far apart red and blue move, in pixels." },
+  lightOnly: { label: "Light only", min: 0, max: 1, step: 1, title: "1 draws only the light, to lay it over other layers; 0 draws the layer lit." },
   softness: { label: "Softness", min: 0, max: 100, step: 1, percent: true, title: "How wide the soft band at the edge is: 0 is a hard edge." },
 };
 const clamp = (v: number, min?: number, max?: number) => Math.min(max ?? Infinity, Math.max(min ?? -Infinity, v));

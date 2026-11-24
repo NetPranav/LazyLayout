@@ -204,7 +204,7 @@ const CAP_OPTIONS = ["none", "round", "square", "lineArrow", "triangleArrow", "r
  * and parameter names are in `core/render/fxStack.ts`; defaults here are neutral (a new effect is written with its own
  * starting values by `layer.addEffect`).
  */
-const FX_TYPE_OPTIONS = ["none", "blur", "glow", "dropShadow", "colorAdjust", "displacement", "noise", "halftone", "alphaThreshold"] as const;
+const FX_TYPE_OPTIONS = ["none", "blur", "glow", "dropShadow", "colorAdjust", "displacement", "noise", "halftone", "alphaThreshold", "edgeOnly", "shine", "refract", "colorSplit"] as const;
 /**
  * Property links (Phase 76): up to 8 per layer, one numbered slot each. A link makes one of this layer's properties follow a
  * property of another layer (or of this one): `link.N.target` is the property path it drives, `link.N.source` the layer id
@@ -306,6 +306,15 @@ function fxSlotDefs(): Record<string, Def> {
     // Alpha threshold: where solid begins, and how wide the soft band at the edge is
     out[at("cut")] = ranged(num(0.5, null, "paint", VISUAL), { min: 0, max: 1 });
     out[at("softness")] = ranged(num(0.1, null, "paint", VISUAL), { min: 0, max: 1 });
+    // Edge only, Shine, Refract, Colour split
+    out[at("width")] = ranged(px(8, null, "paint", VISUAL), { min: 0.5, max: 200 });
+    out[at("angle")] = ranged(num(0, null, "paint", VISUAL), { min: -360, max: 360 });
+    out[at("height")] = ranged(num(45, null, "paint", VISUAL), { min: 0, max: 90 });
+    out[at("shininess")] = ranged(num(20, null, "paint", VISUAL), { min: 1, max: 128 });
+    out[at("strength")] = ranged(num(1, null, "paint", VISUAL), { min: -400, max: 400 });
+    out[at("lightOnly")] = ranged(num(0, null, "paint", VISUAL), { min: 0, max: 1 });
+    out[at("feather")] = ranged(px(4, null, "paint", VISUAL), { min: 0, max: 100 });
+    out[at("spread")] = ranged(px(2, null, "paint", VISUAL), { min: 0, max: 50 });
   }
   return out;
 }

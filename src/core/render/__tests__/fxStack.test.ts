@@ -98,7 +98,7 @@ describe("Phase 75: the rules explain each effect's route", () => {
     for (const type of FX_TYPES) {
       const route = routeEffect(type);
       assert.ok(route.reason.length > 40, type);
-      assert.equal(route.backend === "svg", type === "displacement" || type === "noise" || type === "halftone" || type === "alphaThreshold", type);
+      assert.equal(route.backend === "svg", type === "displacement" || type === "noise" || type === "halftone" || type === "alphaThreshold" || type === "edgeOnly" || type === "shine" || type === "refract" || type === "colorSplit", type);
     }
     assert.deepEqual(routeStack(["blur", "noise"]).map((r) => [r.type, r.backend]), [["blur", "css"], ["noise", "svg"]]);
     assert.equal(MOTION_BLUR_ROUTE.backend, "svg");
@@ -330,3 +330,37 @@ describe("Alpha threshold", () => {
   });
 });
 
+
+describe("Edge only, Shine, Refract and Colour split (parts for liquid glass)", () => {
+  const tags = (type: FxEffect["type"], params: FxEffect["params"] = {}) => fxFilterSpec("lay_1", effect(type, params))!.primitives.map((p) => p.tag);
+  it("are SVG steps, each made of plain filter primitives", () => {
+    for (const t of ["edgeOnly", "shine", "refract", "colorSplit"] as const) assert.equal(routeEffect(t).backend, "svg", t);
+    assert.deepEqual(tags("edgeOnly", { feather: 0 }), ["feMorphology", "feComposite"]);
+    assert.deepEqual(tags("edgeOnly"), ["feMorphology", "feGaussianBlur", "feComposite"]);
+    assert.ok(tags("refract").includes("feDisplacementMap"));
+    assert.deepEqual(tags("colorSplit").filter((t) => t === "feOffset").length, 2);
+  });
+  it("edge only keeps a band as wide as asked, outside the shrunk shape", () => {
+    const spec = fxFilterSpec("lay_1", effect("edgeOnly", { width: 12, feather: 0 }))!;
+    assert.equal(spec.primitives[0].attrs.radius, 12);
+    assert.equal(spec.primitives[1].attrs.operator, "out");
+  });
+  it("shine moves its light-side crescent away from the light, and light only leaves the layer out", () => {
+    const spec = fxFilterSpec("lay_1", effect("shine", { size: 10, angle: 180 }))!;
+    // light from the left (180°): the copy moves right, so the crescent is on the left
+    assert.ok(Number(spec.primitives[0].attrs.dx) > 0);
+    assert.equal(spec.primitives.at(-1)!.tag, "feMerge");
+    assert.notEqual(fxFilterSpec("lay_1", effect("shine", { lightOnly: 1 }))!.primitives.at(-1)!.tag, "feMerge");
+  });
+  it("refract swells for a positive strength and pinches for a negative one", () => {
+    const scale = (s: number) => Number(fxFilterSpec("lay_1", effect("refract", { strength: s }))!.primitives.find((p) => p.tag === "feDisplacementMap")!.attrs.scale);
+    assert.equal(scale(30), -30);
+    assert.equal(scale(-30), 30);
+  });
+  it("colour split moves red and blue the opposite ways along the angle", () => {
+    const spec = fxFilterSpec("lay_1", effect("colorSplit", { spread: 3, angle: 90 }))!;
+    const offs = spec.primitives.filter((p) => p.tag === "feOffset").map((p) => [Number(p.attrs.dx), Number(p.attrs.dy)]);
+    assert.ok(Math.abs(offs[0][0]) < 1e-6 && offs[0][1] === 3);
+    assert.ok(Math.abs(offs[1][0]) < 1e-6 && offs[1][1] === -3);
+  });
+});
