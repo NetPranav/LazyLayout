@@ -100,6 +100,14 @@ export const DrivenBySection: React.FC<InspectorSectionProps> = ({ selectedId, i
   const [depth, setDepth] = useState(0.3);
   const [cursorShift, setCursorShift] = useState(0);
   const [readoutOpen, setReadoutOpen] = useState(false);
+  // the Lag field shows the selected layer's own follow lag, so "Update follow" keeps it unless it is changed
+  const [lagOf, setLagOf] = useState<string | null>(null);
+  if (selectedId && lagOf !== selectedId) {
+    setLagOf(selectedId);
+    const f = bindingsOf(selectedId).find((b) => b.name === FOLLOW_NAME);
+    const s = f?.expr.operators?.find((o) => o.op === "smooth") as { tau?: number } | undefined;
+    setLag(f ? (s?.tau ?? 0) : DEFAULT_FOLLOW.lag);
+  }
   if (!selectedId || isMulti) return null;
   void bindings;
   const mine = bindingsOf(selectedId);
