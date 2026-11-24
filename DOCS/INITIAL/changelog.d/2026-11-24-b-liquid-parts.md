@@ -6,3 +6,4 @@
 
 ### Fixed
 - A layer whose **Parent** is moved by the pointer (or the scroll) now moves with it on the canvas, exactly as much as its parent does.
+- **Follow the pointer** measures where a layer rests, not where the pointer last moved it, so **Update follow** after a Motion preview keeps the layer's place.

@@ -145,8 +145,11 @@ export const DrivenBySection: React.FC<InspectorSectionProps> = ({ selectedId, i
     // the box the layer fills before it is turned or scaled (a shape's own svg has no offsetWidth; its client size is the same)
     const w = el.offsetWidth || el.clientWidth || parseFloat(el.getAttribute("width") ?? "") || r.width / k / pose.scaleX;
     const h = el.offsetHeight || el.clientHeight || parseFloat(el.getAttribute("height") ?? "") || r.height / k / pose.scaleY;
-    const cx = (r.left + r.width / 2 - pr.left) / k;
-    const cy = (r.top + r.height / 2 - pr.top) / k;
+    // where it rests: take off the move its drivers have put on it (the pointer moved it in Motion), keep its own offset
+    const own = (path: string) => { const v = layer?.properties[path]; return typeof v === "number" ? v : 0; };
+    const driven = mine.some((b) => b.target.kind === "property" && (b.target.path === "transform.x" || b.target.path === "transform.y"));
+    const cx = (r.left + r.width / 2 - pr.left) / k - (driven ? m.e - own("transform.x") : 0);
+    const cy = (r.top + r.height / 2 - pr.top) / k - (driven ? m.f - own("transform.y") : 0);
     return { box: { x: cx - w / 2, y: cy - h / 2, width: w, height: h }, pose };
   };
   const follow = () => {
