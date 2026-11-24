@@ -34,6 +34,8 @@ const SIGNALS: Record<string, SignalChoice> = {
   pointerX: { label: "Pointer, left to right", hint: "0 at the left edge of the page, 1 at the right", signal: { kind: "pointerIn", channel: "uv", space: "page" }, pre: [{ op: "component", axis: "x" }], range: [0, 1], unit: "" },
   pointerY: { label: "Pointer, top to bottom", hint: "0 at the top of the page, 1 at the bottom", signal: { kind: "pointerIn", channel: "uv", space: "page" }, pre: [{ op: "component", axis: "y" }], range: [0, 1], unit: "" },
   speed: { label: "Pointer speed", hint: "How fast the pointer moves, in px per second", signal: { kind: "pointer", channel: "speed" }, pre: [], range: [0, 2000], unit: "px/s" },
+  speedX: { label: "Pointer speed across", hint: "How fast the pointer moves left or right, in px per second (either way)", signal: { kind: "pointer", channel: "velocity" }, pre: [{ op: "component", axis: "x" }, { op: "abs" }], range: [0, 2000], unit: "px/s" },
+  speedY: { label: "Pointer speed up and down", hint: "How fast the pointer moves up or down, in px per second (either way)", signal: { kind: "pointer", channel: "velocity" }, pre: [{ op: "component", axis: "y" }, { op: "abs" }], range: [0, 2000], unit: "px/s" },
   scroll: { label: "Scroll", hint: "How far the page is scrolled, 0 at the top to 1 at the bottom (the editor does not measure scroll yet)", signal: { kind: "scroll", channel: "progress" }, pre: [], range: [0, 1], unit: "" },
   view: { label: "Section in view", hint: "How far a section has scrolled through the screen: 0 as it enters at the bottom, 1 as it leaves at the top (a section of the page you choose below)", signal: { kind: "view", layer: "", channel: "progress" }, pre: [], range: [0, 1], unit: "" },
   hover: { label: "Pointer over a layer", hint: "1 while the pointer is over the layer you choose, 0 when it is not, easing over 80 ms", signal: { kind: "layerState", channel: "hover", layer: "" }, pre: [], range: [0, 1], unit: "" },
@@ -52,6 +54,8 @@ const PROPERTIES: Record<string, PropertyChoice> = {
   y: { label: "Position Y", path: "transform.y", out: [0, 200] },
   rotate: { label: "Rotation", path: "transform.rotate", out: [0, 360] },
   scale: { label: "Scale", path: "transform.scale", out: [1, 1.5] },
+  scaleX: { label: "Scale X (width)", path: "transform.scaleX", out: [1, 1.3] },
+  scaleY: { label: "Scale Y (height)", path: "transform.scaleY", out: [1, 1.3] },
   opacity: { label: "Opacity", path: "appearance.opacity", out: [0, 1] },
   cssvar: { label: "CSS variable", path: "", out: [0, 1] },
 };
@@ -59,7 +63,13 @@ const PROPERTY_OPTIONS = Object.entries(PROPERTIES).map(([value, p]) => ({ value
 
 const PIN_LABEL: Record<PresetPinName, string> = { topLeft: "Top left", top: "Top", topRight: "Top right", left: "Left", center: "Center", right: "Right", bottomLeft: "Bottom left", bottom: "Bottom", bottomRight: "Bottom right" };
 
-const labelOf = (b: { expr: { signal: Signal }; target: { kind: string; path?: string; name?: string } }): string => {
+const labelOf = (b: { expr: { signal: Signal; operators?: readonly Operator[] }; target: { kind: string; path?: string; name?: string } }): string => {
+  // the two speed axes share one signal; the first operator says which axis
+  const axis = (b.expr.operators ?? []).find((o) => o.op === "component") as { axis?: string } | undefined;
+  if (b.expr.signal.kind === "pointer" && "channel" in b.expr.signal && b.expr.signal.channel === "velocity" && b.target.kind !== "cssvar") {
+    const prop = Object.values(PROPERTIES).find((p) => p.path === b.target.path);
+    return `${(axis?.axis === "y" ? SIGNALS.speedY : SIGNALS.speedX).label} → ${prop?.label ?? b.target.path ?? b.target.kind}`;
+  }
   if (b.target.kind === "cssvar") {
     const sg = Object.values(SIGNALS).find((x) => "layer" in x.signal ? x.signal.kind === b.expr.signal.kind : JSON.stringify(x.signal) === JSON.stringify(b.expr.signal));
     return `${sg?.label ?? "Signal"} → --${b.target.name}`;
