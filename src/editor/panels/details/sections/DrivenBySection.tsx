@@ -39,6 +39,7 @@ const SIGNALS: Record<string, SignalChoice> = {
   scroll: { label: "Scroll", hint: "How far the page is scrolled, 0 at the top to 1 at the bottom (the editor does not measure scroll yet)", signal: { kind: "scroll", channel: "progress" }, pre: [], range: [0, 1], unit: "" },
   view: { label: "Section in view", hint: "How far a section has scrolled through the screen: 0 as it enters at the bottom, 1 as it leaves at the top (a section of the page you choose below)", signal: { kind: "view", layer: "", channel: "progress" }, pre: [], range: [0, 1], unit: "" },
   hover: { label: "Pointer over a layer", hint: "1 while the pointer is over the layer you choose, 0 when it is not, easing over 80 ms", signal: { kind: "layerState", channel: "hover", layer: "" }, pre: [], range: [0, 1], unit: "" },
+  distanceFrom: { label: "Distance from this layer to another", hint: "How far this layer's centre is from the centre of the layer you choose, in px, as both move", signal: { kind: "proximity", layer: "", from: "", measure: "center" }, pre: [], range: [0, 200], unit: "px" },
   proximity: { label: "Distance to a layer", hint: "How far the pointer is from the edge of the layer you choose, in px (0 when over it)", signal: { kind: "proximity", layer: "" }, pre: [], range: [0, 400], unit: "px" },
   time: { label: "Time", hint: "Seconds on the timeline", signal: { kind: "time" }, pre: [], range: [0, 10], unit: "s" },
 };
@@ -75,7 +76,7 @@ const labelOf = (b: { expr: { signal: Signal; operators?: readonly Operator[] };
     return `${sg?.label ?? "Signal"} → --${b.target.name}`;
   }
   const k = b.expr.signal.kind;
-  const sig = k === "view" ? SIGNALS.view : k === "proximity" ? SIGNALS.proximity : k === "layerState" ? SIGNALS.hover : Object.values(SIGNALS).find((s) => JSON.stringify(s.signal) === JSON.stringify(b.expr.signal));
+  const sig = k === "view" ? SIGNALS.view : k === "proximity" ? ("from" in b.expr.signal && b.expr.signal.from ? SIGNALS.distanceFrom : SIGNALS.proximity) : k === "layerState" ? SIGNALS.hover : Object.values(SIGNALS).find((s) => JSON.stringify(s.signal) === JSON.stringify(b.expr.signal));
   const prop = Object.values(PROPERTIES).find((p) => p.path === b.target.path);
   return `${sig?.label ?? "Signal"} → ${prop?.label ?? b.target.path ?? b.target.kind}`;
 };
@@ -93,6 +94,7 @@ export const DrivenBySection: React.FC<InspectorSectionProps> = ({ selectedId, i
   const [smooth, setSmooth] = useState(0);
   const [pin, setPin] = useState<PresetPinName>(DEFAULT_FOLLOW.pin);
   const [lag, setLag] = useState(DEFAULT_FOLLOW.lag);
+  const [maxSpeed, setMaxSpeed] = useState(0);
   const [offX, setOffX] = useState(0);
   const [offY, setOffY] = useState(0);
   const [followNote, setFollowNote] = useState("");
@@ -107,6 +109,8 @@ export const DrivenBySection: React.FC<InspectorSectionProps> = ({ selectedId, i
     const f = bindingsOf(selectedId).find((b) => b.name === FOLLOW_NAME);
     const s = f?.expr.operators?.find((o) => o.op === "smooth") as { tau?: number } | undefined;
     setLag(f ? (s?.tau ?? 0) : DEFAULT_FOLLOW.lag);
+    const m = f?.expr.operators?.find((o) => o.op === "slew") as { rate?: number } | undefined;
+    setMaxSpeed(m?.rate ?? 0);
   }
   if (!selectedId || isMulti) return null;
   void bindings;
@@ -117,7 +121,9 @@ export const DrivenBySection: React.FC<InspectorSectionProps> = ({ selectedId, i
     const prop = PROPERTIES[propKey];
     const operators: Operator[] = [...sig.pre, { op: "remap", inMin: inRange[0], inMax: inRange[1], outMin: outRange[0], outMax: outRange[1], clamp: true }];
     if (smooth > 0) operators.push({ op: "smooth", tau: smooth });
-    const signal: Signal = "layer" in sig.signal ? { ...sig.signal, layer: viewLayer || selectedId } : sig.signal;
+    const withLayer: Signal = "layer" in sig.signal ? { ...sig.signal, layer: viewLayer || selectedId } : sig.signal;
+    // measured from this layer (the one the driver is on)
+    const signal: Signal = withLayer.kind === "proximity" && "from" in withLayer ? { ...withLayer, from: selectedId } : withLayer;
     const cleanVar = varName.trim().replace(/^--/, "");
     if (propKey === "cssvar" && !/^[A-Za-z_][A-Za-z0-9_-]*$/.test(cleanVar)) return; // the name is shown as invalid below
     const draft: BindingDraft = { expr: { signal, operators }, target: propKey === "cssvar" ? { kind: "cssvar", on: { kind: "layer", ref: selectedId }, name: cleanVar } : { kind: "property", on: { kind: "layer", ref: selectedId }, path: prop.path } };
@@ -149,7 +155,7 @@ export const DrivenBySection: React.FC<InspectorSectionProps> = ({ selectedId, i
       setFollowNote("The layer is not on the page right now.");
       return;
     }
-    setDriversNamed(selectedId, FOLLOW_NAME, followDrafts(selectedId, m.box, { pin, lag, offsetX: offX, offsetY: offY, axis: "both" }, m.pose), "Follow pointer");
+    setDriversNamed(selectedId, FOLLOW_NAME, followDrafts(selectedId, m.box, { pin, lag, offsetX: offX, offsetY: offY, axis: "both", maxSpeed }, m.pose), "Follow pointer");
     setFollowNote("");
   };
   const look = () => {
@@ -263,6 +269,9 @@ export const DrivenBySection: React.FC<InspectorSectionProps> = ({ selectedId, i
       </OptionRow>
       <OptionRow label="Lag">
         <NumberField size="sm" aria-label="Follow lag" title="Seconds the layer takes to catch up with the pointer. 0 sticks to it." value={lag} min={0} step={0.05} onChange={(v) => setLag(Math.max(0, v))} />
+      </OptionRow>
+      <OptionRow label="Max speed">
+        <NumberField size="sm" aria-label="Follow max speed" title="The fastest the layer moves, in px a second; slower than the pointer and it falls behind, then catches up. 0 is no limit." value={maxSpeed} min={0} step={50} onChange={(v) => setMaxSpeed(Math.max(0, v))} />
       </OptionRow>
       <OptionRow label="Offset">
         <div className="ll:grid ll:grid-cols-2 ll:gap-1.5 ll:w-full">

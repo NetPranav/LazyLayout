@@ -22,6 +22,8 @@ export interface FollowOptions {
   offsetX: number;
   offsetY: number;
   axis: "both" | "x" | "y";
+  /** The fastest it moves, in px a second, on each axis (0 or unset: no limit). Below the pointer's speed it falls behind. */
+  maxSpeed?: number;
 }
 export const DEFAULT_FOLLOW: FollowOptions = { pin: "center", lag: 0.15, offsetX: 0, offsetY: 0, axis: "both" };
 
@@ -70,6 +72,8 @@ export function followDrafts(layerId: string, box: PageBox, options: FollowOptio
     const operators: Operator[] = [];
     if (theta !== 0) operators.push({ op: "rotate", degrees: -theta });
     operators.push({ op: "component", axis }, { op: "add", x: Math.round((axis === "x" ? local.x : local.y) * 1e6) / 1e6 });
+    // a top speed first (it falls behind a fast pointer), then the lag (it eases in)
+    if (options.maxSpeed && options.maxSpeed > 0) operators.push({ op: "slew", rate: options.maxSpeed });
     if (lag > 0) operators.push({ op: "smooth", tau: lag });
     return {
       expr: { signal: { kind: "pointerIn", channel: "px", space: "page" }, operators },

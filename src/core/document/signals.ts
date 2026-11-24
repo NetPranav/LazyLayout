@@ -58,7 +58,8 @@ export const SignalSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("pointerIn"), channel: z.enum(["uv", "ndc", "px"]), space: z.enum(POINTER_SPACES) }),
   z.strictObject({ kind: z.literal("pointerInside"), layer: LayerRefSchema }),
   z.strictObject({ kind: z.literal("layerState"), channel: z.enum(["hover", "press", "focus"]), layer: LayerRefSchema }),
-  z.strictObject({ kind: z.literal("proximity"), layer: LayerRefSchema, measure: z.enum(["edge", "center"]).optional() }),
+  // `from`: measured from that layer's centre instead of the pointer (centre to centre)
+  z.strictObject({ kind: z.literal("proximity"), layer: LayerRefSchema, measure: z.enum(["edge", "center"]).optional(), from: LayerRefSchema.optional() }),
   z.strictObject({ kind: z.literal("scroll"), channel: z.enum(["y", "progress", "velocity", "direction"]) }),
   z.strictObject({ kind: z.literal("view"), layer: LayerRefSchema, channel: z.enum(["progress", "visible"]) }),
   z.strictObject({ kind: z.literal("time") }),
@@ -87,6 +88,8 @@ export type SignalExpr = { signal: Signal; operators: Operator[] };
 
 export type Operator =
   | { op: "smooth"; tau: number }
+  /** Max speed: the value moves towards its input by at most `rate` units a second (a follower that cannot keep up). */
+  | { op: "slew"; rate: number }
   | { op: "spring"; spring: SpringConfig }
   | { op: "remap"; inMin: number; inMax: number; outMin: number; outMax: number; clamp?: boolean }
   | { op: "clamp"; min: number; max: number }
@@ -122,6 +125,7 @@ export const FALLOFF_SHAPES = ["linear", "smoothstep", "gaussian", "inverse-squa
 export const OperatorSchema: z.ZodType<Operator> = z.lazy(() =>
   z.union([
     z.strictObject({ op: z.literal("smooth"), tau: z.number().gt(0) }),
+    z.strictObject({ op: z.literal("slew"), rate: z.number().gt(0) }),
     z.strictObject({ op: z.literal("spring"), spring: SpringSchema }),
     z
       .strictObject({ op: z.literal("remap"), inMin: Finite, inMax: Finite, outMin: Finite, outMax: Finite, clamp: z.boolean().optional() })
@@ -153,7 +157,7 @@ export const OperatorSchema: z.ZodType<Operator> = z.lazy(() =>
 
 /** Operators that keep state between frames: they replay from a tape (Law 15). */
 export const STATEFUL_OPERATORS: ReadonlySet<Operator["op"]> = new Set([
-  "smooth", "spring", "delay", "trail", "velocity", "accumulate", "threshold", "edge", "toggle", "sampleHold",
+  "smooth", "slew", "spring", "delay", "trail", "velocity", "accumulate", "threshold", "edge", "toggle", "sampleHold",
 ]);
 
 // ---------------------------------------------------------------------------
@@ -555,6 +559,9 @@ class Parser {
       case "smooth":
         arity(1);
         return { op: "smooth", tau: n(0) };
+      case "slew":
+        arity(1);
+        return { op: "slew", rate: n(0) };
       case "remap":
         arity(4, 5);
         if (a.length === 5 && w(4) !== "clamp") throw new BindingSyntaxError(`remap's 5th argument is "clamp".`);
@@ -855,6 +862,8 @@ export function formatOperator(o: Operator): string {
   switch (o.op) {
     case "smooth":
       return `smooth(${o.tau})`;
+    case "slew":
+      return `slew(${o.rate})`;
     case "spring":
       return formatSpring(o.spring);
     case "remap":

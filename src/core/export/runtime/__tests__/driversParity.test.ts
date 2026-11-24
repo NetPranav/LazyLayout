@@ -45,6 +45,7 @@ const TEXTS = [
   "press(c) |> remap(0, 1, 0, 20)\n-> b.transform.y",
   "proximity(b, center) |> falloff(gaussian, 400) |> remap(0, 1, 0, 90)\n-> d.transform.rotate",
   "pointer.px(page) |> lookAt(500, 300) |> add(90)\n-> b.transform.rotate",
+  "pointer.px(page) |> component(x) |> slew(400) |> smooth(0.1)\n-> c.transform.x",
 ];
 const bindings = TEXTS.map((t, i) => make(t, i));
 
@@ -70,13 +71,13 @@ function exportContext() {
 const host: BindingHost = { layersOf: (s) => (s.kind === "layer" ? [s.ref] : []), base: () => undefined, env: { pointerCoarse: false, reducedMotion: false, breakpoint: "", states: new Set() } };
 
 describe("the exported drivers script runs like the editor (D4)", () => {
-  it("carries all twenty-eight drivers", () => {
+  it("carries all twenty-nine drivers", () => {
     const { drivers, warnings } = exportableDrivers(doc);
-    assert.equal(drivers.length, 28);
+    assert.equal(drivers.length, 29);
     assert.deepEqual(warnings, []);
   });
 
-  it("twenty-eight drivers over a wandering pointer and a scroll: every frame of 6 seconds at 60 fps matches the editor's evaluator", () => {
+  it("twenty-nine drivers over a wandering pointer and a scroll: every frame of 6 seconds at 60 fps matches the editor's evaluator", () => {
     const { ctx } = exportContext();
     const core = createBindingRuntime(bindings, host);
     const exp = ctx.createDrivers(ctx.CONFIG);
@@ -114,7 +115,7 @@ describe("the exported drivers script runs like the editor (D4)", () => {
       { kind: "pointer", channel: "speed" }, { kind: "pointer", channel: "angle" }, { kind: "pointer", channel: "down" },
       { kind: "pointerIn", channel: "uv", space: "page" }, { kind: "pointerIn", channel: "ndc", space: "page" }, { kind: "pointerIn", channel: "px", space: "page" },
       { kind: "scroll", channel: "y" }, { kind: "scroll", channel: "progress" }, { kind: "scroll", channel: "velocity" }, { kind: "scroll", channel: "direction" },
-      { kind: "pointerInside", layer: "b" }, { kind: "layerState", channel: "hover", layer: "b" }, { kind: "layerState", channel: "press", layer: "c" }, { kind: "proximity", layer: "c" }, { kind: "proximity", layer: "b", measure: "center" }, { kind: "layerState", channel: "hover", layer: "ghost" },
+      { kind: "pointerInside", layer: "b" }, { kind: "layerState", channel: "hover", layer: "b" }, { kind: "layerState", channel: "press", layer: "c" }, { kind: "proximity", layer: "c" }, { kind: "proximity", layer: "b", measure: "center" }, { kind: "proximity", layer: "c", from: "b" }, { kind: "proximity", layer: "c", from: "ghost" }, { kind: "layerState", channel: "hover", layer: "ghost" },
       { kind: "view", layer: "b", channel: "progress" }, { kind: "view", layer: "b", channel: "visible" }, { kind: "view", layer: "c", channel: "visible" }, { kind: "view", layer: "ghost", channel: "progress" },
     ]; // (time and frameDt are answered by the evaluator itself, not the bus; the drivers on `time` are in the twenty above)
     for (let i = 0; i <= 120; i++) {
@@ -133,7 +134,7 @@ describe("the exported drivers script runs like the editor (D4)", () => {
   it("a driver the export cannot carry is left out, with a warning that says why", () => {
     const odd = { ...doc, bindings: { ...doc.bindings, z1: BindingSchema.parse(make("pointer.x |> toggle\n-> a.transform.x", 91)), z2: BindingSchema.parse(make("pointer.x\n-> a.transform.x blend replace", 92)), z3: BindingSchema.parse(make("device.tiltX\n-> a.transform.rotate", 93)), z4: BindingSchema.parse(make("pointer.x\n-> a.uniform.uX", 94)) } };
     const { drivers, warnings } = exportableDrivers(odd);
-    assert.equal(drivers.length, 28);
+    assert.equal(drivers.length, 29);
     assert.equal(warnings.length, 4);
     assert.ok(warnings.some((w) => /toggle/.test(w)));
     assert.ok(warnings.some((w) => /replace/.test(w)));
