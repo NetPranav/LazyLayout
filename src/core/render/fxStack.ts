@@ -24,10 +24,10 @@ import type { PropReader } from "./compositing";
  */
 
 export const FX_SLOTS = 8;
-export const FX_TYPES = ["blur", "glow", "dropShadow", "colorAdjust", "displacement", "noise", "halftone"] as const;
+export const FX_TYPES = ["blur", "glow", "dropShadow", "colorAdjust", "displacement", "noise", "halftone", "alphaThreshold"] as const;
 export type FxType = (typeof FX_TYPES)[number];
 
-export const FX_LABELS: Record<FxType, string> = { blur: "Blur", glow: "Glow", dropShadow: "Drop shadow", colorAdjust: "Colour adjust", displacement: "Displacement", noise: "Noise", halftone: "Halftone (follows the pointer)" };
+export const FX_LABELS: Record<FxType, string> = { blur: "Blur", glow: "Glow", dropShadow: "Drop shadow", colorAdjust: "Colour adjust", displacement: "Displacement", noise: "Noise", halftone: "Halftone (follows the pointer)", alphaThreshold: "Alpha threshold" };
 
 /** The parameters each effect has (the rest of a slot's properties are ignored for it). */
 export const FX_PARAMS: Record<FxType, readonly string[]> = {
@@ -38,6 +38,7 @@ export const FX_PARAMS: Record<FxType, readonly string[]> = {
   displacement: ["scale", "frequency", "seed"],
   noise: ["amount", "size", "seed"],
   halftone: ["spacing", "reach", "gap"],
+  alphaThreshold: ["cut", "softness"],
 };
 
 /** What a new effect starts with (`layer.addEffect`), so adding one shows something. */
@@ -49,13 +50,14 @@ export const FX_DEFAULTS: Record<FxType, Readonly<Record<string, number | string
   displacement: { scale: 20, frequency: 0.02, seed: 1 },
   noise: { amount: 0.3, size: 1, seed: 1 },
   halftone: { spacing: 12, reach: 180, gap: 0.3 },
+  alphaThreshold: { cut: 0.5, softness: 0.1 },
 };
 
 /** The path of one parameter of one slot. */
 export const fxPath = (slot: number, param: string): string => `fx.${slot}.${param}`;
 export const isFxPath = (path: string): boolean => path.startsWith("fx.");
 /** Every property of one slot, for clearing it. */
-export const FX_SLOT_PARAMS = ["type", "enabled", "radius", "intensity", "x", "y", "opacity", "color", "brightness", "contrast", "saturate", "hueRotate", "scale", "frequency", "seed", "amount", "size", "spacing", "reach", "gap"] as const;
+export const FX_SLOT_PARAMS = ["type", "enabled", "radius", "intensity", "x", "y", "opacity", "color", "brightness", "contrast", "saturate", "hueRotate", "scale", "frequency", "seed", "amount", "size", "spacing", "reach", "gap", "cut", "softness"] as const;
 
 export interface FxEffect {
   slot: number;
@@ -95,7 +97,7 @@ const colourOf = (e: FxEffect, fallback: string): string => {
 const withOpacity = (colour: string, opacity: number): string => (opacity >= 1 ? colour : `color-mix(in srgb, ${colour} ${round(clamp(opacity, 0, 1) * 100)}%, transparent)`);
 
 /** Whether an effect is drawn by an SVG filter (the rest are CSS). */
-export const isSvgEffect = (type: FxType): boolean => type === "displacement" || type === "noise" || type === "halftone";
+export const isSvgEffect = (type: FxType): boolean => type === "displacement" || type === "noise" || type === "halftone" || type === "alphaThreshold";
 
 /** The CSS `filter` functions one effect makes, or none when it would change nothing. */
 export function fxCssFunctions(e: FxEffect): string[] {
@@ -177,6 +179,7 @@ export function fxFilterSpec(layerId: string, e: FxEffect): FxFilterSpec | null 
     };
   }
   if (e.type === "halftone") return halftoneFilterSpec(layerId, id, e);
+  if (e.type === "alphaThreshold") return alphaThresholdSpec(id, e);
   return null;
 }
 
@@ -227,6 +230,23 @@ function halftoneFilterSpec(layerId: string, id: string, e: FxEffect): FxFilterS
       { tag: "feColorMatrix", attrs: { in: "t", type: "matrix", values: "0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  1 0 0 0 0", result: "m" } },
       { tag: "feComposite", attrs: { in: "SourceGraphic", in2: "m", operator: "in" } },
     ],
+  };
+}
+
+/**
+ * Alpha threshold: what is more opaque than `cut` becomes solid, what is less becomes clear, with a soft band `softness`
+ * wide between them (0: a hard edge). Colours are kept. After a blur it turns soft, overlapping edges back into hard ones,
+ * which joins shapes that come close (liquid, goo); on its own it cuts a hard stencil out of a soft mask or a gradient.
+ */
+export function alphaThresholdSpec(id: string, e: FxEffect): FxFilterSpec {
+  const cut = clamp(num(e, "cut", 0.5), 0, 1);
+  const w = Math.max(0.01, clamp(num(e, "softness", 0.1), 0, 1));
+  // alpha' = (alpha - (cut - w/2)) / w, clamped to 0-1 by the filter
+  const k = 1 / w;
+  return {
+    id,
+    region: 0,
+    primitives: [{ tag: "feColorMatrix", attrs: { in: "SourceGraphic", type: "matrix", values: `1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 ${round(k)} ${round(-(cut - w / 2) * k)}` } }],
   };
 }
 

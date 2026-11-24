@@ -98,7 +98,7 @@ describe("Phase 75: the rules explain each effect's route", () => {
     for (const type of FX_TYPES) {
       const route = routeEffect(type);
       assert.ok(route.reason.length > 40, type);
-      assert.equal(route.backend === "svg", type === "displacement" || type === "noise" || type === "halftone", type);
+      assert.equal(route.backend === "svg", type === "displacement" || type === "noise" || type === "halftone" || type === "alphaThreshold", type);
     }
     assert.deepEqual(routeStack(["blur", "noise"]).map((r) => [r.type, r.backend]), [["blur", "css"], ["noise", "svg"]]);
     assert.equal(MOTION_BLUR_ROUTE.backend, "svg");
@@ -308,3 +308,25 @@ describe("Halftone that follows the pointer", () => {
     assert.equal(routeEffect("halftone").backend, "svg");
   });
 });
+
+describe("Alpha threshold", () => {
+  const alphaAfter = (spec: NonNullable<ReturnType<typeof fxFilterSpec>>, a: number) => {
+    const v = String(spec.primitives[0].attrs.values).trim().split(/\s+/).map(Number);
+    return Math.min(1, Math.max(0, v[18] * a + v[19]));
+  };
+  it("makes what is above the cut solid and what is below it clear, keeping colours", () => {
+    const spec = fxFilterSpec("lay_1", effect("alphaThreshold"))!;
+    assert.equal(spec.primitives[0].tag, "feColorMatrix");
+    assert.match(String(spec.primitives[0].attrs.values), /^1 0 0 0 0  0 1 0 0 0  0 0 1 0 0/);
+    assert.equal(alphaAfter(spec, 0.7), 1);
+    assert.equal(alphaAfter(spec, 0.3), 0);
+    assert.ok(Math.abs(alphaAfter(spec, 0.5) - 0.5) < 1e-6, "half way at the cut");
+  });
+  it("a softness of 0 is a hard edge, and the cut moves where it falls", () => {
+    const hard = fxFilterSpec("lay_1", effect("alphaThreshold", { cut: 0.2, softness: 0 }))!;
+    assert.equal(alphaAfter(hard, 0.21), 1);
+    assert.equal(alphaAfter(hard, 0.19), 0);
+    assert.equal(routeEffect("alphaThreshold").backend, "svg");
+  });
+});
+

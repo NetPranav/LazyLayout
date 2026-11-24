@@ -43,6 +43,8 @@ const PARAM: Record<string, { label: string; min?: number; max?: number; step: n
   spacing: { label: "Dot spacing", min: 3, max: 80, step: 1, title: "How far apart the halftone dots are, in pixels." },
   reach: { label: "Reach", min: 10, max: 1200, step: 5, title: "How far round the pointer the dots spread, in pixels." },
   gap: { label: "Gap", min: 0, max: 100, step: 5, percent: true, title: "How small the dots get under the pointer: more leaves more space between them." },
+  cut: { label: "Cut", min: 0, max: 100, step: 5, percent: true, title: "How opaque a pixel must be to become solid; less than this becomes clear." },
+  softness: { label: "Softness", min: 0, max: 100, step: 1, percent: true, title: "How wide the soft band at the edge is: 0 is a hard edge." },
 };
 const clamp = (v: number, min?: number, max?: number) => Math.min(max ?? Infinity, Math.max(min ?? -Infinity, v));
 const iconButton = "ll-ib ll:w-6 ll:h-6 ll:grid ll:place-items-center ll:rounded-sm ll:text-muted ll:hover:text-primary ll:hover:bg-surface-hover ll:cursor-pointer ll:bg-transparent ll:border-0 ll:p-0 ll:outline-none ll:focus-visible:ring-1 ll:focus-visible:ring-border-active ll:disabled:opacity-40 ll:disabled:cursor-default";
