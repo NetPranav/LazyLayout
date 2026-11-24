@@ -9,22 +9,30 @@ import { frameScheduler } from "@/core/time/scheduler";
  * while a lens is on the page.
  */
 const round = (n: number) => Math.round(n * 100) / 100;
+/** Scales keep four places: at two, a 1,000 px source magnified ends up several px off. */
+const round4 = (n: number) => Math.round(n * 10000) / 10000;
 
 /**
  * The transform that puts the source, magnified by `m` about the lens's centre, where it sits under the lens. Pure: `box`
- * is the lens's drawing box on screen and `boxScale` its screen px per px of its own (zoom, and any viewBox stretch);
- * `source` is where the source's corner is on screen and `sourceScale` its screen px per px.
+ * is the lens's drawing box on screen and `boxScale` its screen px per px of its own (zoom, and any viewBox stretch), one
+ * number or one per axis when the shape is stretched more one way (a bubble squashing as it moves): the copy is then
+ * scaled back per axis, so it stays lined up and unstretched. `source` is where the source's corner is on screen and
+ * `sourceScale` its screen px per px.
  */
-export function lensTransform(lens: { left: number; top: number; width: number; height: number }, box: { left: number; top: number }, boxScale: number, source: { left: number; top: number }, sourceScale: number, m: number): string {
-  const kb = boxScale > 0 ? boxScale : 1;
+export function lensTransform(lens: { left: number; top: number; width: number; height: number }, box: { left: number; top: number }, boxScale: number | { x: number; y: number }, source: { left: number; top: number }, sourceScale: number, m: number): string {
+  const bx = typeof boxScale === "number" ? boxScale : boxScale.x;
+  const by = typeof boxScale === "number" ? boxScale : boxScale.y;
+  const kx = bx > 0 ? bx : 1;
+  const ky = by > 0 ? by : 1;
   const ks = sourceScale > 0 ? sourceScale : 1;
   const cx = lens.left + lens.width / 2;
   const cy = lens.top + lens.height / 2;
-  const tx = (cx - box.left + m * (source.left - cx)) / kb;
-  const ty = (cy - box.top + m * (source.top - cy)) / kb;
-  return `translate(${round(tx)}px, ${round(ty)}px) scale(${round((m * ks) / kb)})`;
+  const tx = (cx - box.left + m * (source.left - cx)) / kx;
+  const ty = (cy - box.top + m * (source.top - cy)) / ky;
+  const sx = round4((m * ks) / kx);
+  const sy = round4((m * ks) / ky);
+  return `translate(${round(tx)}px, ${round(ty)}px) scale(${sx === sy ? sx : `${sx}, ${sy}`})`;
 }
-
 export function installLiveLens(page: HTMLElement): () => void {
   let off: (() => void) | null = null;
   const frame = () => {
@@ -41,7 +49,7 @@ export function installLiveLens(page: HTMLElement): () => void {
       if (!box || !lens || !source) continue;
       const rb = box.getBoundingClientRect();
       const rs = source.getBoundingClientRect();
-      const t = lensTransform(lens.getBoundingClientRect(), rb, box.offsetWidth > 0 ? rb.width / box.offsetWidth : 1, rs, source.offsetWidth > 0 ? rs.width / source.offsetWidth : 1, m);
+      const t = lensTransform(lens.getBoundingClientRect(), rb, { x: box.offsetWidth > 0 ? rb.width / box.offsetWidth : 1, y: box.offsetHeight > 0 ? rb.height / box.offsetHeight : 1 }, rs, source.offsetWidth > 0 ? rs.width / source.offsetWidth : 1, m);
       if (wrapper.style.transform !== t) {
         wrapper.style.transformOrigin = "0 0";
         wrapper.style.transform = t;
