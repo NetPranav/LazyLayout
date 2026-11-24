@@ -20,7 +20,7 @@ export const EFFECT_ROUTES = {
   displacement: { backend: "svg", reason: "CSS has no function that pushes pixels around, so displacement runs on the SVG backend: feTurbulence makes the noise and feDisplacementMap moves the pixels by it." },
   noise: { backend: "svg", reason: "CSS has no grain function, so noise runs on the SVG backend (feTurbulence over the layer's own pixels). A shader would draw it faster; that backend arrives in Stage 4." },
   halftone: { backend: "svg", reason: "CSS has no halftone, so it runs on the SVG backend: a tiled field of dots thresholded against a soft spot that the pointer moves, kept only on the layer's own pixels." },
-  goo: { backend: "svg", reason: "CSS cannot join shapes, so goo runs on the SVG backend: feGaussianBlur spreads the shapes, feColorMatrix cuts the alpha back to a hard edge (which joins the near ones), and feComposite draws the layer atop that." },
+  goo: { backend: "svg", reason: "CSS cannot join shapes, so goo runs on the SVG backend: feGaussianBlur spreads the shapes, feColorMatrix cuts the alpha back to a hard edge (which joins the near ones), and feMerge draws the layer over that, so each shape keeps its own edge." },
 } as const satisfies Record<string, EffectRoute>;
 
 export type RoutedEffect = keyof typeof EFFECT_ROUTES;

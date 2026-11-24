@@ -236,10 +236,11 @@ function halftoneFilterSpec(layerId: string, id: string, e: FxEffect): FxFilterS
 /**
  * Goo: the shapes inside the layer melt together where they come near each other, and pull apart in a neck as they
  * separate, like drops of liquid. The layer is blurred by `melt` px and its alpha thresholded back to a hard edge
- * (`GOO_SHARPNESS`), which joins shapes closer than about the blur; the layer's own pixels are then drawn atop that
- * silhouette, so what is inside a shape (text in a lens, a gradient) stays sharp and only the joins are new.
+ * (`GOO_SHARPNESS`), which joins shapes closer than about the blur; the layer itself is drawn over that silhouette. A
+ * round shape's thresholded edge lies just inside its own, so every shape keeps its own crisp edge (a rim, a highlight)
+ * and only the joins between shapes are new.
  */
-export const GOO_SHARPNESS = 20;
+export const GOO_SHARPNESS = 40;
 function gooFilterSpec(id: string, e: FxEffect): FxFilterSpec {
   const melt = clamp(num(e, "melt", 14), 1, 80);
   const S = GOO_SHARPNESS;
@@ -248,8 +249,8 @@ function gooFilterSpec(id: string, e: FxEffect): FxFilterSpec {
     region: Math.ceil(melt * 3),
     primitives: [
       { tag: "feGaussianBlur", attrs: { in: "SourceGraphic", stdDeviation: round(melt), result: "b" } },
-      { tag: "feColorMatrix", attrs: { in: "b", type: "matrix", values: `1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 ${S} ${round(-S * 0.45)}`, result: "g" } },
-      { tag: "feComposite", attrs: { in: "SourceGraphic", in2: "g", operator: "atop" } },
+      { tag: "feColorMatrix", attrs: { in: "b", type: "matrix", values: `1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 ${S} ${round(-S * 0.5)}`, result: "g" } },
+      { tag: "feMerge", attrs: {}, children: [{ tag: "feMergeNode", attrs: { in: "g" } }, { tag: "feMergeNode", attrs: { in: "SourceGraphic" } }] },
     ],
   };
 }

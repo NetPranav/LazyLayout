@@ -308,13 +308,12 @@ describe("Halftone that follows the pointer", () => {
     assert.equal(routeEffect("halftone").backend, "svg");
   });
 
-  it("goo blurs the layer, cuts its alpha back to a hard edge, and draws the layer's own pixels atop that", () => {
+  it("goo blurs the layer, cuts its alpha back to a hard edge, and draws the layer itself over that, so shapes keep their own edges", () => {
     const spec = fxFilterSpec("lay_1", effect("goo"))!;
-    assert.deepEqual(spec.primitives.map((p) => p.tag), ["feGaussianBlur", "feColorMatrix", "feComposite"]);
+    assert.deepEqual(spec.primitives.map((p) => p.tag), ["feGaussianBlur", "feColorMatrix", "feMerge"]);
     assert.equal(spec.primitives[0].attrs.stdDeviation, 14);
-    assert.match(String(spec.primitives[1].attrs.values), /0 0 0 20 -9$/);
-    assert.equal(spec.primitives[2].attrs.operator, "atop");
-    assert.equal(spec.primitives[2].attrs.in, "SourceGraphic");
+    assert.match(String(spec.primitives[1].attrs.values), /0 0 0 40 -20$/);
+    assert.deepEqual(spec.primitives[2].children!.map((c) => c.attrs.in), ["g", "SourceGraphic"]);
     // the region grows with the melt, so a join near the edge is not cut off
     assert.equal(spec.region, 42);
     assert.equal(fxFilterSpec("lay_1", effect("goo", { melt: 500 }))!.primitives[0].attrs.stdDeviation, 80);
