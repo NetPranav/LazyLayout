@@ -16,6 +16,7 @@ async function importFile(page: Page, path: string) {
 }
 
 test.describe("Project file (D24)", () => {
+  test.describe.configure({ mode: "serial" }); // the later tests open the file the first one saves
   let savedPath = "";
   let saved: { snapshot: { document: unknown } };
 
