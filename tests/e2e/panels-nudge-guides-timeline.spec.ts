@@ -29,7 +29,11 @@ test.describe("panels, arrow-key alignment guides, and small-window timeline tog
     const lBox = (await leftHandle.boundingBox())!;
     await page.mouse.move(lBox.x + 2, lBox.y + lBox.height / 2);
     await page.mouse.down();
-    await page.mouse.move(lBox.x + 22, lBox.y + lBox.height / 2, { steps: 4 });
+    // slowly: a fast release past 28 px is a flick, which opens the panel, and an instant drag looks like one
+    for (let dx = 7; dx <= 22; dx += 5) {
+      await page.mouse.move(lBox.x + dx, lBox.y + lBox.height / 2);
+      await page.waitForTimeout(80);
+    }
     await page.mouse.up();
     await expect.poll(async () => Math.round((await leftPane.boundingBox())?.width ?? 0)).toBe(16);
     await expect(shellRoot).not.toHaveAttribute("data-pfx", "");
