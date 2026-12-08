@@ -35,6 +35,7 @@ Those are the only kinds of branches. Anything else on GitHub is old and can be 
 | Starts at | Phase 13 (in progress) | Phase 53 | Phase 103 (active in #107) | Phase 132 (active) | Phase 203 (active) | Phase 218 (active) | Phase 241 (active) |
 
 - **Since ROADMAP v5 (2026-11-14) the order of work is the release plan (ROADMAP §2), not the phase number.** Both lanes work in the active release only (Law 21). When a release opens, the two lanes split its work packages between them and say so in the PR that opens it. The bullets below say whose area a phase is in; they no longer say when it is built.
+- **R0 is Lane A's (since 2026-12-08, by the owner):** every R0 package, including Phases 64–77 and 81 from Lane B's range. Lane B's work already on `main` is built on, not replaced.
 - **Lane C (since 2026-11-14, by the owner):** Stage 3, Design depth (Phases 103–131), with branch prefix `c/`. It needs only Stage 1, so it waits on neither lane. It replaces the earlier proposal that Stage 3 be Lane A's.
 - **Lane D (since 2026-11-15, by the project owner):** Stage 4, Interactive & complex animation (Phases 132–202), with branch prefix `d/`. Works step by step from 132 to 202 with batched verification every 10th phase (141, 151, 161, 171, 181, 191, 202).
 - **Lane E (since 2026-11-15, by the project owner):** Stage 5, Characters & rigging (Phases 203–217), with branch prefix `e/`. Builds Phases 203–217 sequentially on `e/stage-5-complete` and opens one consolidated PR when verified.
