@@ -501,7 +501,8 @@ test.describe("Drivers in the export (D4)", () => {
     const centre = async () => { const b = (await el.boundingBox())!; return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
     const c0 = await centre();
     const diff = (a: number, b: number) => Math.abs(((a - b + 540) % 360) - 180);
-    for (const [dx, dy] of [[200, 0], [0, 200], [-200, 0], [0, -200], [150, 150]]) {
+    // 120 px keeps every point on the page: further up leaves it, and the page can only be looked at from on it
+    for (const [dx, dy] of [[120, 0], [0, 120], [-120, 0], [0, -120], [90, 90]]) {
       await page.mouse.move(c0.x + dx, c0.y + dy, { steps: 4 });
       const want = (Math.atan2(dy, dx) * 180) / Math.PI;
       await expect.poll(async () => diff(await angle(), want), { message: `pointer at (${dx}, ${dy})` }).toBeLessThan(1.5);

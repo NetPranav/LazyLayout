@@ -123,7 +123,10 @@ async function collect(page: Page): Promise<Control[]> {
 const SKIP = new Set(["Scroll property", "Scroll mode", "Scroll from", "Scroll to", "Scroll start", "Scroll end", "Pin while scrolling", "Parallax depth", "Parallax cursor shift", "Smooth scrolling", "Trail copies", "Trail gap", "Look at offset", "Driver CSS variable name", "Pick on canvas", "Driver section", "Link map", "Link range from min", "Link range from max", "Link range to min", "Link range to max", "Follow pin", "Follow lag", "Follow offset X", "Follow offset Y", "Helper layer", "Parent layer", "Link property", "Link source layer", "Link source property", "Link multiplier", "Expression property", "Expression text", "Driver signal", "Driver property", "Driver input from", "Driver input to", "Driver output from", "Driver output to", "Driver smoothing", "More Layout options", "More Appearance options", "More Position options", "More Typography options", "Settings: 2D or 3D", "Image file", "Search commands, layers, pages",
   // form fields that only fill in what a button then does, and view choices that change how the page is looked at, not the layer;
   // each is checked by its own spec: variables.spec (modes, binding, styles), states.spec (states), scroll-scenes.spec (simulator), text-motion.spec (axis)
-  "New mode name", "New variable type", "Variable to bind", "Property to bind", "New style name", "New style kind", "Custom state name", "View Light", "View Dark", "Edit the base layer", "Preview the page to scrub its scroll", "Variable font axis"]);
+  "New mode name", "New variable type", "Variable to bind", "Property to bind", "New style name", "New style kind", "Custom state name", "View Light", "View Dark", "Edit the base layer", "Preview the page to scrub its scroll", "Variable font axis",
+  // chrome that sits in the right panel's columns: the top bar's Preview changes the mode, and "Hide right panel"
+  // closed the panel under the walk, after which every later control was skipped as "not found"
+  "Preview", "Hide right panel"]);
 
 const locate = (page: Page, c: Control): Locator => {
   if (c.kind === "input") return page.locator(`input[aria-label="${c.label}"]`).nth(c.index);
