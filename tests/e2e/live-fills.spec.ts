@@ -73,7 +73,8 @@ test("a lens shows what is under its shape, magnified, and keeps it lined up as 
   const magnify = dlg.getByLabel("Live fill magnification");
   await magnify.fill("200");
   await magnify.press("Enter");
-  await page.keyboard.press("Escape");
+  // close the fill's dialog if it is still open (an Escape with nothing open would clear the selection)
+  if (await dlg.isVisible()) await page.keyboard.press("Escape");
   await expect.poll(() => page.evaluate((id) => (window as unknown as { __LL_DOC__: Doc }).__LL_DOC__.get().layers[id].properties["paint.fills"], ids.lens)).toContain('"lens":true');
 
   // the copy inside the lens is magnified about the lens's centre: the source point under the centre stays under it
@@ -88,7 +89,9 @@ test("a lens shows what is under its shape, magnified, and keeps it lined up as 
     }, ids);
   await expect.poll(async () => { const c = await centreCheck(); return Math.abs(c.src - c.copy) < 0.01 && Math.abs(c.scale - 2) < 0.02; }).toBe(true);
 
-  // it follows the pointer and stays lined up
+  // it follows the pointer and stays lined up (the lens picked again in Layers: an Escape that landed after the fill's
+  // dialog had closed itself would have cleared the selection, as Escape on the canvas does)
+  await page.locator('[data-testid="layer-row"]').filter({ has: page.locator('[data-testid="layer-name"]', { hasText: /^Lens$/ }) }).first().click();
   await page.getByTestId("right-panel").getByRole("button", { name: "Follow the pointer" }).click();
   await page.getByRole("tab", { name: "Motion" }).click();
   const box = (await page.locator(`[data-testid="stage-page"] [data-archetype][data-element-id="${ids.words}"]`).first().boundingBox())!;
