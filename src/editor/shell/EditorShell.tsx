@@ -21,9 +21,7 @@ import { projectSession } from "@/core/storage/ProjectSession";
 import { isUntouchedSeed, seedPrototypeDocument, upgradeSavedProject } from "./prototypeDocument";
 import { FontSync } from "@/legacy-editor/fonts/FontSync";
 import { insertCatalogItem } from "@/editor/shell/canvas-chrome/insertCommands";
-import { ExportDialog } from "@/legacy-editor/shell/ExportDialog";
-import { ExportDialog as RepoExportDialog } from "@/editor/shell/export-dialog";
-import { useExportUiStore } from "@/core/store/useExportUiStore";
+import { ExportDialog as RepoExportDialog, openExportDialog } from "@/editor/shell/export-dialog";
 import { AgentDialog } from "@/legacy-editor/shell/AgentDialog";
 import {
   RecoveryPrompt,
@@ -403,13 +401,12 @@ export function EditorShell({
           users={collabUsers}
           viewportPreset={actions.viewportPreset}
           onSelectPreset={actions.setViewportPreset}
-          onExport={() => useExportUiStore.getState().open()}
+          onExport={() => openExportDialog()}
         />
         <ReadOnlyBanner />
       </div>
 
       <FontSync />
-      <ExportDialog />
       <RepoExportDialog />
       <AgentDialog />
 
