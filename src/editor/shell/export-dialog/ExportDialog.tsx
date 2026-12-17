@@ -171,28 +171,30 @@ const ExportSheet: React.FC = () => {
     if (phase !== "idle" || !canRun) return;
     setPhase("busy");
     later(() => {
-      try {
-        if (format === "zip") {
-          const name = exportRepoZip(new Set(included.map((f) => f.path)));
-          consoleStore.appendLog("info", "export", `${name} downloaded: ${included.length} files`);
-        } else if (format === "file" && current) {
-          const r = exportCurrentFile(current.path);
-          consoleStore.appendLog(r.ok ? "info" : "warn", "export", r.ok ? `Downloaded ${r.name}` : "No generated file to download");
-        } else {
-          const cmd = npmInstallCommand();
-          void navigator.clipboard
-            .writeText(cmd)
-            .then(() => consoleStore.appendLog("info", "export", `Copied: ${cmd}`))
-            .catch(() => consoleStore.appendLog("warn", "export", `Could not copy (clipboard blocked): ${cmd}`));
+      void (async () => {
+        try {
+          if (format === "zip") {
+            const name = await exportRepoZip(new Set(included.map((f) => f.path)));
+            consoleStore.appendLog("info", "export", `${name} downloaded: ${included.length} files`);
+          } else if (format === "file" && current) {
+            const r = exportCurrentFile(current.path);
+            consoleStore.appendLog(r.ok ? "info" : "warn", "export", r.ok ? `Downloaded ${r.name}` : "No generated file to download");
+          } else {
+            const cmd = npmInstallCommand();
+            void navigator.clipboard
+              .writeText(cmd)
+              .then(() => consoleStore.appendLog("info", "export", `Copied: ${cmd}`))
+              .catch(() => consoleStore.appendLog("warn", "export", `Could not copy (clipboard blocked): ${cmd}`));
+          }
+        } catch (err) {
+          consoleStore.appendLog("error", "export", `Export failed: ${err instanceof Error ? err.message : String(err)}`);
         }
-      } catch (err) {
-        consoleStore.appendLog("error", "export", `Export failed: ${err instanceof Error ? err.message : String(err)}`);
-      }
-      setPhase("done");
-      later(() => {
-        setPhase("idle");
-        if (document.activeElement === document.body) sheetRef.current?.focus({ preventScroll: true });
-      }, 1800);
+        setPhase("done");
+        later(() => {
+          setPhase("idle");
+          if (document.activeElement === document.body) sheetRef.current?.focus({ preventScroll: true });
+        }, 1800);
+      })();
     }, 450);
   };
 

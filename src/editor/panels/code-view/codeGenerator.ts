@@ -19,7 +19,7 @@ export interface CodeGeneratorState {
   deps: string[];
 }
 
-import type { EmittedLine, DiffResult } from "./codeDiff";
+import type { EmittedLine } from "./codeDiff";
 export { cxDiff, type EmittedLine, type DiffResult } from "./codeDiff";
 
 export interface GeneratedFile {

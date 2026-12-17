@@ -5,6 +5,9 @@ import type { Layer } from "@/core/document/schema";
 import { cxDiff } from "../codeDiff";
 import { effectiveStyling, useCodeExportConfigStore } from "../codeExportConfigStore";
 import { compileSitePreview } from "../siteExportAdapter";
+import { compileNow, npmInstallCommand, repoFiles, repoSummary } from "../codeExport";
+import { setDocument } from "@/core/store/documentState";
+import { useProjectMetaStore } from "@/core/store/useProjectMetaStore";
 
 function buildGlassborderStyleDocument() {
   const layers: Layer[] = [];
@@ -249,4 +252,26 @@ test("cxDiff reports 0 changes for identical lines and pinpoints changed spans",
   assert.equal(changed.n, 1);
   assert.equal(changed.first, 1);
   assert.ok(changed.m[1]);
+});
+
+test("codeExport helpers (compileNow, repoSummary, repoFiles, npmInstallCommand) follow useCodeExportConfigStore", () => {
+  const prevDoc = buildGlassborderStyleDocument();
+  setDocument(prevDoc);
+  useProjectMetaStore.setState({ projectName: "Glass Border Demo" });
+
+  useCodeExportConfigStore.getState().reset();
+  const nextRes = compileNow();
+  assert.ok(nextRes.files.some((f) => f.path === "app/page.tsx"));
+  const nextSummary = repoSummary();
+  assert.equal(nextSummary.name, "Glass Border Demo");
+  assert.equal(nextSummary.files, nextRes.files.length);
+  assert.match(npmInstallCommand(), /^npm install /);
+  assert.ok(repoFiles().some((f) => f.path === "app/globals.css"));
+
+  useCodeExportConfigStore.getState().setTarget("html");
+  const htmlRes = compileNow();
+  assert.ok(htmlRes.files.some((f) => f.path === "index.html"));
+  assert.equal(npmInstallCommand(), "No npm packages required (static HTML)");
+
+  useCodeExportConfigStore.getState().reset();
 });
