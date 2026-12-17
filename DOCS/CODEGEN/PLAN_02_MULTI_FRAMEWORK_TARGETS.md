@@ -20,10 +20,14 @@
    - **Unified entry-file selection (`primaryEntryFile`):** During Item 1 E2E verification, switching to `Vite + React` landed on `index.html` instead of `src/pages/*.tsx` because `defaultEntryId` in `CodePanel.tsx`, `primaryPageFile` in `CodeInspector.tsx`, and `current` in `ExportDialog.tsx` only matched `app/page.tsx`, `index.html`, and `src/App.tsx`. Factor a shared `primaryEntryFile(files)` helper preferring `app/page.tsx` -> first `src/pages/*.{tsx,vue,svelte}` -> `src/App.{tsx,vue,svelte}` -> `index.html` -> `files[0]`.
    - **Direct 5-target Framework dropdown in `CodeInspector.tsx`:** Replace the 2-way `React | HTML` `SegmentedControl` + `TARGETS_BY_OUTPUT` filter with a single 5-target `Framework` `<Select>` (`Next.js (App Router)`, `React (Vite)`, `Vue 3 (Vite)`, `Svelte 5 (Vite)`, `HTML & CSS`), matching `ExportDialog.tsx` 1-to-1 and displaying contextual styling labels (`Scoped CSS` when `target` is `"vue"` or `"svelte"`, `CSS Modules` when `"next"` or `"vite"`).
    - **First-class `.vue` & `.svelte` editor support:** Extend `SyntaxHighlighter.tsx` (add `"svelte"` + Vue/Svelte keywords/directives), `CodePanel.tsx` (`langLabelMap`, `iconKeyOf`), `FilesTree.tsx`, `ExportFileTree.tsx`, `exportFiles.ts`, and `exportLayerCode()` (`LayerCode` gains additive `vue` and `svelte` fields).
+   - **Code Panel `•••` ("More code options") menu (`src/editor/panels/code-view/CodePanel.tsx`):** Currently clicking `•••` (`aria-label="More code options"`) immediately invokes `handleExportZip` and downloads the ZIP file instead of showing options. Replace it with a real design-system `<Menu>` (`DOCS/UI/UI_RULES.md`) offering: `Find in code`, `Toggle word wrap`, `Copy current file`, `Download current file`, `Copy npm install`, `Open Export dialog…`, and `Download Repo .zip`.
+   - **`KeyframeInspector` React render-phase `setState` fix (`src/editor/panels/inspectors/KeyframeInspector.tsx`):** Move `motionActions.ensureLayer(targetId)` out of `useMemo` into `useEffect` so Motion mode no longer throws `Cannot update a component ('OnionSkinOverlay') while rendering a different component ('KeyframeInspector')`.
+   - **Preview button activates live States & Variants (`src/editor/stage/useCanvasEngine.ts`):** Include `useCanvasViewStore.getState().mode === "preview"` in `states.live` and `variants.live` (matching `LayerStatesSection.tsx`'s contract `"Preview always does"`) so clicking the top-bar Preview button makes Hover/Pressed states and Variants interactive without requiring `Playground`.
 
-3. **Deferred / Out of Scope for Item 2:**
+3. **Deferred / Out of Scope for Item 2 (Tracked in Later Roadmap Items):**
    - Full Nuxt SSR/server routing scaffolding (Item 2 exports clean client-routed Vite + Vue 3 SFCs; Nuxt can be layered on `vue` if desired later).
-   - Compiling `document.graphs` / `.nls` into Vue/Svelte/React event handlers (Items 3 & 4) and compiling timeline motion clips directly inside `buildSiteExport` (Item 5).
+   - Compiling `document.graphs` / `.nls` into Vue/Svelte/React/HTML event handlers (Items 3 & 4).
+   - **Copy/Paste Animation across elements (`doc.clips` / `doc.compositions`), interactive `Press`/`Hover` keyframe composition playback in Preview (`StageEngine`), and compiling all user-authored motion clips across all 5 targets including HTML & CSS** inside `buildSiteExport` (all tracked in **Item 5** of [ROADMAP.md](./ROADMAP.md)).
    - **Zero file deletions:** Do **not** delete `CrossFrameworkExporter.ts`, `VueComponentEmitter.ts`, `VanillaHtmlEmitter.ts`, `reference-elements.ts`, or `codeGenerator.ts` (all deletions remain deferred until Item 7 per user constraint).
 
 4. **Mandatory Guardrails:**
@@ -142,6 +146,7 @@
 - **`src/editor/panels/code-view/CodePanel.tsx`:**
   - Use `primaryEntryFile(activeList)` for `defaultEntryId`.
   - Extend `highlighterLangOf` (`vue` -> `"vue"`, `svelte` -> `"svelte"`), `iconKeyOf` (`vue` | `svelte` -> `"fvue"`), and `langLabelMap` (`vue: "Vue SFC"`, `svelte: "Svelte"`).
+  - Wire `"More code options"` (`•••` button) to a real design-system `<Menu>` (`MenuItem` entries using `--ll-*` / `ll:` classes) offering `Find in code`, `Toggle word wrap`, `Copy current file`, `Download current file`, `Copy npm install`, `Open Export dialog…`, and `Download Repo .zip` instead of downloading a ZIP immediately on click.
 - **`src/editor/shell/left-panel/FilesTree.tsx`:**
   - Recognize `.vue` and `.svelte` alongside `.tsx`/`.html` in `getFileIcon`.
 
@@ -168,6 +173,12 @@
   - Use `primaryEntryFile(files)` for initial `current` file selection.
 - **`src/editor/shell/export-dialog/ExportFileTree.tsx`:**
   - Include `.vue`, `.svelte`, `.html` in `iconFor`.
+
+### Sub-Phase 2.3.5 — Motion/Preview Console Error & Live State Fixes
+- **`src/editor/panels/inspectors/KeyframeInspector.tsx`:**
+  - Remove the side-effecting `motionActions.ensureLayer(targetId)` call from `useMemo` and run it safely in a `useEffect` (with an effect dependency on `targetId` and `found`), eliminating React's `Cannot update a component ('OnionSkinOverlay') while rendering a different component ('KeyframeInspector')` runtime error.
+- **`src/editor/stage/useCanvasEngine.ts`:**
+  - Include `useCanvasViewStore.getState().mode === "preview"` in `states.live` and `variants.live` callbacks so clicking Preview in the top bar immediately activates Hover/Pressed layer states and interactive component variants without needing the Playground sub-toggle.
 - **Verification before PR 2.3:** `npm run typecheck`, `npx eslint src tests --max-warnings=463`, `npx tsx --test src/editor/panels/code-view/__tests__/*.test.ts "src/core/export/**/__tests__/*.test.ts"`, `npm run build`, `npm run check:reachable`, `npm run check:bundle-scope`, `npm run check:no-adhoc-compat`.
 
 ---
@@ -206,6 +217,7 @@
 - Extend `tests/e2e/code-mode-export.spec.ts` to assert end-to-end in Chromium on `/editor`:
   - Switching `Framework` to **Vue 3 (Vite)** lists `App.vue` + `pages/RootCanvas.vue`, opens the `.vue` page automatically (`Vue SFC`, `(vue / css)`), contains `<svg`, `"Pay"`, zero legacy `"use client"` hook leaks, and switching Styling to **Scoped CSS** emits `<style scoped>` with `linear-gradient` & `box-shadow`.
   - Switching `Framework` to **Svelte 5 (Vite)** lists `App.svelte` + `pages/RootCanvas.svelte`, opens the `.svelte` page (`Svelte`, `(svelte / css)`), contains `<svg`, `"Pay"`, and **Scoped CSS** emits `<style>` cleanly.
+  - Clicking `More code options` (`•••`) in `CodePanel` opens the options menu (`Open Export dialog…`, `Download Repo .zip`, etc.) rather than immediately downloading a ZIP.
   - Selecting the `"Pay"` layer on canvas updates Layer Code Inspector (`#ins-code[data-k="layer"]`) with valid framework-matched markup/CSS.
   - Exporting via **File → Export…**: test downloading both a **Vue 3** or **Svelte 5** `.zip` and **HTML & CSS** `.zip` and inspecting unzipped files via `fflate.unzipSync` (confirming real SVGs, gradients, shadows, `"Pay"`, and zero `"Secret Hidden Row"`).
 
