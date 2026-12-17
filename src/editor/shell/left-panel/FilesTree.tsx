@@ -42,7 +42,7 @@ function getFileIcon(name: string, isFolder: boolean): React.ReactNode {
   if (isFolder) {
     return <Icon icon={Folder} size={16} />;
   }
-  if (/\.(tsx|jsx|ts|js|mjs|cjs|html?)$/.test(name)) {
+  if (/\.(tsx|jsx|ts|js|mjs|cjs|html?|vue|svelte)$/.test(name)) {
     return <Icon icon={Code} size={16} />;
   }
   if (/\.css$/.test(name)) {

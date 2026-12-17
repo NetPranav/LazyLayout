@@ -11,6 +11,7 @@ import {
   categoryOfPath,
   compileSitePreview,
   emittedTypeOfPath,
+  langOfPath,
 } from "@/editor/panels/code-view/siteExportAdapter";
 import { compiledFilesToTree, type CompiledFile } from "@/editor/panels/code-view/useCompiledFiles";
 import type { FileItem } from "@/editor/shell/left-panel/types";
@@ -21,7 +22,7 @@ export interface ExportFile {
   content: string;
   bytes: number;
   isBinary?: boolean;
-  language: "tsx" | "typescript" | "javascript" | "css" | "json" | "prisma" | "markdown" | "html";
+  language: "tsx" | "typescript" | "javascript" | "css" | "json" | "prisma" | "markdown" | "html" | "vue" | "svelte";
 }
 
 function languageOf(path: string): ExportFile["language"] {
@@ -30,6 +31,8 @@ function languageOf(path: string): ExportFile["language"] {
   if (/\.(js|mjs|cjs)$/.test(path)) return "javascript";
   if (/\.css$/.test(path)) return "css";
   if (/\.html?$/.test(path)) return "html";
+  if (/\.vue$/.test(path)) return "vue";
+  if (/\.svelte$/.test(path)) return "svelte";
   if (/\.json$/.test(path)) return "json";
   if (/\.prisma$/.test(path)) return "prisma";
   return "markdown";
@@ -70,7 +73,7 @@ function mapSiteFiles(siteFiles: readonly SiteFile[]): { files: ExportFile[]; tr
       dir: cut < 0 ? "" : f.path.slice(0, cut),
       path: f.path,
       content,
-      lang: "ts",
+      lang: langOfPath(f.path),
       cat: categoryOfPath(f.path),
       type: emittedTypeOfPath(f.path),
       bytes,
