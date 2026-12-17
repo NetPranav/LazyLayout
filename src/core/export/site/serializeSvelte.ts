@@ -1,6 +1,6 @@
 /** Writing a markup tree and CSS as a Svelte 5 component (Runes syntax). */
 
-import { escapeAttr, isVoid, type ENode } from "./markup";
+import { decodeText, escapeAttr, isVoid, type ENode } from "./markup";
 
 const SVG_TEXT = new Set(["text", "textPath", "tspan"]);
 const BOOLEAN_ATTRS = new Set([
@@ -96,6 +96,10 @@ function nodeSvelte(n: ENode, indent: string): string {
   const attrs = attrText(n);
   if (isVoid(n.tag)) {
     return wrapShowIf(`${indent}<${n.tag}${attrs} />\n`, n.showIf, indent);
+  }
+  if (n.tag === "style" || n.tag === "script") {
+    const raw = n.children.map((c) => (c.tag === "#text" ? decodeText(c.text ?? "") : "")).join("");
+    return wrapShowIf(`${indent}<${n.tag}${attrs}>${raw}</${n.tag}>\n`, n.showIf, indent);
   }
   if (n.children.length === 0 || SVG_TEXT.has(n.tag) || n.children.some((c) => c.tag === "#text")) {
     return wrapShowIf(`${indent}<${n.tag}${attrs}>${n.children.map(inlineSvelte).join("")}</${n.tag}>\n`, n.showIf, indent);

@@ -66,6 +66,10 @@ describe("Item 2 Phase 2.2: Svelte 5 Runes serializer & target", () => {
 
     const escaped = toSvelteMarkup(parseMarkup("<p>Literal {braces} stay safe</p>"), "");
     assert.match(escaped, /&#123;braces&#125;/);
+
+    const rawStyle = toSvelteMarkup(parseMarkup("<div><style>@supports (display: grid) { .a { color: red; } }</style></div>"), "");
+    assert.match(rawStyle, /<style>@supports \(display: grid\) \{ \.a \{ color: red; \} \}<\/style>/);
+    assert.doesNotMatch(rawStyle, /&#123;/);
   });
 
   it("scopeSvelteCss wraps [data-mode] and child component placement classes with :global()", () => {
