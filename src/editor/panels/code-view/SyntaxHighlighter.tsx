@@ -3,7 +3,7 @@
 import React, { useMemo, useRef, useEffect, useCallback } from "react";
 import { ChevronRight } from "lucide-react";
 import { Icon } from "@/editor/components/Icon";
-import type { EmittedLine } from "./codeGenerator";
+import type { EmittedLine } from "./codeDiff";
 
 export interface SyntaxHighlighterProps {
   code?: string;
