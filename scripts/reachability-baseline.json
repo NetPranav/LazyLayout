@@ -107,6 +107,7 @@
     "src/core/wasm/SimdBenchmark.ts",
     "src/editor/components/ConnectLinkHandle.tsx",
     "src/editor/panels/code-view/index.ts",
+    "src/editor/panels/code-view/useCodeModels.ts",
     "src/editor/panels/content-browser/ContentBlockShelf.tsx",
     "src/editor/panels/details/sections/ReactivityCard.tsx",
     "src/editor/panels/inspectors/KeyframeInspectorView.tsx",
