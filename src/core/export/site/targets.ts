@@ -12,12 +12,13 @@ import { assetFamily } from "../../fonts/families";
 import type { AssetEntry } from "../../document/schema";
 import { cssText } from "./css";
 import { toHtml, toJsx } from "./serialize";
+import { scopeSvelteCss, toSvelteMarkup } from "./serializeSvelte";
 import { toVueTemplate } from "./serializeVue";
 import type { ComponentPlan, PagePlan, SitePlan, Styling } from "./plan";
 import { walk, type ENode } from "./markup";
 import { hrefBetween } from "./plan";
 
-export type Target = "html" | "vite" | "next" | "vue";
+export type Target = "html" | "vite" | "next" | "vue" | "svelte";
 
 export interface SiteFile {
   path: string;
@@ -191,7 +192,7 @@ function componentCss(c: ComponentPlan, names: Map<string, string>): string {
 }
 
 const TAILWIND_FILES = (): SiteFile[] => [
-  { path: "tailwind.config.js", content: `/** @type {import('tailwindcss').Config} */\nmodule.exports = {\n  content: ["./index.html", "./src/**/*.{ts,tsx,vue}", "./app/**/*.{ts,tsx}", "./components/**/*.{ts,tsx}"],\n  theme: { extend: {} },\n  plugins: [],\n};\n` },
+  { path: "tailwind.config.js", content: `/** @type {import('tailwindcss').Config} */\nmodule.exports = {\n  content: ["./index.html", "./src/**/*.{ts,tsx,vue,svelte}", "./app/**/*.{ts,tsx}", "./components/**/*.{ts,tsx}"],\n  theme: { extend: {} },\n  plugins: [],\n};\n` },
   { path: "postcss.config.js", content: `module.exports = {\n  plugins: { tailwindcss: {}, autoprefixer: {} },\n};\n` },
 ];
 
@@ -320,9 +321,165 @@ export function writeTarget(target: Target, input: TargetInput): SiteFile[] {
         ? viteTarget(adjusted)
         : target === "vue"
           ? vueTarget(adjusted)
-          : nextTarget(adjusted);
+          : target === "svelte"
+            ? svelteTarget(adjusted)
+            : nextTarget(adjusted);
   files.push({ path: "README.md", content: readme(target, adjusted) });
   return files;
+}
+
+// --- Svelte 5 (Vite Runes) ----------------------------------------------------------------------
+
+function componentCallClasses(p: PagePlan): Set<string> {
+  const out = new Set<string>();
+  walk(p.tree, (n) => {
+    if (n.tag === "#component" && n.attrs.class) out.add(n.attrs.class);
+  });
+  return out;
+}
+
+function svelteComponentSource(c: ComponentPlan, input: TargetInput, names: Map<string, string>): string {
+  const variantTypes = c.variantProps.map((v) => `  ${v.prop}?: ${v.values.map((x) => JSON.stringify(x)).join(" | ")};`);
+  const propTypes = c.props.map((p) => `  ${p.name}?: ${p.type === "boolean" ? "boolean" : "string"};`);
+  const body = (tree: ENode[], indent: string) => withAssetPaths(toSvelteMarkup(tree, indent), "/assets/", names);
+
+  let markup: string;
+  if (c.variantProps.length === 0) {
+    markup = body(c.variants[0].tree, "");
+  } else {
+    const cond = (v: ComponentPlan["variants"][number]) =>
+      c.variantProps
+        .map((p) => `(props.${p.prop} ?? ${JSON.stringify(p.values[0])}) === ${JSON.stringify(v.values[p.name] ?? p.values[0])}`)
+        .join(" && ");
+    const branches = c.variants.slice(1).map((v, i) => {
+      const head = i === 0 ? `{#if ${cond(v)}}` : `{:else if ${cond(v)}}`;
+      return `${head}\n${body(v.tree, "  ")}`;
+    });
+    branches.push(`{:else}\n${body(c.variants[0].tree, "  ")}{/if}\n`);
+    markup = branches.join("");
+  }
+
+  const iface = `  interface Props {\n${[...variantTypes, ...propTypes, "    class?: string;"].map((l) => (l.startsWith("    ") ? l : `  ${l}`)).join("\n")}\n  }`;
+  const scriptBlock = `<script lang="ts">\n${iface}\n\n  let props: Props = $props();\n</script>\n\n`;
+  const styleBlock = input.styling === "modules" ? `\n<style>\n${scopeSvelteCss(componentCss(c, names))}</style>\n` : "";
+  return `${scriptBlock}${markup}${styleBlock}`;
+}
+
+function svelteTarget(input: TargetInput): SiteFile[] {
+  const { plan, styling } = input;
+  const { names, files: assetOut } = assetFiles(input);
+  const out: SiteFile[] = [];
+  const pages: ReactPage[] = plan.pages.map((p) => ({ plan: p, component: pascal(p.name), file: `src/pages/${pascal(p.name)}.svelte` }));
+  const seen = new Set<string>();
+  for (const p of pages) {
+    let c = p.component;
+    for (let n = 2; seen.has(c); n++) c = `${p.component}${n}`;
+    seen.add(c);
+    p.component = c;
+    p.file = `src/pages/${c}.svelte`;
+  }
+
+  out.push({
+    path: "package.json",
+    content:
+      JSON.stringify(
+        {
+          name: slug(input.projectName),
+          private: true,
+          version: "0.0.0",
+          type: "module",
+          scripts: {
+            dev: "vite",
+            check: "svelte-check --tsconfig ./tsconfig.json",
+            build: "svelte-check --tsconfig ./tsconfig.json && vite build",
+            preview: "vite preview",
+          },
+          dependencies: { svelte: "^5.0.0" },
+          devDependencies: {
+            "@sveltejs/vite-plugin-svelte": "^5.0.0",
+            "svelte-check": "^4.0.0",
+            typescript: "^5.6.0",
+            vite: "^7.0.0",
+            ...(styling === "tailwind" ? { tailwindcss: "^3.4.0", postcss: "^8.4.0", autoprefixer: "^10.4.0" } : {}),
+          },
+        },
+        null,
+        2,
+      ) + "\n",
+  });
+  out.push({
+    path: "index.html",
+    content: `<!doctype html>\n<html lang="en"${plan.extraModes.length > 0 ? ' data-mode="light"' : ""}>\n  <head>\n    <meta charset="UTF-8" />\n    <meta name="viewport" content="width=device-width, initial-scale=1.0" />\n    <title>${input.projectName.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</title>\n${fontLinks(plan)}  </head>\n  <body>\n    <div id="app"></div>\n    <script type="module" src="/src/main.ts"></script>\n  </body>\n</html>\n`,
+  });
+  out.push({
+    path: "svelte.config.js",
+    content: `import { vitePreprocess } from "@sveltejs/vite-plugin-svelte";\n\nexport default {\n  preprocess: vitePreprocess(),\n};\n`,
+  });
+  out.push({
+    path: "vite.config.ts",
+    content: `import { defineConfig } from "vite";\nimport { svelte } from "@sveltejs/vite-plugin-svelte";\n\nexport default defineConfig({ plugins: [svelte()] });\n`,
+  });
+  out.push({
+    path: "tsconfig.json",
+    content:
+      JSON.stringify(
+        {
+          compilerOptions: {
+            target: "ES2022",
+            lib: ["ES2022", "DOM", "DOM.Iterable"],
+            module: "ESNext",
+            moduleResolution: "bundler",
+            strict: true,
+            skipLibCheck: true,
+            noEmit: true,
+            isolatedModules: true,
+            allowImportingTsExtensions: true,
+            types: ["svelte", "vite/client"],
+          },
+          include: ["src", "vite.config.ts"],
+        },
+        null,
+        2,
+      ) + "\n",
+  });
+  out.push({
+    path: "src/vite-env.d.ts",
+    content: `/// <reference types="svelte" />\n/// <reference types="vite/client" />\n`,
+  });
+  out.push({
+    path: "src/main.ts",
+    content: `import { mount } from "svelte";\nimport App from "./App.svelte";\nimport "./styles.css";\n\nmount(App, { target: document.getElementById("app")! });\n`,
+  });
+  out.push({
+    path: "src/styles.css",
+    content: (styling === "tailwind" ? "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n\n" : "") + globalCss(input, names),
+  });
+  if (styling === "tailwind") out.push(...TAILWIND_FILES());
+
+  const routes = pages
+    .map((p) => `  { path: ${JSON.stringify(p.plan.route)}, title: ${JSON.stringify(p.plan.title)}, component: ${p.component} },`)
+    .join("\n");
+  out.push({
+    path: "src/App.svelte",
+    content: `<script lang="ts">\n  import type { Component } from "svelte";\n${pages.map((p) => `  import ${p.component} from "./pages/${p.component}.svelte";`).join("\n")}\n\n  interface RouteEntry {\n    path: string;\n    title: string;\n    component: Component;\n  }\n\n  const routes: RouteEntry[] = [\n${routes}\n  ];\n\n  function match(p: string): RouteEntry | undefined {\n    const clean = p.length > 1 ? p.replace(/\\/+$/, "") : p;\n    return routes.find((r) => r.path === clean) ?? routes[0];\n  }\n\n  let path = $state(window.location.pathname);\n  const route = $derived(match(path));\n\n  $effect(() => {\n    if (route) document.title = route.title;\n  });\n\n  $effect(() => {\n    const onPop = () => {\n      path = window.location.pathname;\n    };\n    const onClick = (e: MouseEvent) => {\n      const a = (e.target as Element | null)?.closest("a");\n      const href = a?.getAttribute("href");\n      if (!a || !href || !href.startsWith("/") || a.target === "_blank" || e.metaKey || e.ctrlKey || e.shiftKey) return;\n      e.preventDefault();\n      window.history.pushState({}, "", href);\n      path = window.location.pathname;\n      const hash = href.split("#")[1];\n      requestAnimationFrame(() => (hash ? document.getElementById(hash)?.scrollIntoView() : window.scrollTo(0, 0)));\n    };\n    window.addEventListener("popstate", onPop);\n    document.addEventListener("click", onClick);\n    return () => {\n      window.removeEventListener("popstate", onPop);\n      document.removeEventListener("click", onClick);\n    };\n  });\n</script>\n\n{#if route}\n  {@const CurrentPage = route.component}\n  <CurrentPage />\n{/if}\n`,
+  });
+
+  for (const p of pages) {
+    const used = componentsUsed(p.plan)
+      .map((n) => `  import ${n} from "../components/${n}.svelte";`)
+      .join("\n");
+    const script = used ? `<script lang="ts">\n${used}\n</script>\n\n` : "";
+    const markup = withAssetPaths(toSvelteMarkup(p.plan.tree, ""), "/assets/", names);
+    const style = styling === "modules" ? `\n<style>\n${scopeSvelteCss(moduleCss(p.plan, names), componentCallClasses(p.plan))}</style>\n` : "";
+    out.push({ path: p.file, content: `${script}${markup}${style}` });
+  }
+
+  for (const c of plan.components) {
+    out.push({ path: `src/components/${c.name}.svelte`, content: svelteComponentSource(c, input, names) });
+  }
+
+  out.push(...assetOut.map((f) => ({ ...f, path: f.path.replace("__ASSETS__", "public/assets") })));
+  return out;
 }
 
 // --- Vue 3 (Vite SFC) ---------------------------------------------------------------------------
@@ -487,10 +644,12 @@ function readme(target: Target, input: TargetInput): string {
         ? "a Vite + React app"
         : target === "vue"
           ? "a Vite + Vue 3 app"
-          : "a Next.js App Router app";
+          : target === "svelte"
+            ? "a Vite + Svelte 5 app"
+            : "a Next.js App Router app";
   const styleLabel =
     input.styling === "modules"
-      ? target === "vue"
+      ? target === "vue" || target === "svelte"
         ? "Scoped CSS"
         : "CSS Modules"
       : input.styling === "tailwind"

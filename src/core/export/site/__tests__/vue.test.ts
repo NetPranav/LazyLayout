@@ -178,7 +178,7 @@ describe("Item 2 Phase 2.1: Vue 3 SFC serializer & target", () => {
 
     const tw = await buildSiteExport(doc, { target: "vue", styling: "tailwind" });
     assert.ok(tw.files.some((f) => f.path === "tailwind.config.js"));
-    assert.match(text(tw.files, "tailwind.config.js"), /\{ts,tsx,vue\}/);
+    assert.match(text(tw.files, "tailwind.config.js"), /\{[^}]*vue[^}]*\}/);
     assert.match(text(tw.files, "src/styles.css"), /@tailwind utilities;/);
 
     const layerSnippet = exportLayerCode(doc, "b1");
