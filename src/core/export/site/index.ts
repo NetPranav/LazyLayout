@@ -36,10 +36,16 @@ export interface SiteExport {
   pages: { route: string; title: string }[];
 }
 
-export async function buildSiteExport(doc: MotionDocument, options: SiteExportOptions): Promise<SiteExport> {
+export interface SiteExportSyncOptions extends Omit<SiteExportOptions, "readAsset"> {
+  /** Preloaded asset bytes keyed by asset SHA-256 id. */
+  assets?: ReadonlyMap<string, AssetBytes>;
+  /** Emit missing-asset warnings for unprovided asset ids (default true). */
+  warnMissingAssets?: boolean;
+}
+
+function prepareSiteExport(doc: MotionDocument, options: Omit<SiteExportOptions, "readAsset">) {
   const styling: Styling = options.target === "html" ? "css" : options.styling;
   const plan = buildPlan(doc, { dotGrids: options.dotGrids, styling: options.styling, hrefs: options.target === "html" ? "files" : "routes", components: options.target !== "html", loading: options.loading });
-  const assets = new Map<string, AssetBytes>();
   const warnings = [...plan.warnings];
   if (options.target !== "next" && (options.loading?.length ?? 0) > 0) warnings.push("Loading pages are written for the Next.js target only (as loading.tsx); this export leaves them out.");
   const loadingRoutes = plan.pages.filter((p) => p.kind === "loading").map((p) => p.route);
@@ -48,11 +54,17 @@ export async function buildSiteExport(doc: MotionDocument, options: SiteExportOp
   if (options.target === "html" && options.styling !== "css") warnings.push("Plain HTML is written with one stylesheet; Tailwind and CSS Modules are for the React targets.");
   // Phase 130: what the design-depth features can't do exactly in an exported page
   for (const w of designDepthWarnings(doc)) if (!warnings.includes(w)) warnings.push(w);
-  for (const id of plan.assets) {
-    const bytes = options.readAsset ? await options.readAsset(id) : null;
-    if (bytes) assets.set(id, bytes);
-    else warnings.push(`A picture or font (${id.slice(0, 8)}) is missing from this browser's asset store and was left out.`);
-  }
+  return { styling, plan, warnings };
+}
+
+function finalizeSiteExport(
+  doc: MotionDocument,
+  options: Omit<SiteExportOptions, "readAsset">,
+  styling: Styling,
+  plan: SitePlan,
+  warnings: string[],
+  assets: Map<string, AssetBytes>,
+): SiteExport {
   const files = writeTarget(options.target, {
     plan: { ...plan, warnings },
     styling,
@@ -123,6 +135,33 @@ export async function buildSiteExport(doc: MotionDocument, options: SiteExportOp
     } else warnings.push(`This site uses ${credits.length} openly licensed photo${credits.length === 1 ? "" : "s"}: show the credits in CREDITS.md where they are used.`);
   }
   return { files, warnings, pages: plan.pages.filter((p) => p.kind !== "loading").map((p) => ({ route: p.route, title: p.title })) };
+}
+
+export async function buildSiteExport(doc: MotionDocument, options: SiteExportOptions): Promise<SiteExport> {
+  const { styling, plan, warnings } = prepareSiteExport(doc, options);
+  const assets = new Map<string, AssetBytes>();
+  for (const id of plan.assets) {
+    const bytes = options.readAsset ? await options.readAsset(id) : null;
+    if (bytes) assets.set(id, bytes);
+    else warnings.push(`A picture or font (${id.slice(0, 8)}) is missing from this browser's asset store and was left out.`);
+  }
+  return finalizeSiteExport(doc, options, styling, plan, warnings, assets);
+}
+
+/** Synchronous site export for live Code mode preview; resolves asset filenames from `doc.assets` metadata when raw bytes aren't preloaded. */
+export function buildSiteExportSync(doc: MotionDocument, options: SiteExportSyncOptions): SiteExport {
+  const { styling, plan, warnings } = prepareSiteExport(doc, options);
+  const assets = new Map<string, AssetBytes>(options.assets);
+  for (const id of plan.assets) {
+    if (assets.has(id)) continue;
+    const entry = doc.assets?.[id];
+    if (entry) {
+      assets.set(id, { bytes: new Uint8Array(0), mime: entry.mime, name: entry.name });
+    } else if (options.warnMissingAssets !== false) {
+      warnings.push(`A picture or font (${id.slice(0, 8)}) is missing from this browser's asset store and was left out.`);
+    }
+  }
+  return finalizeSiteExport(doc, options, styling, plan, warnings, assets);
 }
 
 /** The files as text, for a viewer (binary files are named, not shown). */

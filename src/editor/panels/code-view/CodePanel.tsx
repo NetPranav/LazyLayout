@@ -30,10 +30,10 @@ import { useCodeFilesStore } from "./codeFilesStore";
 import { useProjectMetaStore } from "@/core/store/useProjectMetaStore";
 import { ConsoleView } from "./ConsoleView";
 import { TraceView } from "./TraceView";
+import { cxDiff } from "./codeDiff";
 import {
   cxGen,
   cxFiles,
-  cxDiff,
   fName,
   fPath,
   fLang,
@@ -143,8 +143,14 @@ export const CodePanel: React.FC<CodePanelProps> = ({
     : openTabs;
   const nameOf = (id: string) => (real ? (compiledById.get(id)?.name ?? id) : fName(id, codeState));
   const pathOf = (id: string) => (real ? (compiledById.get(id)?.path ?? id) : fPath(id, codeState));
-  const langOf = (id: string): "tsx" | "vue" | "html" | "css" | "json" =>
-    real ? (compiledById.get(id)?.lang === "css" ? "css" : compiledById.get(id)?.lang === "json" ? "json" : "tsx") : fLang(id, codeState);
+  const langOf = (id: string): "tsx" | "vue" | "html" | "css" | "json" => {
+    if (!real) return fLang(id, codeState);
+    const l = compiledById.get(id)?.lang;
+    if (l === "css") return "css";
+    if (l === "json") return "json";
+    if (l === "html") return "html";
+    return "tsx";
+  };
   const iconKeyOf = (id: string) => (real ? (compiledById.get(id)?.lang === "css" ? "fcss" : compiledById.get(id)?.lang === "json" ? "fjson" : "ftsx") : fIcon(id, codeState));
 
   const activeFileId = controlledFileId ?? (real ? realActiveId : internalActiveFile);
