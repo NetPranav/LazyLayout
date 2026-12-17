@@ -76,16 +76,18 @@ Every item below will be executed incrementally so nothing regresses:
   - Zero-silent-drop contract: any unsupported node type emits an explicit `buildSiteExport` warning instead of silent failure.
 - **Exit Gate:** Exporting `glassborder` (with its `Click -> Hide -> Show` graph) to Next.js, Vite+React, Vue 3, Svelte 5, and HTML produces working interactive buttons when clicked in Playwright.
 
-### Item 5 — Wire Timed Motion Clips (`core/export/motion/`) & Layer States/Transitions Into `buildSiteExport`
-- **Goal:** Ensure timeline animations (`doc.clips`), layer states (`doc.states`), and transitions (`doc.transitions`) compile into the exported site rather than being left out or orphaned.
+### Item 5 — Wire Timed Motion Clips (`core/export/motion/`), Interactive Triggers, Copy/Paste Animation & Layer States/Transitions Into `buildSiteExport`
+- **Goal:** Ensure timeline animations (`doc.clips`, including `Press` / `Hover` interaction compositions), layer states (`doc.states`), and transitions (`doc.transitions`) execute interactively in Preview, can be copied/pasted across similar elements, and compile into exported sites across **all 5 targets** (`Next.js`, `React Vite`, `Vue 3`, `Svelte 5`, and `HTML & CSS`).
 - **Dependencies:** Item 2 (for Vue/Svelte) + Item 1.
 - **Deliverables:**
-  - Call `planMotionExport(doc)` inside `buildSiteExport()` and emit:
-    - CSS `@keyframes` (`core/export/motion/css.ts`) into the generated stylesheet for plain timed clips (zero JS).
+  - **Copy & Paste Animations across elements (`doc.clips` / `doc.compositions`):** Rewire `Copy animation` / `Paste animation` in `TimelineMenus.tsx` off legacy `useMotionModel` onto the real document (`doc.clips` + tracks/keyframes/triggers) AND expose `Copy animation` / `Paste animation` in Layers/canvas context menus + command palette (`motion.copyAnimation`, `motion.pasteAnimation`) with one-step Undo/Redo so multi-property keyframe animations copy cleanly onto another element.
+  - **Interactive Preview playback for `Press on <Layer>` & `Hover on <Layer>` compositions:** Add an `InteractionCompositionDriver` in `StageEngine` so `kind === "interaction"` compositions actually trigger and animate when pressing or hovering the target layer on the canvas in Preview (not only when scrubbing their composition tab).
+  - Call `planMotionExport(doc)` inside `buildSiteExport()` across **all 5 targets** (including static **HTML & CSS**, Vue 3, Svelte 5, Vite, Next.js) and emit:
+    - CSS `@keyframes` (`core/export/motion/css.ts`) into the generated stylesheet for plain timed clips (zero JS) plus lightweight trigger listeners/CSS rules for `hover` and `press`/`click` clips.
     - `motion` (`core/export/motion/framer.ts`) or GSAP (`core/export/motion/gsap.ts`, behind explicit opt-in toggle in `useCodeExportConfigStore`) hooks/directives wired to the target layers in React, Vue, Svelte, and HTML.
   - Emit `doc.states` / `doc.transitions` CSS/state-class bindings.
   - Surface `MotionExportPlan.skipped` reasons in `buildSiteExport` warnings.
-- **Exit Gate:** Exported sites animate timed, hover, press, spring, and stagger clips automatically and pass visual/motion parity checks.
+- **Exit Gate:** Copying an animation from one element pastes cleanly onto another; `Press on Group` and `Hover on Group` keyframe compositions play when clicking/hovering in Preview; and exported sites (including `HTML & CSS`) include working user-authored animations across all 5 targets.
 
 ### Item 6 — AI Token-Efficiency Loop & Optional Full-Stack Next.js Integration
 - **Goal:** Deliver the full AI token-efficiency USP (`Prompt -> MDM Patch + .nls -> Deterministic Multi-Framework Code`) and optional full-stack Next.js backend scaffolding.
