@@ -13,7 +13,7 @@ export function registerExportCommands(): () => void {
       id: "export.site",
       title: "Export Site",
       category,
-      args: z.object({ target: z.enum(["html", "vite", "next"]), styling: z.enum(["css", "modules", "tailwind"]).default("css") }),
+      args: z.object({ target: z.enum(["html", "vite", "next", "vue"]), styling: z.enum(["css", "modules", "tailwind"]).default("css") }),
       run: async ({ target, styling }) => {
         const site = await downloadSite({ target, styling });
         return { files: site.files.length, warnings: site.warnings };
