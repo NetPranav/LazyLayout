@@ -7,7 +7,7 @@ import { isMotionOff } from "@/editor/motion/reducedMotion";
 import { consoleStore } from "@/editor/panels/console/consoleStore";
 import { openExportDialog } from "@/editor/shell/export-dialog/useExportDialogStore";
 import { useCodeFilesStore } from "./codeFilesStore";
-import { exportCurrentFile, exportRepoZip, copyNpmInstall, npmInstallCommand, repoSummary } from "./codeExport";
+import { exportCurrentFile, exportRepoZip, copyNpmInstall, npmInstallCommand } from "./codeExport";
 import { useCompiledFiles } from "./useCompiledFiles";
 import { EXPORT_SECTION_ID, REVEAL_EXPORT_EVENT } from "./exportReveal";
 
@@ -40,13 +40,15 @@ export const CodeExportSection: React.FC<CodeExportSectionProps> = ({ topBorder 
   const activeFileId = useCodeFilesStore((s) => s.activeFileId);
   const compiled = useCompiledFiles();
 
-  const summary = useMemo(() => {
-    void compiled.files; // re-pack whenever the compiled output changes
-    return repoSummary();
-  }, [compiled.files]);
-  const installCmd = useMemo(() => (summary.deps.length > 0 ? `npm install ${summary.deps.join(" ")}` : "npm install"), [summary.deps]);
+  const installCmd = useMemo(() => {
+    if (compiled.deps.length > 0) return `npm install ${compiled.deps.join(" ")}`;
+    return compiled.target === "html" ? "No npm packages required (static HTML)" : "npm install";
+  }, [compiled.deps, compiled.target]);
+
   const currentName = useMemo(() => {
-    const file = compiled.files.find((f) => f.path === activeFileId) ?? compiled.files[0];
+    const file = compiled.files.find((f) => f.path === activeFileId && !f.isBinary)
+      ?? compiled.files.find((f) => !f.isBinary)
+      ?? compiled.files[0];
     return file ? file.name : "";
   }, [compiled.files, activeFileId]);
 
@@ -89,15 +91,16 @@ export const CodeExportSection: React.FC<CodeExportSectionProps> = ({ topBorder 
   }, []);
 
   const runZip = () => {
-    try {
-      const name = exportRepoZip();
-      setZipName(name);
-      consoleStore.appendLog("info", "export", `Repo .zip downloaded (${name})`);
-      flash("zip", true);
-    } catch (err) {
-      consoleStore.appendLog("error", "export", `Export failed: ${err instanceof Error ? err.message : String(err)}`);
-      flash("zip", false);
-    }
+    void exportRepoZip()
+      .then((name) => {
+        setZipName(name);
+        consoleStore.appendLog("info", "export", `Repo .zip downloaded (${name})`);
+        flash("zip", true);
+      })
+      .catch((err) => {
+        consoleStore.appendLog("error", "export", `Export failed: ${err instanceof Error ? err.message : String(err)}`);
+        flash("zip", false);
+      });
   };
 
   const runFile = () => {
@@ -134,7 +137,7 @@ export const CodeExportSection: React.FC<CodeExportSectionProps> = ({ topBorder 
         <button type="button" onClick={runZip} className={ROW_CLASS} data-export-row="zip">
           <Icon icon={done === "zip" ? Check : FolderArchive} size={14} className="ll:text-muted" />
           <span>{done === "zip" ? "Downloaded" : failed === "zip" ? "Failed" : "Repo .zip"}</span>
-          <span className={meta}>{done === "zip" && zipName ? zipName : `${summary.files} files · ${kb(summary.bytes)}`}</span>
+          <span className={meta}>{done === "zip" && zipName ? zipName : `${compiled.files.length} files · ${kb(compiled.totalBytes)}`}</span>
         </button>
         <button type="button" onClick={runFile} className={ROW_CLASS} data-export-row="file">
           <Icon icon={done === "file" ? Check : FileCode} size={14} className="ll:text-muted" />
@@ -144,7 +147,7 @@ export const CodeExportSection: React.FC<CodeExportSectionProps> = ({ topBorder 
         <button type="button" onClick={runNpm} className={ROW_CLASS} data-export-row="npm" title={npmInstallCommand()}>
           <Icon icon={done === "npm" ? Check : Copy} size={14} className="ll:text-muted" />
           <span>{done === "npm" ? "Copied" : failed === "npm" ? "Copy blocked" : "Copy npm install"}</span>
-          <span className={meta}>{summary.deps.length} deps</span>
+          <span className={meta}>{compiled.deps.length} deps</span>
         </button>
         <code className="ll-cinst ll:block ll:p-2 ll:bg-surface-bar ll:border ll:border-border ll:rounded-sm ll:font-mono ll:text-micro ll:text-secondary ll:break-all">
           {installCmd}

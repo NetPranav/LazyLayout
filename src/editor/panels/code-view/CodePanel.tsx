@@ -20,29 +20,14 @@ import {
 import { Icon } from "@/editor/components/Icon";
 import { BottomCollapseButton } from "@/editor/shell/BottomCollapseButton";
 import { useSelectionStore } from "@/core/store/useSelectionStore";
-import { useProjectStore } from "@/core/store/useProjectStore";
-import { ZipPacker } from "@/compiler/export/ZipPacker";
 import { consoleStore, useConsoleLogs } from "@/editor/panels/console/consoleStore";
-import { SyntaxHighlighter } from "./SyntaxHighlighter";
-import { useCodeModels } from "./useCodeModels";
-import { useCompiledFiles } from "./useCompiledFiles";
+import { SyntaxHighlighter, type SyntaxHighlighterProps } from "./SyntaxHighlighter";
+import { useCompiledFiles, type CompiledFile, type CompiledLang } from "./useCompiledFiles";
 import { useCodeFilesStore } from "./codeFilesStore";
-import { useProjectMetaStore } from "@/core/store/useProjectMetaStore";
+import { exportRepoZip } from "./codeExport";
 import { ConsoleView } from "./ConsoleView";
 import { TraceView } from "./TraceView";
-import {
-  cxGen,
-  cxFiles,
-  cxDiff,
-  fName,
-  fPath,
-  fLang,
-  fIcon,
-  FILE_OF,
-  DEFAULT_CODE_STATE,
-  type CodeGeneratorState,
-  type GeneratedFile,
-} from "./codeGenerator";
+import { cxDiff } from "./codeDiff";
 import type { CodePanelProps, CodeTab } from "./types";
 
 const VIEWS: Array<[CodeTab, string]> = [
@@ -99,9 +84,8 @@ export const CodePanel: React.FC<CodePanelProps> = ({
   useEffect(() => consoleStore.subscribeRun(() => runHandlerRef.current()), []);
 
   // Generator & Files state
-  const [codeState] = useState<CodeGeneratorState>(DEFAULT_CODE_STATE);
-  const [openTabs, setOpenTabs] = useState<string[]>(["hero"]);
-  const [internalActiveFile, setInternalActiveFile] = useState<string>("hero");
+  const [internalOpenTabs, setInternalOpenTabs] = useState<string[]>([]);
+  const [internalActiveFile, setInternalActiveFile] = useState<string>("");
   const [wrap, setWrap] = useState<boolean>(true);
   const [folds, setFolds] = useState<Record<number, boolean>>({});
   const [stickyScope, setStickyScope] = useState<{ label: string; line: number } | null>(null);
@@ -126,61 +110,100 @@ export const CodePanel: React.FC<CodePanelProps> = ({
   const [activeMatchIndex, setActiveMatchIndex] = useState<number>(0);
   const findInputRef = useRef<HTMLInputElement>(null);
 
-  // The real generated files (compiler output for the current document). The prototype generator is the fallback
-  // only when the compiler yields no files, or when the caller passes its own files.
+  // Real compiler output for the current document (or caller-provided propFiles for labs/tests).
   const compiled = useCompiledFiles();
-  const real = compiled.files.length > 0 && !propFiles;
+  const usingPropFiles = Boolean(propFiles);
+  const activeList = useMemo<CompiledFile[]>(() => {
+    if (!propFiles) return compiled.files;
+    return propFiles.map((f) => {
+      const lang: CompiledLang =
+        f.language === "css"
+          ? "css"
+          : f.language === "json"
+          ? "json"
+          : f.language === "javascript"
+          ? "js"
+          : f.language === "markdown"
+          ? "md"
+          : f.language === "typescript"
+          ? "ts"
+          : "tsx";
+      return {
+        id: f.id,
+        name: f.name,
+        dir: "",
+        path: f.name,
+        content: f.content,
+        lang,
+        cat: "Pages",
+        type: "page",
+      };
+    });
+  }, [propFiles, compiled.files]);
+
   const storeActiveId = useCodeFilesStore((s) => s.activeFileId);
   const storeTabs = useCodeFilesStore((s) => s.openTabs);
   const openFileInStore = useCodeFilesStore((s) => s.openFile);
   const closeFileInStore = useCodeFilesStore((s) => s.closeFile);
-  const projectName = useProjectMetaStore((s) => s.projectName);
-  const compiledById = useMemo(() => new Map(compiled.files.map((f) => [f.id, f])), [compiled.files]);
-  const realActiveId = storeActiveId && compiledById.has(storeActiveId) ? storeActiveId : (compiled.files[0]?.id ?? "");
-  const realFile = real ? compiledById.get(realActiveId) : undefined;
-  const tabsShown = real
-    ? (storeTabs.filter((t) => compiledById.has(t)).length > 0 ? storeTabs.filter((t) => compiledById.has(t)) : [realActiveId])
-    : openTabs;
-  const nameOf = (id: string) => (real ? (compiledById.get(id)?.name ?? id) : fName(id, codeState));
-  const pathOf = (id: string) => (real ? (compiledById.get(id)?.path ?? id) : fPath(id, codeState));
-  const langOf = (id: string): "tsx" | "vue" | "html" | "css" | "json" =>
-    real ? (compiledById.get(id)?.lang === "css" ? "css" : compiledById.get(id)?.lang === "json" ? "json" : "tsx") : fLang(id, codeState);
-  const iconKeyOf = (id: string) => (real ? (compiledById.get(id)?.lang === "css" ? "fcss" : compiledById.get(id)?.lang === "json" ? "fjson" : "ftsx") : fIcon(id, codeState));
 
-  const activeFileId = controlledFileId ?? (real ? realActiveId : internalActiveFile);
+  const filesById = useMemo(() => new Map(activeList.map((f) => [f.id, f])), [activeList]);
+  const defaultEntryId = useMemo(() => {
+    return (
+      activeList.find((f) => f.path === "app/page.tsx")?.id ??
+      activeList.find((f) => f.path === "index.html")?.id ??
+      activeList.find((f) => f.path === "src/App.tsx")?.id ??
+      activeList[0]?.id ??
+      ""
+    );
+  }, [activeList]);
+
+  const resolvedStoreId = storeActiveId && filesById.has(storeActiveId) ? storeActiveId : defaultEntryId;
+  const activeFileId = controlledFileId ?? (usingPropFiles ? (internalActiveFile && filesById.has(internalActiveFile) ? internalActiveFile : defaultEntryId) : resolvedStoreId);
+  const activeFile = filesById.get(activeFileId);
+
+  const tabsShown = useMemo(() => {
+    if (activeList.length === 0) return [];
+    const sourceTabs = usingPropFiles ? internalOpenTabs : storeTabs;
+    const valid = sourceTabs.filter((t) => filesById.has(t));
+    if (valid.length > 0) return valid;
+    return activeFileId ? [activeFileId] : [];
+  }, [activeList.length, usingPropFiles, internalOpenTabs, storeTabs, filesById, activeFileId]);
+
+  const nameOf = (id: string) => filesById.get(id)?.name ?? id;
+  const pathOf = (id: string) => filesById.get(id)?.path ?? id;
+  const highlighterLangOf = (id: string): NonNullable<SyntaxHighlighterProps["language"]> => {
+    const l = filesById.get(id)?.lang;
+    if (l === "css") return "css";
+    if (l === "json") return "json";
+    if (l === "html") return "html";
+    if (l === "js") return "javascript";
+    if (l === "md") return "markdown";
+    if (l === "ts") return "typescript";
+    return "tsx";
+  };
+  const iconKeyOf = (id: string): "fcss" | "fjson" | "fvue" | "ftsx" => {
+    const l = filesById.get(id)?.lang;
+    if (l === "css") return "fcss";
+    if (l === "json" || l === "md") return "fjson";
+    return "ftsx";
+  };
 
   // Real store connections
-  const selectedElementId = useSelectionStore((s) => s.selectedId);
+  const _selectedElementId = useSelectionStore((s) => s.selectedId);
   const selectElement = useSelectionStore((s) => s.select);
-  const _activePageId = useProjectStore((s) => s.activePageId);
 
-  const { data: dataModel, type: typeModel, txt: txtModel } = useCodeModels();
-
-  // Generate current file output
-  const generatedFile = useMemo((): GeneratedFile => {
-    if (realFile) {
-      return {
-        id: realFile.id,
-        lines: realFile.content.split(/\r?\n/).map((t) => ({ t })),
-        rg: {},
-        lang: "tsx",
-        text: realFile.content,
-        deps: [],
-        rules: [],
-        kf: [],
-        nodes: {},
-        uses: {},
-      };
-    }
-    return cxGen(activeFileId, codeState, dataModel, typeModel, txtModel);
-  }, [realFile, activeFileId, codeState, dataModel, typeModel, txtModel]);
+  const generatedText = activeFile?.content ?? "";
+  const generatedLines = useMemo(
+    () => (generatedText ? generatedText.split(/\r?\n/).map((t) => ({ t })) : []),
+    [generatedText],
+  );
 
   // Track previous text for diff flash
-  const prevTextRef = useRef<string>(generatedFile.text);
+  const prevTextRef = useRef<string>(generatedText);
   useEffect(() => {
-    if (prevTextRef.current && prevTextRef.current !== generatedFile.text) {
+    if (prevTextRef.current && prevTextRef.current !== generatedText) {
       const oldLines = prevTextRef.current.split("\n");
-      const newLines = generatedFile.text.split("\n");
+      const newLines = generatedText.split("\n");
       const diff = cxDiff(oldLines, newLines);
       if (diff.n > 0 && diff.n <= 24) {
         setChangedRanges(diff.m);
@@ -188,20 +211,20 @@ export const CodePanel: React.FC<CodePanelProps> = ({
         return () => clearTimeout(timer);
       }
     }
-    prevTextRef.current = generatedFile.text;
-  }, [generatedFile.text]);
+    prevTextRef.current = generatedText;
+  }, [generatedText]);
 
   // Active file display properties
-  const displayCode = propCode ?? generatedFile.text;
+  const displayCode = propCode ?? generatedText;
   const displayLines = useMemo(() => {
-    if (propCode) {
+    if (propCode !== undefined) {
       return propCode.split("\n").map((t) => ({ t }));
     }
-    return generatedFile.lines;
-  }, [propCode, generatedFile.lines]);
+    return generatedLines;
+  }, [propCode, generatedLines]);
 
-  const displayFileName = propFileName ?? nameOf(activeFileId);
-  const displayFilePath = pathOf(activeFileId);
+  const displayFileName = propFileName ?? (activeFileId ? nameOf(activeFileId) : "");
+  const displayFilePath = activeFileId ? pathOf(activeFileId) : "";
 
   // Compute all matches in displayLines for find bar (.tbfind)
   const matches = useMemo(() => {
@@ -275,38 +298,6 @@ export const CodePanel: React.FC<CodePanelProps> = ({
     }
   };
 
-  // Open the tab, active file and line of the selected canvas element (adjusted during render)
-  const selectedShort = selectedElementId ? selectedElementId.replace(/^el_/, "") : null;
-  const selectedTargetFile = !real && selectedShort ? FILE_OF[selectedShort] : undefined;
-  if (selectedTargetFile && !openTabs.includes(selectedTargetFile)) {
-    setOpenTabs((prev) => [...prev, selectedTargetFile]);
-  }
-  const [selSync, setSelSync] = useState<{
-    id: string | null;
-    tabs: string[];
-    cb: typeof onSelectFile;
-    rg: typeof generatedFile.rg;
-  } | null>(null);
-  if (
-    selectedTargetFile &&
-    selectedShort &&
-    (!selSync ||
-      selSync.id !== selectedElementId ||
-      selSync.tabs !== openTabs ||
-      selSync.cb !== onSelectFile ||
-      selSync.rg !== generatedFile.rg)
-  ) {
-    setSelSync({ id: selectedElementId, tabs: openTabs, cb: onSelectFile, rg: generatedFile.rg });
-    if (!onSelectFile) setInternalActiveFile(selectedTargetFile);
-    const range = generatedFile.rg[selectedShort];
-    if (range) setCurLine(range[0]);
-  }
-
-  // Notify the controlling parent of the file for the selected canvas element
-  useEffect(() => {
-    if (selectedTargetFile && onSelectFile) onSelectFile(selectedTargetFile);
-  }, [selectedElementId, openTabs, onSelectFile, generatedFile.rg, selectedTargetFile]);
-
   // Outline element on canvas during line hover
   const handleLineHover = useCallback((ref: string | null) => {
     if (typeof document === "undefined") return;
@@ -336,13 +327,13 @@ export const CodePanel: React.FC<CodePanelProps> = ({
   );
 
   const handleOpenTab = (fileId: string) => {
-    if (real) {
+    if (!usingPropFiles) {
       openFileInStore(fileId);
       onSelectFile?.(fileId);
       return;
     }
-    if (!openTabs.includes(fileId)) {
-      setOpenTabs((prev) => [...prev, fileId]);
+    if (!internalOpenTabs.includes(fileId)) {
+      setInternalOpenTabs((prev) => [...prev, fileId]);
     }
     if (onSelectFile) {
       onSelectFile(fileId);
@@ -353,14 +344,14 @@ export const CodePanel: React.FC<CodePanelProps> = ({
 
   const handleCloseTab = (e: React.MouseEvent, fileId: string) => {
     e.stopPropagation();
-    if (real) {
+    if (!usingPropFiles) {
       closeFileInStore(fileId);
       return;
     }
-    const nextTabs = openTabs.filter((t) => t !== fileId);
-    setOpenTabs(nextTabs);
+    const nextTabs = internalOpenTabs.filter((t) => t !== fileId);
+    setInternalOpenTabs(nextTabs);
     if (activeFileId === fileId) {
-      const fallback = nextTabs[0] || "hero";
+      const fallback = nextTabs[0] || defaultEntryId;
       if (onSelectFile) onSelectFile(fallback);
       else setInternalActiveFile(fallback);
     }
@@ -376,7 +367,7 @@ export const CodePanel: React.FC<CodePanelProps> = ({
   const handleDownloadFile = () => {
     if (onExport) {
       onExport(displayFileName, displayCode);
-    } else {
+    } else if (displayFileName) {
       const blob = new Blob([displayCode], { type: "text/plain;charset=utf-8" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -388,21 +379,19 @@ export const CodePanel: React.FC<CodePanelProps> = ({
   };
 
   const handleExportZip = () => {
-    const packer = new ZipPacker();
-    if (real) {
-      compiled.files.forEach((f) => packer.addFile(f.path, f.content));
-      packer.download(`${projectName || "my-project"}.zip`);
+    if (!usingPropFiles) {
+      void exportRepoZip()
+        .then((name) => consoleStore.appendLog("info", "export", `Repo .zip downloaded (${name})`))
+        .catch((err) => consoleStore.appendLog("error", "export", `Export failed: ${err instanceof Error ? err.message : String(err)}`));
       return;
     }
     if (propFiles) {
-      propFiles.forEach((f) => packer.addFile(f.name, f.content));
-    } else {
-      cxFiles(codeState).forEach((f) => {
-        const gen = cxGen(f.id, codeState, dataModel, typeModel, txtModel);
-        packer.addFile(fName(f.id, codeState), gen.text);
+      void import("@/compiler/export/ZipPacker").then(({ ZipPacker }) => {
+        const packer = new ZipPacker();
+        propFiles.forEach((f) => packer.addFile(f.name, f.content));
+        packer.download("my-project.zip");
       });
     }
-    packer.download("my-project.zip");
   };
 
   const handleFormat = () => {
@@ -429,33 +418,25 @@ export const CodePanel: React.FC<CodePanelProps> = ({
     setFolds(next);
   };
 
-  const highlightedRanges = useMemo(() => {
-    if (selectedElementId) {
-      const short = selectedElementId.replace(/^el_/, "");
-      const r = generatedFile.rg[short];
-      if (r) return [r];
-    }
-    return [];
-  }, [selectedElementId, generatedFile.rg]);
+  const highlightedRanges = useMemo<Array<[number, number]>>(() => [], []);
 
-  const layerCount = Object.keys(generatedFile.rg).length;
-  const genSourceLabel =
-    real
-      ? `Compiled from ${compiled.files.length} file${compiled.files.length === 1 ? "" : "s"} in ${compiled.durationMs} ms`
-      : activeFileId === "css"
-      ? "Generated from the theme"
-      : activeFileId === "pkg"
-      ? "Generated from the project"
-      : `Generated from ${layerCount} layer${layerCount === 1 ? "" : "s"}`;
+  const genSourceLabel = usingPropFiles
+    ? `${activeList.length} file${activeList.length === 1 ? "" : "s"}`
+    : compiled.files.length > 0
+      ? `Compiled ${compiled.files.length} file${compiled.files.length === 1 ? "" : "s"} (${compiled.target} / ${compiled.styling}) in ${compiled.durationMs} ms`
+      : "No frames on canvas";
 
   const langLabelMap: Record<string, string> = {
-    tsx: codeState.ts ? "TypeScript React" : "JavaScript React",
-    vue: "Vue",
+    tsx: "TypeScript React",
+    typescript: "TypeScript",
+    javascript: "JavaScript",
     html: "HTML",
     css: "CSS",
     json: "JSON",
+    markdown: "Markdown",
   };
-  const activeLangLabel = langLabelMap[langOf(activeFileId)] || "TypeScript React";
+  const activeLang = activeFileId ? highlighterLangOf(activeFileId) : "tsx";
+  const activeLangLabel = langLabelMap[activeLang] || "TypeScript React";
   const fileSizeKB = (new Blob([displayCode]).size / 1024).toFixed(1);
 
   return (
@@ -781,21 +762,27 @@ export const CodePanel: React.FC<CodePanelProps> = ({
 
             {/* Code Editor Body (.cedit / .cscroll) */}
             <div className="ll-cedit cedit ll:flex-1 ll:min-h-0 ll:relative ll:overflow-hidden">
-              <SyntaxHighlighter
-                lines={displayLines}
-                language={langOf(activeFileId)}
-                highlightedLine={propHighlightedLine ?? curLine}
-                highlightedRanges={highlightedRanges}
-                changedLines={changedRanges}
-                searchQuery={isFindOpen ? findQuery : undefined}
-                wrap={wrap}
-                folds={folds}
-                onToggleFold={toggleFold}
-                onLineClick={handleLineClick}
-                onLineHover={handleLineHover}
-                onStickyScopeChange={setStickyScope}
-                className="ll:h-full ll:w-full"
-              />
+              {displayLines.length === 0 && !usingPropFiles && propCode === undefined ? (
+                <div className="ll:flex ll:items-center ll:justify-center ll:h-full ll:px-6 ll:text-center ll:text-small ll:text-muted">
+                  Add a frame on the canvas to generate code.
+                </div>
+              ) : (
+                <SyntaxHighlighter
+                  lines={displayLines}
+                  language={activeLang}
+                  highlightedLine={propHighlightedLine ?? curLine}
+                  highlightedRanges={highlightedRanges}
+                  changedLines={changedRanges}
+                  searchQuery={isFindOpen ? findQuery : undefined}
+                  wrap={wrap}
+                  folds={folds}
+                  onToggleFold={toggleFold}
+                  onLineClick={handleLineClick}
+                  onLineHover={handleLineHover}
+                  onStickyScopeChange={setStickyScope}
+                  className="ll:h-full ll:w-full"
+                />
+              )}
             </div>
           </div>
         )}
@@ -818,6 +805,12 @@ export const CodePanel: React.FC<CodePanelProps> = ({
             </span>
 
             <div className="ll:flex-1" />
+
+            {compiled.warnings.length > 0 && !usingPropFiles && (
+              <span className={TFB} title={compiled.warnings.join("\n")}>
+                {compiled.warnings.length} note{compiled.warnings.length === 1 ? "" : "s"}
+              </span>
+            )}
 
             <span className={TFB}>{genSourceLabel}</span>
 
