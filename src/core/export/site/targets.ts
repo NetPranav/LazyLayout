@@ -436,7 +436,7 @@ function svelteTarget(input: TargetInput): SiteFile[] {
             allowImportingTsExtensions: true,
             types: ["svelte", "vite/client"],
           },
-          include: ["src", "vite.config.ts"],
+          include: ["src/**/*.ts", "src/**/*.svelte", "vite.config.ts"],
         },
         null,
         2,
@@ -468,7 +468,7 @@ function svelteTarget(input: TargetInput): SiteFile[] {
     const used = componentsUsed(p.plan)
       .map((n) => `  import ${n} from "../components/${n}.svelte";`)
       .join("\n");
-    const script = used ? `<script lang="ts">\n${used}\n</script>\n\n` : "";
+    const script = used ? `<script lang="ts">\n${used}\n</script>\n\n` : `<script lang="ts"></script>\n\n`;
     const markup = withAssetPaths(toSvelteMarkup(p.plan.tree, ""), "/assets/", names);
     const style = styling === "modules" ? `\n<style>\n${scopeSvelteCss(moduleCss(p.plan, names), componentCallClasses(p.plan))}</style>\n` : "";
     out.push({ path: p.file, content: `${script}${markup}${style}` });
@@ -589,7 +589,7 @@ function vueTarget(input: TargetInput): SiteFile[] {
             allowImportingTsExtensions: true,
             types: ["vite/client"],
           },
-          include: ["src", "vite.config.ts"],
+          include: ["src", "src/**/*.vue", "vite.config.ts"],
         },
         null,
         2,

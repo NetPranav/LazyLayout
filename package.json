@@ -5,7 +5,8 @@
   "workspaces": [
     "tests/export-harness/fixtures/nextjs-app",
     "tests/export-harness/fixtures/vite-react",
-    "tests/export-harness/fixtures/vue"
+    "tests/export-harness/fixtures/vue",
+    "tests/export-harness/fixtures/svelte"
   ],
   "scripts": {
     "dev": "next dev",
