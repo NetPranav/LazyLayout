@@ -10,6 +10,7 @@ import { buildPlan, type SitePlan, type Styling } from "./plan";
 import { writeTarget, type AssetBytes, type SiteFile, type Target } from "./targets";
 import { cssText } from "./css";
 import { toHtml, toJsx } from "./serialize";
+import { toSvelteMarkup } from "./serializeSvelte";
 import { toVueTemplate } from "./serializeVue";
 import { buildDriversExport } from "../runtime/drivers";
 import { buildScrollClipsSource, exportableScrollClips } from "../runtime/scrollClips";
@@ -90,7 +91,7 @@ function finalizeSiteExport(
       files.push({ path: "public/lazylayout-drivers.js", content: drivers.source });
       for (const f of files) {
         if (typeof f.content !== "string") continue;
-        if ((options.target === "vite" || options.target === "vue") && f.path === "index.html") f.content = f.content.replace("</body>", `    <script src="/lazylayout-drivers.js" defer></script>\n  </body>`);
+        if ((options.target === "vite" || options.target === "vue" || options.target === "svelte") && f.path === "index.html") f.content = f.content.replace("</body>", `    <script src="/lazylayout-drivers.js" defer></script>\n  </body>`);
         if (options.target === "next" && f.path === "app/layout.tsx") f.content = f.content.replace("<body>{children}</body>", `<body>\n        {children}\n        <script src="/lazylayout-drivers.js" defer />\n      </body>`);
       }
     }
@@ -107,7 +108,7 @@ function finalizeSiteExport(
         const up = f.path === "index.html" ? "" : "../".repeat(f.path.split("/").length - 1);
         f.content = f.content.replace("</body>", `    <script src="${up}lazylayout-scroll.js" defer></script>\n  </body>`);
       }
-      if ((options.target === "vite" || options.target === "vue") && f.path === "index.html") f.content = f.content.replace("</body>", `    <script src="/lazylayout-scroll.js" defer></script>\n  </body>`);
+      if ((options.target === "vite" || options.target === "vue" || options.target === "svelte") && f.path === "index.html") f.content = f.content.replace("</body>", `    <script src="/lazylayout-scroll.js" defer></script>\n  </body>`);
       if (options.target === "next" && f.path === "app/layout.tsx") f.content = f.content.replace("</body>", `  <script src="/lazylayout-scroll.js" defer />\n      </body>`);
     }
   }
@@ -123,7 +124,7 @@ function finalizeSiteExport(
         const up = f.path === "index.html" ? "" : "../".repeat(f.path.split("/").length - 1);
         f.content = f.content.replace("</body>", `    <script src="${up}lazylayout-smooth.js" defer></script>\n  </body>`);
       }
-      if ((options.target === "vite" || options.target === "vue") && f.path === "index.html") f.content = f.content.replace("</body>", `    <script src="${href}" defer></script>\n  </body>`);
+      if ((options.target === "vite" || options.target === "vue" || options.target === "svelte") && f.path === "index.html") f.content = f.content.replace("</body>", `    <script src="${href}" defer></script>\n  </body>`);
       if (options.target === "next" && f.path === "app/layout.tsx") f.content = f.content.replace("</body>", `  <script src="${href}" defer />\n      </body>`);
     }
   }
@@ -173,6 +174,7 @@ export interface LayerCode {
   html: string;
   jsx: string;
   vue: string;
+  svelte: string;
   css: string;
   tailwind: string;
   warnings: string[];
@@ -189,6 +191,7 @@ export function exportLayerCode(doc: MotionDocument, layerId: string): LayerCode
     html: strip(toHtml(page.tree)),
     jsx: strip(toJsx(page.tree, { classExpr: (c) => `"${c}"`, classValue: (c) => `"${c}"` }, "  ")),
     vue: strip(toVueTemplate(page.tree, "  ")),
+    svelte: strip(toSvelteMarkup(page.tree, "")),
     css: strip(cssText(page.blocks)),
     tailwind: strip(toJsx(tw.pages[0].tree, { classExpr: (c) => `"${c}"`, classValue: (c) => `"${c}"` }, "  ")),
     warnings: plain.warnings,
