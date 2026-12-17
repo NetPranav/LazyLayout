@@ -34,6 +34,7 @@ Every item below will be executed incrementally so nothing regresses:
 ## Master Ordered Task List
 
 ### Item 1 — Unify Code Mode & Export Dialog onto `src/core/export/site/` + Shared Export Config Store
+- **Status:** Completed (`PR #221` merged into `main`)
 - **Detailed Plan:** [PLAN_01_UNIFY_CODEGEN_BACKBONE.md](./PLAN_01_UNIFY_CODEGEN_BACKBONE.md)
 - **Goal:** Replace the broken `src/compiler/` + `codeGenerator.ts` wiring in Code mode and `ExportDialog` with `buildSiteExport()` / `exportLayerCode()` backed by a shared `useCodeExportConfigStore`.
 - **Dependencies:** None (must land first so every later item flows directly into the live UI and exports).
@@ -45,6 +46,7 @@ Every item below will be executed incrementally so nothing regresses:
 - **Exit Gate:** Real designs (`paint.fills`, `paint.shadows`, SVGs, hidden layers) render identically in Code mode & exported Next.js / Vite / HTML ZIPs; switching Target/Styling updates files live; `tests/e2e/code-mode-export.spec.ts`, `tests/e2e/export.spec.ts`, and CI pass green.
 
 ### Item 2 — Add Multi-Framework Targets (Vue 3 / Nuxt & Svelte 5) onto `SitePlan` + Migrate `export-harness`
+- **Detailed Plan:** [PLAN_02_MULTI_FRAMEWORK_TARGETS.md](./PLAN_02_MULTI_FRAMEWORK_TARGETS.md)
 - **Goal:** Make multi-framework export real on top of `SitePlan` (`src/core/export/site/plan.ts`) instead of single-element stubs.
 - **Dependencies:** Item 1.
 - **Deliverables:**
