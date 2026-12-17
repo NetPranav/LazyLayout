@@ -45,6 +45,13 @@ import type { ContextMenuState } from "./types";
 import { SplitIcon, EaseCurveIcon } from "./icons";
 import { timelineOpsAdapter } from "./timelineOpsAdapter";
 import { EASE_PRESETS } from "@/core/timeline/graph";
+import { captureLayerPose, showLayersAtPlayhead } from "@/core/timeline/keyframeOps";
+import { getDocument } from "@/core/store/documentState";
+import { getTransport } from "@/core/time/transport";
+import { MAIN_COMPOSITION_ID } from "@/core/document/compositions";
+import { useViewportStore } from "@/core/render/scene3d/viewportStore";
+import { useSelectionStore } from "@/core/store/useSelectionStore";
+import { showToast } from "@/core/store/useLayersUiStore";
 
 export interface TimelineMenusProps {
   ctx: ContextMenuState | null;
@@ -393,6 +400,39 @@ export const TimelineMenus: React.FC<TimelineMenusProps> = ({ ctx, onClose }) =>
       {/* 3. Track Context Menu */}
       {ctx.kind === "track" && currentLayer && (
         <>
+          <MenuItem
+            icon={<Icon icon={Diamond} size={14} className="ll:text-muted ll:shrink-0" />}
+            disabled={currentLayer.lock}
+            onClick={() => {
+              const doc = getDocument();
+              const selected = useSelectionStore.getState().selectedIds;
+              const ids = selected.includes(currentLayer.id) ? selected : [currentLayer.id];
+              const sceneId = doc.layers[currentLayer.id]?.properties.scene;
+              const scene = ids.length === 1 && typeof sceneId === "string" ? doc.scenes?.[sceneId] : undefined;
+              const active = useViewportStore.getState().selection.active;
+              const objectId = active && scene?.objects.includes(active) ? active : scene?.objects[0];
+              const count = captureLayerPose(ids, objectId);
+              showToast(count ? `Captured ${count} properties at the playhead.` : "Select an unlocked layer or object to capture its pose.");
+              onClose();
+            }}
+          >
+            Capture pose
+          </MenuItem>
+          {getTransport().compositionId === MAIN_COMPOSITION_ID && (
+            <MenuItem
+              icon={<Icon icon={Eye} size={14} className="ll:text-muted ll:shrink-0" />}
+              disabled={currentLayer.lock}
+              onClick={() => {
+                const selected = useSelectionStore.getState().selectedIds;
+                const count = showLayersAtPlayhead(selected.includes(currentLayer.id) ? selected : [currentLayer.id]);
+                showToast(count ? "Layer entrance set at the playhead." : "Move the playhead forward and select a layer with no opacity keyframes.");
+                onClose();
+              }}
+            >
+              Appear at playhead
+            </MenuItem>
+          )}
+          <MenuSeparator />
           <SubMenu
             id="sub-track-add-prop"
             label="Add property"

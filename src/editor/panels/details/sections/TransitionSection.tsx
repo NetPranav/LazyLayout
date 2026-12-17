@@ -138,7 +138,7 @@ export const TransitionSection: React.FC<InspectorSectionProps> = ({ selectedId,
       })}
       {layoutRows}
       {slots.length < TRANSITION_OVERRIDES && free.length > 0 && <Select aria-label="Add property transition" size="sm" width="100%" options={addOptions} value={ADD} onChange={(v) => v !== ADD && override({ property: v })} />}
-      <p className="ll:m-0 ll:text-micro ll:text-muted">Seen in Preview, and in Design with the States switch on: move the pointer on and off the layer, or click it quickly.</p>
+      <p className="ll:m-0 ll:text-micro ll:text-muted">Use Preview or Test on canvas to try the transition.</p>
       {message && (
         <p role="alert" aria-label="Transition error" className="ll:m-0 ll:text-micro ll:text-primary">
           {message}

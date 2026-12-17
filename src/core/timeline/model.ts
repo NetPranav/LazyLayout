@@ -5,6 +5,7 @@ import { getDefaultProps, type PropValue } from "../document/registry";
 import { canRunOnWaapi } from "../engine/stage/waapiEligibility";
 import { animatedLayers, animatedPaths } from "../engine/stage/styleWrites";
 import { buildRows, type LayerRow } from "../layers/layerTree";
+import { parse3DPath } from "../3d/paths";
 
 /**
  * ============================================================================
@@ -188,6 +189,13 @@ export const STOPWATCH_PROPERTIES: Record<"transform" | "appearance", ReadonlyAr
   ],
 };
 
+const STANDARD_TIMELINE_PATHS = new Set(Object.values(STOPWATCH_PROPERTIES).flat().map(({ path }) => path));
+const OBJECT_TRANSFORM_LABELS: Record<string, string> = {
+  "transform.location": "Position",
+  "transform.rotationQuat": "Rotation",
+  "transform.scale": "Scale",
+};
+
 /** A keyframe on the ruler: where it sits in composition seconds. */
 export interface KeyframeMark {
   id: string;
@@ -307,6 +315,17 @@ export function buildTimelineItems(doc: MotionDocument, compositionId: string, e
           if (reveal === "animated" && !isAnimated) continue;
           if (reveal === "modified" && !isModified(layer, path, isAnimated)) continue;
           rows.push({ kind: "property", layerId: row.id, layerName: layer.name, path, label, animated: isAnimated, keys, value: staticValue(layer, path) });
+        }
+        for (const [path, keys] of animated) {
+          if (STANDARD_TIMELINE_PATHS.has(path) || keys.length === 0) continue;
+          const parsed = parse3DPath(path);
+          const isTransform = parsed.ok || path.startsWith("frame.") || path.startsWith("transform.");
+          if (isTransform !== (group === "transform")) continue;
+          const property = path.split(".").at(-1) ?? path;
+          const label = parsed.ok
+            ? `${doc.objects?.[parsed.id]?.name ?? "3D"} · ${OBJECT_TRANSFORM_LABELS[parsed.rest] ?? parsed.rest}`
+            : property.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, (letter) => letter.toUpperCase());
+          rows.push({ kind: "property", layerId: row.id, layerName: layer.name, path, label, animated: true, keys, value: staticValue(layer, path) });
         }
       } else if (!reveal) {
         const owned = group === "effects" ? Object.values(doc.effects).filter((e) => e.layerId === row.id).map((e) => ({ label: e.effectId, detail: `version ${e.version}` }))

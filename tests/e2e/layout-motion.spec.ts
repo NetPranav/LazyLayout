@@ -7,7 +7,7 @@
  *     that fades and is removed.
  */
 import { test, expect, type Page } from "@playwright/test";
-import { chooseOption, openEditor } from "./support/editor";
+import { openMotionInteractions, chooseOption, openEditor } from "./support/editor";
 
 type L = { id: string; name: string; properties: Record<string, unknown> };
 type Win = {
@@ -74,13 +74,14 @@ const set = async (page: Page, label: string, v: number) => {
 
 test("Phase 87: a layout change travels on the layer's spring, and a second change on the way never snaps", async ({ page }) => {
   const id = await setup(page);
+  await openMotionInteractions(page);
   await page.getByLabel("Animate layout changes", { exact: true }).click();
   await expect.poll(async () => (await props(page, id))?.["layoutMotion.on"]).toBe(true);
   await set(page, "Transition time", 0.8);
   await set(page, "Transition bounce", 0);
   await expect.poll(async () => (await props(page, id))?.["transition.duration"]).toBe(0.8);
 
-  await page.getByLabel("Show states live on the canvas").click();
+  await page.getByLabel("Test interactions on the canvas").click();
   // Motion is loaded once the engine runs, as a chunk of its own
   await expect.poll(() => page.evaluate(() => (window as unknown as Win).__LL_ENGINE__?.motion() ?? false), { timeout: 10_000 }).toBe(true);
   const start = await drawnY(page, id);
@@ -108,6 +109,7 @@ test("Phase 87: a layout change travels on the layer's spring, and a second chan
 
 test("Phase 87: a layer appears when the stage goes live, and leaves a copy that fades when it is deleted", async ({ page }) => {
   const id = await setup(page);
+  await openMotionInteractions(page);
   await chooseOption(page, "How the layer appears", "Fades and rises");
   await expect.poll(async () => (await props(page, id))?.["presence.enter"]).toBe("rise");
   await chooseOption(page, "How the layer disappears", "Fades");
@@ -116,7 +118,7 @@ test("Phase 87: a layer appears when the stage goes live, and leaves a copy that
   await set(page, "Transition bounce", 0);
 
   await sample(page, id);
-  await page.getByLabel("Show states live on the canvas").click();
+  await page.getByLabel("Test interactions on the canvas").click();
   await page.waitForTimeout(1500);
   const { os, ys } = await stop(page);
   expect(Math.min(...os), "it began nearly invisible").toBeLessThan(0.5);

@@ -287,6 +287,7 @@ export function defaultPlayback(clip: Pick<Clip, "trigger" | "scrollTrigger">): 
     case "focus":
       return "play-reverse";
     case "press":
+    case "click":
     case "custom":
       return "restart";
     case "scrollProgress":

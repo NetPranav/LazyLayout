@@ -112,6 +112,8 @@ export interface RightPanelFrameProps {
   motionRows?: AccordionRowConfig[];
   /** Custom accordion rows for Code mode. Defaults to the 7 prototype rows. */
   codeRows?: AccordionRowConfig[];
+  /** Workspace tabs below the header and above the scrolling inspector. */
+  workspaceTabs?: React.ReactNode;
   /** Custom body children to override default sections/rows. */
   children?: React.ReactNode;
   /** Additional container classes. */

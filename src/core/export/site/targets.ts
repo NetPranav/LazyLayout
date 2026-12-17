@@ -112,7 +112,7 @@ function htmlTarget(input: TargetInput): SiteFile[] {
       content: `<!doctype html>\n<html lang="en"${modes}>\n  <head>\n    <meta charset="utf-8" />\n    <meta name="viewport" content="width=device-width, initial-scale=1" />\n    <title>${p.title.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</title>\n${fontLinks(plan)}    <link rel="stylesheet" href="${up || "./"}styles.css" />\n  </head>\n  <body>\n${body}  </body>\n</html>\n`,
     });
   }
-  const css = [`/* Exported from LazyLayout. One class for each layer; narrower screens and other modes are the @media and [data-mode] rules. */`, fontFaceRules(plan, input, (id) => `assets/${names.get(id)}`), RESET, ...plan.pages.map((p) => `/* ${p.name} (${p.route}) */\n${pageCss(p)}`)].filter(Boolean).join("\n");
+  const css = [`/* Exported from LazyLayout. One class for each layer; narrower screens and other modes are the @media and [data-mode] rules. */`, fontFaceRules(plan, input, (id) => `assets/${names.get(id)}`), RESET, ...plan.pages.map((p) => `/* ${p.name} (${p.route}) */\n${pageCss(p)}`), plan.motionCss].filter(Boolean).join("\n");
   out.push({ path: "styles.css", content: withAssetPaths(css, "assets/", names) });
   out.push(...assetOut.map((f) => ({ ...f, path: f.path.replace("__ASSETS__", "assets") })));
   return out;
@@ -133,6 +133,7 @@ function globalCss(input: TargetInput, names: Map<string, string>): string {
     parts.push(...plan.components.map((c) => `/* ${c.name} */\n${componentCss(c, names)}`));
     parts.push(...plan.pages.map((p) => `/* ${p.name} (${p.route}) */\n${pageCss(p)}`));
   }
+  if (plan.motionCss) parts.push(plan.motionCss);
   return withAssetPaths(parts.filter(Boolean).join("\n"), "/assets/", names);
 }
 

@@ -154,14 +154,14 @@ describe("Phase 53: Animation Grammar & Clip Settings Synchronization", () => {
     assert.equal(l?.trig, "Follow the pointer");
   });
 
-  it('legacy "On click" maps to canonical "press"', () => {
+  it('keeps click and press as separate saved triggers', () => {
     motionActions.setClipTrigger("rect_53", "On click");
-    const clip = Object.values(getDocument().clips).find((c) => c.layerId === "rect_53" && c.enabled);
-    assert.equal(clip?.trigger, "press", 'UI "On click" must map to canonical "press"');
-
-    // Canonical press projects to "On press" in the UI
-    const comp = useMotionModel.getState().comp;
-    const l = comp.layers.find((layer) => layer.id === "rect_53");
-    assert.equal(l?.trig, "On press");
+    const clip = () => Object.values(getDocument().clips).find((c) => c.layerId === "rect_53" && c.enabled);
+    const layer = () => useMotionModel.getState().comp.layers.find((entry) => entry.id === "rect_53");
+    assert.equal(clip()?.trigger, "click");
+    assert.equal(layer()?.trig, "On click");
+    motionActions.setClipTrigger("rect_53", "On press");
+    assert.equal(clip()?.trigger, "press");
+    assert.equal(layer()?.trig, "On press");
   });
 });

@@ -5,7 +5,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { mkdirSync, writeFileSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { chooseOption, openEditor, pickShape } from "./support/editor";
+import { chooseOption, openBlankEditor, openEditor, openMotionInteractions, pickShape } from "./support/editor";
 
 type L = { id: string; archetype: string; properties: Record<string, unknown> };
 const layers = (page: Page) =>
@@ -15,12 +15,8 @@ test.use({ viewport: { width: 1600, height: 1000 } });
 
 async function setup(page: Page) {
   await page.addInitScript(() => ((window as unknown as { __LL_TEST__: boolean }).__LL_TEST__ = true));
-  await openEditor(page);
+  await openBlankEditor(page);
   await expect(page.locator("[data-stage=artboard]")).toBeVisible();
-  for (const name of ["Hero", "Features", "Footer", "Other elements"]) {
-    await page.getByText(name, { exact: true }).first().click();
-    await page.keyboard.press("Delete");
-  }
   const before = new Set(Object.keys(await layers(page)));
   await pickShape(page, "Rectangle");
   const b = (await page.locator("[data-stage=artboard]").boundingBox())!;
@@ -62,13 +58,14 @@ test.describe("Drivers (D4)", () => {
     await expect.poll(async () => Math.abs((await drawnBox(page, r.id))!.x - designX)).toBeLessThan(1.5);
   });
 
-  test("the Driven by section adds, turns off and removes a driver", async ({ page }) => {
+  test("the motion input section adds, turns off and removes a driver", async ({ page }) => {
     const r = await setup(page);
-    const section = page.getByText("Driven by", { exact: true }).first();
+    await openMotionInteractions(page);
+    const section = page.getByRole("heading", { name: "Connect to pointer, scroll or time" });
     await expect(section).toBeVisible();
 
     // defaults: pointer left to right drives Position X
-    await page.getByRole("button", { name: "Add driver", exact: true }).click();
+    await page.getByRole("button", { name: "Connect input", exact: true }).click();
     const bindings = async () => Object.values(((await page.evaluate(() => (window as unknown as { __LL_DOC__: { get: () => { bindings: Record<string, unknown> } } }).__LL_DOC__.get().bindings)) ?? {}) as Record<string, { enabled: boolean; ownerLayerId: string; target: { path: string } }>);
     await expect.poll(async () => (await bindings()).length).toBe(1);
     const [b] = await bindings();
@@ -92,7 +89,8 @@ test.describe("Drivers (D4)", () => {
   test("a driver made in the panel moves the layer with the pointer in Motion", async ({ page }) => {
     const r = await setup(page);
     const designX = (await drawnBox(page, r.id))!.x;
-    await page.getByRole("button", { name: "Add driver", exact: true }).click();
+    await openMotionInteractions(page);
+    await page.getByRole("button", { name: "Connect input", exact: true }).click();
     await page.getByText("Motion", { exact: true }).first().click();
     await page.waitForFunction(() => !!(window as unknown as { __LL_ENGINE__?: unknown }).__LL_ENGINE__); // the engine (and its pointer listeners) is in
     // the canvas re-centres while the Motion panel opens: measure the layer once the panel spring has come to rest
@@ -111,6 +109,7 @@ test.describe("Drivers (D4)", () => {
 
   test("Follow: the chosen point of a layer follows the pointer (D6)", async ({ page }) => {
     const r = await setup(page);
+    await openMotionInteractions(page);
     await chooseOption(page, "Follow pin", /^Bottom$/);
     const lag = page.getByLabel("Follow lag", { exact: true }).first();
     await lag.fill("0");
@@ -205,7 +204,8 @@ test.describe("Drivers (D4)", () => {
 test.describe("Drivers in the export (D4)", () => {
   test("an exported page reacts to the mouse the way the editor does, and keeps still for a visitor who asked for less motion", async ({ page, browser }, testInfo) => {
     const r = await setup(page);
-    await page.getByRole("button", { name: "Add driver", exact: true }).click(); // pointer left to right drives Position X, 0..200
+    await openMotionInteractions(page);
+    await page.getByRole("button", { name: "Connect input", exact: true }).click(); // pointer left to right drives Position X, 0..200
     await expect(page.locator("[data-driver-id]")).toHaveCount(1);
 
     const built = await page.evaluate(async () => {
@@ -334,7 +334,7 @@ test.describe("Drivers in the export (D4)", () => {
       return { top: add("Top", 100, 100, 120), mid: add("Mid", 100, 700, 200), foot: add("Foot", 100, 1500, 120), frame };
     });
     // a driver made in the panel: Top turns 0..90 degrees with how far Mid has scrolled through the screen
-    await page.getByRole("button", { name: "Add driver", exact: true }).count(); // (the panel is for the selected layer; the seam below adds the same binding)
+    await page.getByRole("button", { name: "Connect input", exact: true }).count(); // (the panel is for the selected layer; the seam below adds the same binding)
     await page.locator(`[data-testid="frame-preview-toggle"][data-frame-id="${ids.frame}"]`).click();
     const scroller = page.locator('[data-testid="frame-preview-scroller"]').first();
     await expect(scroller).toBeAttached({ timeout: 15000 });
@@ -391,9 +391,10 @@ test.describe("Drivers in the export (D4)", () => {
   test("hover: a layer grows while the pointer is over it, in the editor and in the export (D4)", async ({ page, browser }, testInfo) => {
     const r = await setup(page); // a rectangle on the page
     // choose the signal "Pointer over a layer" (the layer defaults to the selected one), drive Scale 1 to 1.5
-    await chooseOption(page, "Driver signal", "Pointer over a layer");
-    await chooseOption(page, "Driver property", "Scale");
-    await page.getByRole("button", { name: "Add driver", exact: true }).click();
+    await openMotionInteractions(page);
+    await chooseOption(page, "Motion input", "Pointer over a layer");
+    await chooseOption(page, "Property to change", "Scale");
+    await page.getByRole("button", { name: "Connect input", exact: true }).click();
     await expect(page.locator("[data-driver-id]")).toContainText("Pointer over a layer → Scale");
 
     // in the editor: over the layer it grows, off it it goes back
@@ -441,10 +442,11 @@ test.describe("Drivers in the export (D4)", () => {
 
   test("a CSS variable follows the pointer, in the editor and in the export, and is taken off again (D4)", async ({ page, browser }, testInfo) => {
     const r = await setup(page);
-    await chooseOption(page, "Driver property", "CSS variable");
+    await openMotionInteractions(page);
+    await chooseOption(page, "Property to change", "CSS variable");
     const name = page.getByLabel("Driver CSS variable name", { exact: true });
     await name.fill("glow");
-    await page.getByRole("button", { name: "Add driver", exact: true }).click();
+    await page.getByRole("button", { name: "Connect input", exact: true }).click();
     await expect(page.locator("[data-driver-id]")).toContainText("Pointer, left to right → --glow");
 
     const glow = () => page.locator(`[data-testid="stage-page"] [data-element-id="${r.id}"]`).first().evaluate((e) => (e as HTMLElement).style.getPropertyValue("--glow"));
@@ -485,6 +487,7 @@ test.describe("Drivers in the export (D4)", () => {
 
   test("Look at the pointer: the layer turns to face the mouse (D6)", async ({ page }) => {
     const r = await setup(page);
+    await openMotionInteractions(page);
     await page.getByRole("button", { name: "Look at the pointer", exact: true }).click();
     await expect(page.locator("[data-driver-id]")).toContainText("Look at pointer");
     await page.getByText("Motion", { exact: true }).first().click();
@@ -518,6 +521,7 @@ test.describe("Drivers in the export (D4)", () => {
     const unturned = await el.evaluate((e) => ({ w: (e as unknown as SVGSVGElement).clientWidth || (e as HTMLElement).offsetWidth, h: (e as unknown as SVGSVGElement).clientHeight || (e as HTMLElement).offsetHeight }));
     const k = (await page.locator('[data-testid="stage-page"]').boundingBox())!.width / (await page.locator('[data-testid="stage-page"]').evaluate((e) => (e as HTMLElement).offsetWidth));
 
+    await openMotionInteractions(page);
     await chooseOption(page, "Follow pin", /^Right$/);
     const lag = page.getByLabel("Follow lag", { exact: true }).first();
     await lag.fill("0");

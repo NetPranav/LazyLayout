@@ -15,13 +15,15 @@ const layer = (id: string) => createLayer({ id, archetype: "rectangle", properti
 const LAYERS = ["a", "b", "c", "d"];
 const make = (text: string, n: number, extra: Partial<Binding> = {}): Binding => ({ ...resolveLayerRefs(parseBinding(text), (name) => (LAYERS.includes(name) ? name : undefined)), id: `b${n}`, ownerLayerId: "a", enabled: true, ...extra });
 
-/** Twenty-eight drivers: every signal the export serves, every operator it carries, every property it can drive. */
+/** Drivers: every signal the export serves, every operator it carries, every property it can drive. */
 const TEXTS = [
   "pointer.x |> remap(0, 1000, 0, 300)\n-> a.transform.x",
   "pointer.y |> remap(0, 600, -50, 50) |> smooth(0.2)\n-> a.transform.y",
   "pointer.uv(page) |> component(x) |> remap(0, 1, -30, 30) |> spring(200, 20)\n-> b.transform.rotate",
   "pointer.ndc(page) |> component(y) |> deadzone(0.2) |> remap(-1, 1, -10, 10)\n-> b.transform.x",
   "pointer.speed |> remap(0, 1500, 1, 1.8)\n-> c.transform.scale",
+  "pointer.x |> remap(0, 1000, 1, 2)\n-> c.transform.scaleX",
+  "pointer.y |> remap(0, 600, 2, 1)\n-> c.transform.scaleY",
   "pointer.speed |> remap(0, 1500, 1, 0.2) |> clamp(0.2, 1)\n-> c.appearance.opacity",
   "scroll.progress |> remap(0, 1, 0, 90)\n-> d.transform.rotate",
   "scroll.y |> mul(0.1) |> quantize(5)\n-> d.transform.y",
@@ -71,13 +73,13 @@ function exportContext() {
 const host: BindingHost = { layersOf: (s) => (s.kind === "layer" ? [s.ref] : []), base: () => undefined, env: { pointerCoarse: false, reducedMotion: false, breakpoint: "", states: new Set() } };
 
 describe("the exported drivers script runs like the editor (D4)", () => {
-  it("carries all twenty-nine drivers", () => {
+  it("carries all supported drivers", () => {
     const { drivers, warnings } = exportableDrivers(doc);
-    assert.equal(drivers.length, 29);
+    assert.equal(drivers.length, TEXTS.length);
     assert.deepEqual(warnings, []);
   });
 
-  it("twenty-nine drivers over a wandering pointer and a scroll: every frame of 6 seconds at 60 fps matches the editor's evaluator", () => {
+  it("drivers over a wandering pointer and a scroll: every frame of 6 seconds at 60 fps matches the editor's evaluator", () => {
     const { ctx } = exportContext();
     const core = createBindingRuntime(bindings, host);
     const exp = ctx.createDrivers(ctx.CONFIG);
@@ -94,7 +96,7 @@ describe("the exported drivers script runs like the editor (D4)", () => {
       for (const r of e) {
         const want = c.get(r.layer)?.get(r.prop);
         assert.ok(want !== undefined, `frame ${i}: the core wrote ${r.layer} ${r.prop}`);
-        const base = r.prop === "transform.scale" || r.prop === "appearance.opacity" ? 1 : 0;
+        const base = r.prop.startsWith("transform.scale") || r.prop === "appearance.opacity" ? 1 : 0;
         const got = (base + r.add) * r.mul;
         const wantClamped = r.prop === "appearance.opacity" ? Math.min(1, Math.max(0, got)) : got;
         const diff = Math.abs(wantClamped - want);
@@ -134,7 +136,7 @@ describe("the exported drivers script runs like the editor (D4)", () => {
   it("a driver the export cannot carry is left out, with a warning that says why", () => {
     const odd = { ...doc, bindings: { ...doc.bindings, z1: BindingSchema.parse(make("pointer.x |> toggle\n-> a.transform.x", 91)), z2: BindingSchema.parse(make("pointer.x\n-> a.transform.x blend replace", 92)), z3: BindingSchema.parse(make("device.tiltX\n-> a.transform.rotate", 93)), z4: BindingSchema.parse(make("pointer.x\n-> a.uniform.uX", 94)) } };
     const { drivers, warnings } = exportableDrivers(odd);
-    assert.equal(drivers.length, 29);
+    assert.equal(drivers.length, TEXTS.length);
     assert.equal(warnings.length, 4);
     assert.ok(warnings.some((w) => /toggle/.test(w)));
     assert.ok(warnings.some((w) => /replace/.test(w)));

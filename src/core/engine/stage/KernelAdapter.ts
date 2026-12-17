@@ -97,6 +97,11 @@ export class KernelAdapter implements EngineAdapter {
     this.inputs = bound === this.inputs.bound ? this.inputs : { ...this.inputs, bound };
   }
 
+  /** Frame-local clip times keep the same set of animated properties. */
+  setDrivenClipTimes(scrollClipTime: EvaluateInputs["scrollClipTime"]): void {
+    this.inputs = { ...this.inputs, scrollClipTime };
+  }
+
   /** Design track D15: this frame's states and how far into them each layer is. Like `setBound`, not an `invalidate`. */
   setStates(frame: { activeStates: Record<string, string>; stateBlend: Record<string, number>; stateMix?: EvaluateInputs["stateMix"] } | null): void {
     this.inputs = { ...this.inputs, activeStates: frame?.activeStates, stateBlend: frame?.stateBlend, stateMix: frame?.stateMix };

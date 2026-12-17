@@ -15,6 +15,7 @@ import { LogoMark } from "@/editor/components/LogoMark";
 import { ModeTabs, type EditorMode } from "@/editor/components/ModeTabs";
 import { PageSwitcher } from "@/editor/components/PageSwitcher";
 import { ShipPopover } from "@/editor/components/ShipPopover";
+import { SiteOutputPreview } from "@/editor/components/SiteOutputPreview";
 import { AvatarStack, type CollabUser } from "@/editor/components/AvatarStack";
 import { TreeRow } from "@/editor/components/TreeRow";
 import { LeftPanelHeader } from "@/editor/shell/left-panel/LeftPanelHeader";
@@ -273,6 +274,7 @@ export function PageSwitcherDemo() {
    ========================================================================= */
 export function ShipPopoverDemo() {
   const [ready, setReady] = useState(false);
+  const [outputPreview, setOutputPreview] = useState(false);
   const sampleIssues = [
     { id: "1", title: "Frame has 2 unlabelled icon buttons" },
     { id: "2", title: "Low contrast ratio on subtitle text (3.8:1)" },
@@ -301,7 +303,8 @@ export function ShipPopoverDemo() {
           </Button>
 
           <div className="ll:bg-surface-panel ll:p-3 ll:border ll:border-border ll:rounded-md">
-            <ShipPopover issues={ready ? [] : sampleIssues} ready={ready} />
+            <ShipPopover issues={ready ? [] : sampleIssues} ready={ready} onPreviewExport={() => setOutputPreview(true)} />
+            {outputPreview && <SiteOutputPreview route="/" onClose={() => setOutputPreview(false)} />}
           </div>
         </div>
 

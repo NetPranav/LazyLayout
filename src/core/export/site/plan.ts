@@ -19,6 +19,10 @@ import { PRESENTATION_ATTRS, classNameFor, diffDecls, renderingOf, tailwindUtili
 import { parseMarkup, walk, type ENode } from "./markup";
 import { collapseDotGrids } from "./dotGrid";
 import { renderLayerMarkup } from "./render";
+import { buildTimedMotion } from "./timedMotion";
+import { motionKey, motionTransition } from "../../engine/motion/motionConfig";
+import { evaluateSpring, type PhysicalSpring } from "../../kernel/springs";
+import { transitionOf, transitionOverrides } from "../../states/transitions";
 import { componentize, type ComponentDef } from "./components";
 
 export type Styling = "css" | "modules" | "tailwind";
@@ -52,6 +56,7 @@ export interface PagePlan {
 }
 
 export interface SitePlan {
+  motionCss?: string;
   pages: PagePlan[];
   /** Fonts: the Google Fonts stylesheet to link, and the imported font assets to pack with their @font-face rules. */
   fonts: { googleUrl: string | null; uploads: { id: string; family: string; mime: string }[]; display: FontDisplay };
@@ -63,6 +68,25 @@ export interface SitePlan {
   extraModes: string[];
   /** The component files (React targets). */
   components: ComponentPlan[];
+}
+
+function stateTransition(layer: Layer | undefined, property: string): string {
+  const own = layer?.properties;
+  if (!own || !Object.keys(own).some((key) => key.startsWith("transition."))) return `${property} 0.14s ease`;
+  const overrides = transitionOverrides(own);
+  const spec = [...overrides].find(([path]) => {
+    const key = motionKey(path);
+    return key?.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`) === property
+      || (property === "transform" && path.startsWith("transform."));
+  })?.[1] ?? transitionOf(own);
+  const timing = motionTransition(spec);
+  if (timing.type === "tween") {
+    const ease = timing.ease === "linear" ? "linear" : `cubic-bezier(${timing.ease.join(", ")})`;
+    return `${property} ${spec.duration}s ${ease}`;
+  }
+  const spring: PhysicalSpring = { stiffness: timing.stiffness, damping: timing.damping, mass: timing.mass };
+  const points = Array.from({ length: 25 }, (_, i) => i === 24 ? 1 : Number(evaluateSpring(spring, spec.duration * i / 24).value.toFixed(4)));
+  return `${property} ${spec.duration}s linear(${points.join(", ")})`;
 }
 
 const ROOT_DROP = new Set(["position", "left", "top", "right", "bottom", "margin"]);
@@ -286,14 +310,17 @@ export function buildPlan(source: MotionDocument, options: PlanOptions & { compo
       blocks.push({ wrapper: `@media (max-width: ${bp.width}px)`, rules: emitDiff("", state, rendering, `Text or attributes of an element differ at ${bp.name} and are exported as at ${base.name}`) });
     }
     // Design track D15: a layer's hover, pressed and focus states become :hover, :active and :focus-within rules, eased by a transition
-    const STATE_SELECTOR: Record<string, string> = { hover: ":hover", pressed: ":active", focus: ":focus-within" };
+    const STATE_SELECTOR: Record<string, string> = { hover: ":hover", focus: ":focus-within", pressed: ":active" };
     const rootIds = new Set<string>();
     walk(baseView.roots, (n) => {
       if (n.tag !== "#text" && n.attrs["data-element-id"]) rootIds.add(n.attrs["data-element-id"]);
     });
-    const easeBy = new Map<string, Set<string>>();
+    const easeBy = new Map<string, Map<string, string>>();
+    const layerByClass = new Map([...classOf].map(([key, cls]) => [cls, layers[key]]));
     const stateRules: Rule[] = [];
-    for (const row of Object.values(doc.states ?? {})) {
+    const stateNames = Object.keys(STATE_SELECTOR);
+    const stateRows = Object.values(doc.states ?? {}).sort((a, b) => stateNames.indexOf(a.name) - stateNames.indexOf(b.name));
+    for (const row of stateRows) {
       if (!rootIds.has(row.layerId)) continue;
       const suffix = STATE_SELECTOR[row.name];
       if (!suffix) {
@@ -303,16 +330,34 @@ export function buildPlan(source: MotionDocument, options: PlanOptions & { compo
       }
       const shown = render(null, modeIds[0], (ls) => (ls[row.layerId] ? { ...ls, [row.layerId]: { ...ls[row.layerId], properties: { ...ls[row.layerId].properties, ...row.props } } as Layer } : ls));
       const rules = emitDiff("", new Map<string, Decl[] | null>(baseView.rendering.styles), shown, `State ${row.name}`, suffix);
+      const className = classOf.get(row.layerId);
+      const own = layers[row.layerId]?.properties;
+      if (className && own) {
+        const placement: Decl[] = [];
+        const number = (path: string) => {
+          const value = row.props[path] ?? own[path];
+          return typeof value === "number" && Number.isFinite(value) ? value : 0;
+        };
+        if (row.props["transform.x"] !== undefined || row.props["transform.y"] !== undefined) {
+          placement.push(["translate", `${number("transform.x")}px ${number("transform.y")}px`]);
+        }
+        if (row.props["transform.rotate"] !== undefined) placement.push(["rotate", `${number("transform.rotate")}deg`]);
+        if (placement.length) rules.push({ selector: `.${className}${suffix}`, decls: placement });
+      }
       for (const r of rules) {
         stateRules.push(r);
         const cls = r.selector.slice(1, r.selector.length - suffix.length);
-        const set = easeBy.get(cls) ?? new Set<string>();
-        for (const [k] of r.decls) if (k !== "display") set.add(k);
-        easeBy.set(cls, set);
+        const next = easeBy.get(cls) ?? new Map<string, string>();
+        for (const [property] of r.decls) {
+          if (property !== "display" && !next.has(property)) {
+            next.set(property, stateTransition(layerByClass.get(cls) ?? layers[row.layerId], property));
+          }
+        }
+        easeBy.set(cls, next);
       }
     }
     if (stateRules.length > 0) {
-      const easing: Rule[] = [...easeBy].map(([cls, props]) => ({ selector: `.${cls}`, decls: [["transition", [...props].map((k) => `${k} 0.14s ease`).join(", ")]] as Decl[] }));
+      const easing: Rule[] = [...easeBy].map(([cls, props]) => ({ selector: `.${cls}`, decls: [["transition", [...props.values()].join(", ")]] as Decl[] }));
       blocks.push({ wrapper: null, rules: [...easing, ...stateRules] });
       blocks.push({ wrapper: "@media (prefers-reduced-motion: reduce)", rules: [...easeBy.keys()].map((cls) => ({ selector: `.${cls}`, decls: [["transition", "none"]] as Decl[] })) });
     }
@@ -368,7 +413,10 @@ export function buildPlan(source: MotionDocument, options: PlanOptions & { compo
         // and so is each copy of a layer whose copies react to the pointer or the scroll
         if (copyOf && copyIndex && liveEffectorIds.has(copyOf)) out.attrs["data-ll-copy"] = `${copyOf}:${copyIndex}`;
         if (cls) out.attrs.class = cls;
-        if (layerId) nodeOfLayer.set(layerId, out);
+        if (layerId) {
+          out.animationBaseFilter = n.style.find(([property]) => property === "filter")?.[1];
+          nodeOfLayer.set(layerId, out);
+        }
         const layer: Layer | undefined = layerId ? layers[layerId] : undefined;
         if (layer?.section) out.attrs.id = anchorOf(layer);
         if (layer?.link) {
@@ -434,7 +482,9 @@ export function buildPlan(source: MotionDocument, options: PlanOptions & { compo
     }
   }
   const uploads: { id: string; family: string; mime: string }[] = [];
-  return finishFonts(doc, pages, doc.layers, uploads, siteAssets, warnings, modeIds.slice(1), comps);
+  const motion = buildTimedMotion(doc, [...pages.flatMap((p) => p.tree), ...comps.flatMap((c) => c.variants.flatMap((v) => v.tree))]);
+  warnings.push(...motion.warnings);
+  return { ...finishFonts(doc, pages, doc.layers, uploads, siteAssets, warnings, modeIds.slice(1), comps), motionCss: motion.source };
 }
 
 /** Tailwind: the declarations become utilities on the element; modes and media become variants. */

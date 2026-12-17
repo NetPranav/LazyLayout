@@ -12,7 +12,7 @@ import { PNG } from "pngjs";
 import { DRAW_LOGO, ICON_CLOSE, ICON_MENU, LOGO_PATH, MORPH_ICON } from "../../src/legacy-editor/stage-lab/compositingScenes";
 import { morphPath, subpathCount, subpathData } from "../../src/core/paths/morphMatch";
 import { drawDashes, drawSettings } from "../../src/core/paths/strokeDraw";
-import { chooseOption, openEditor } from "./support/editor";
+import { chooseOption, openEditor, openMotionInteractions } from "./support/editor";
 
 const STAGE = 'iframe[title="Stage"]';
 const TIMES = [0, 0.25, 0.5, 0.75, 1];
@@ -145,7 +145,7 @@ test.describe("Phase 85 in the new editor", () => {
     }, { menu: ICON_MENU, close: ICON_CLOSE });
     const before = await props(page, ids.a);
 
-    await page.getByRole("tab", { name: "Motion" }).click();
+    await openMotionInteractions(page);
     await page.waitForFunction(() => !!(window as unknown as Win).__LL_ENGINE__);
     await page.locator(`[data-testid="stage-element"][data-element-id="${ids.a}"]`).click();
     const section = page.locator('[data-section="morph-draw"]');

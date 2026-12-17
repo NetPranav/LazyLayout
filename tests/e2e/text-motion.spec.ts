@@ -1,6 +1,6 @@
 /** Design track D12: text motion from the Text motion section, drawn on the canvas, read once by a screen reader. */
 import { test, expect, type Page } from "@playwright/test";
-import { chooseOption, openEditor } from "./support/editor";
+import { chooseOption, openEditor, openMotionInteractions } from "./support/editor";
 
 test.use({ viewport: { width: 1600, height: 1000 } });
 const select = (page: Page, id: string) => page.evaluate((i) => (window as unknown as { __LL_SELECT__: (id: string) => void }).__LL_SELECT__(i), id);
@@ -17,6 +17,7 @@ test.describe("Text motion (D12)", () => {
     await openEditor(page);
     await expect(page.locator("[data-stage=artboard]")).toBeVisible();
     await select(page, "headline");
+    await openMotionInteractions(page);
     await expect(page.getByTestId("text-motion-section")).toBeVisible();
     await chooseOption(page, "Text effect", "Typewriter");
     await num(page, "Text effect progress", 0.5);

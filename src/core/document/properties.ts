@@ -1,3 +1,4 @@
+import { parse3DPath } from "../3d/paths";
 /**
  * ============================================================================
  * CANONICAL PROPERTY REGISTRY (MDM, ROADMAP Phase 42.1)
@@ -1468,6 +1469,7 @@ export function canonicalizeProps(archetype: ArchetypeId, props: Record<string, 
 
 /** The canonical path for a track property on `archetype`, or null when it has none. */
 export function canonicalizeTrackPath(path: string, archetype: ArchetypeId): { path: string; scale?: number } | null {
+  if (archetype === "scene3d" && parse3DPath(path).ok) return { path };
   const res = resolvePropertyPath(path, archetype);
   if (!res.ok || !res.definition.archetypes.includes(archetype)) return null;
   return res.scale !== undefined ? { path: res.path, scale: res.scale } : { path: res.path };

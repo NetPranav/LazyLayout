@@ -10,7 +10,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { ORBIT_ARROW, ORBIT_CIRCLE, ORBIT_DOT, ORBIT_TRACK } from "../../src/legacy-editor/stage-lab/compositingScenes";
 import { pathSampler } from "../../src/core/paths/pathFollow";
-import { chooseOption, openEditor } from "./support/editor";
+import { chooseOption, openEditor, openMotionInteractions } from "./support/editor";
 
 const STAGE = 'iframe[title="Stage"]';
 const TIMES = [0, 0.25, 0.5, 0.75, 1];
@@ -96,7 +96,7 @@ test.describe("Phase 86 in the new editor", () => {
       };
     }, ORBIT_CIRCLE);
 
-    await page.getByRole("tab", { name: "Motion" }).click();
+    await openMotionInteractions(page);
     await page.waitForFunction(() => !!(window as unknown as Win).__LL_ENGINE__);
     await page.locator(`[data-testid="stage-element"][data-element-id="${ids.dot}"]`).click();
     const section = page.locator('[data-section="follow-path"]');

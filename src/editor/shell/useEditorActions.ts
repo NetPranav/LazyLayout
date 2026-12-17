@@ -1,5 +1,7 @@
 "use client";
 
+import { exportHtmlMotion } from "@/core/import/htmlMotion";
+
 import { useMediaLibraryStore } from "@/core/store/useMediaLibraryStore";
 import { pickReferenceImage } from "@/core/assets/reference";
 import { useScreencastStore } from "@/editor/diagnostics/screencastStore";
@@ -591,6 +593,32 @@ export function useEditorActions(
         }
         case "file.exportCode": {
           useExportUiStore.getState().open();
+          break;
+        }
+        case "file.exportHtmlMotion": {
+          const id = projectSession.currentProjectId;
+          if (!id) break;
+          void ProjectDatabase.getProject(id).then((record) => {
+            if (projectSession.currentProjectId !== id) return;
+            const targets = record?.settings.htmlMotionTargets;
+            if (!targets || typeof targets !== "object") {
+              showToast("Open a project from Bring your HTML to download source motion.");
+              return;
+            }
+            const result = exportHtmlMotion(getDocument(), targets);
+            if (!result.source) {
+              showToast(result.warnings[0] ?? "Add an entrance or interactive state to an imported layer first.");
+              return;
+            }
+            const resultText = [result.source, ...result.warnings.map((warning) => `/* ${warning.replaceAll("*/", "* /")} */`)].join("\n");
+            const url = URL.createObjectURL(new Blob([resultText], { type: "text/css" }));
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = "lazylayout-motion.css";
+            link.click();
+            window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+            showToast(result.warnings.length ? "Motion CSS downloaded with warnings." : "Motion CSS downloaded. Add it to your original HTML.");
+          }).catch(() => showToast("Source motion could not be exported."));
           break;
         }
         case "file.connectAgent": {

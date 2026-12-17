@@ -31,7 +31,7 @@ import { EXPRESSION_RUNTIME_SOURCE } from "./expressionRuntimeSource";
 import { TEXT_FX_SOURCE } from "./textFxSource";
 
 /** The properties a driver may drive in an export, and the CSS each becomes. */
-const EXPORTABLE = ["transform.x", "transform.y", "transform.rotate", "transform.scale", "appearance.opacity", "sequence.frame", "text.fxProgress"] as const;
+const EXPORTABLE = ["transform.x", "transform.y", "transform.rotate", "transform.scale", "transform.scaleX", "transform.scaleY", "appearance.opacity", "sequence.frame", "text.fxProgress"] as const;
 
 /** One driver, resolved to what the script needs: numbers only, spring terms already physical. */
 interface DriverJson {
@@ -524,6 +524,7 @@ const GLUE = `/* The page: the pointer, the scroll and the clock in, CSS out. */
     }
   };
   var els = {}, copyEls = {}, wrote = {};
+  function scaleRatio(result) { return !result ? 1 : result.base !== 0 ? result.value / result.base : result.value; }
   function find(id) { return els[id] || (els[id] = document.querySelector('[data-ll="' + id + '"]')); }
   function copy(layer, i) {
     if (!copyEls[layer]) { copyEls[layer] = {}; Array.prototype.forEach.call(document.querySelectorAll('[data-ll-copy^="' + layer + ':"]'), function (e) { copyEls[layer][e.getAttribute("data-ll-copy").split(":").pop()] = e; }); }
@@ -540,11 +541,14 @@ const GLUE = `/* The page: the pointer, the scroll and the clock in, CSS out. */
       live.vars.forEach(function (v) { var el = find(v.layer); if (el) el.style.setProperty(v.name, String(v.value)); });
       Object.keys(per).forEach(function (id) {
         var el = find(id); if (!el) return;
-        var p = per[id], tx = p["transform.x"], ty = p["transform.y"], rot = p["transform.rotate"], sc = p["transform.scale"], op = p["appearance.opacity"];
+        var p = per[id], tx = p["transform.x"], ty = p["transform.y"], rot = p["transform.rotate"], sc = p["transform.scale"], sx = p["transform.scaleX"], sy = p["transform.scaleY"], op = p["appearance.opacity"];
         /* The layer's own value is already in its CSS, so position and rotation go on top as the difference, and scale as a ratio. */
         if (tx || ty) el.style.translate = (tx ? tx.value - tx.base : 0) + "px " + (ty ? ty.value - ty.base : 0) + "px";
         if (rot) el.style.rotate = rot.value - rot.base + "deg";
-        if (sc) el.style.scale = String(sc.base !== 0 ? sc.value / sc.base : sc.value);
+        if (sc || sx || sy) {
+          var ratio = scaleRatio(sc);
+          el.style.scale = sx || sy ? (ratio * scaleRatio(sx)) + " " + (ratio * scaleRatio(sy)) : String(ratio);
+        }
         if (op) el.style.opacity = String(Math.min(1, Math.max(0, op.value)));
         /* Text motion: scramble, typewriter, rotating words, count-up; the config is on the element (data-ll-fx). */
         var fp = p["text.fxProgress"];

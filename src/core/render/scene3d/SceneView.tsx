@@ -80,8 +80,8 @@ export const SceneView: React.FC<SceneViewProps> = ({
     }
 
     // 2. Evaluate animated state and apply
-    const time = transportStore.getState().time;
-    const evaluated = evaluate3D(doc, time);
+    const { time, compositionId } = transportStore.getState();
+    const evaluated = evaluate3D(doc, time, compositionId);
     applyEvaluated(built, evaluated);
 
     // 3. Camera alignment: viewport camera during editing, active scene camera otherwise

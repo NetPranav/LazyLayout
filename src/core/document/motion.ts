@@ -245,6 +245,7 @@ export const TRIGGERS = [
   "mount",
   "hover",
   "press",
+  "click",
   "focus",
   "inView",
   "scrollProgress",

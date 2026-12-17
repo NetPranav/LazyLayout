@@ -17,6 +17,7 @@ import { stateLayerIds } from "../../states/states";
 import { EffectorDriver } from "./EffectorDriver";
 import { mattesFollowPointer } from "../../geometry/matteShape";
 import { CssVarWriter } from "./CssVarWriter";
+import { InteractionTimelineDriver } from "./InteractionTimelineDriver";
 
 /**
  * ROADMAP Phase 57: puts the animation on the stage. Reads the transport (Phase 54), and each frame, in the
@@ -37,6 +38,8 @@ export interface StageEngineOptions {
   bindings?: { host: BindingDriverHost; active: () => boolean };
   /** Design track D15: states. Hover and press come from the same input source; `editing` and `live` say what to show. */
   states?: StateDriverHost;
+  /** Completed click activations collected by the interactive canvas. */
+  consumeClicks?: () => ReadonlySet<string>;
   /** Phase 80: animated variants (a variant switch moves on the instance's transition; an instance's own click, hover or press). */
   variants?: VariantDriverHost;
   /** Phase 93: whether to draw the page as reduced motion gets it (the canvas's switch or the system's setting). */
@@ -160,6 +163,11 @@ export function installStageEngine(renderer: StageRenderer, options: StageEngine
   syncBoundLayers();
   let scrollWasLive = false;
   const stateDriver = options.states ? new StateDriver(options.states) : null;
+  const interactions = options.states && options.consumeClicks ? new InteractionTimelineDriver() : null;
+  let scrollTimes: Record<string, number> = {};
+  let scrollLayers: ReadonlySet<string> = new Set();
+  let interactionTimes: Record<string, number> = {};
+  let interactionLayers: ReadonlySet<string> = new Set();
   let statesWereLive = false;
   let lastPointerKey = "";
   let lastBreakpoint: string | null | undefined;
@@ -169,17 +177,35 @@ export function installStageEngine(renderer: StageRenderer, options: StageEngine
   const layoutDriver = options.layout ? new LayoutDriver({ ...options.layout, getDocument, node: (id) => renderer.registry.get(id) as unknown as ReturnType<LayoutDriverHost["node"]> }) : null;
 
   const applyFrame = (frame: FrameInfo) => {
+    let clipTimesChanged = false;
     if (scrollDriver && options.scroll) {
       const live = options.scroll.active();
       if (live || scrollWasLive) {
         const update = live ? scrollDriver.update(frame) : scrollDriver.reset();
         scrollWasLive = live;
         if (update.changed) {
-          if (adapter instanceof StageAdapters) adapter.setScrollLayers(update.layers);
-          adapter.setInputs({ scrollClipTime: update.clipTime });
-          dirty = true;
+          scrollTimes = update.clipTime;
+          scrollLayers = update.layers;
+          clipTimesChanged = true;
         }
       }
+    }
+    if (interactions && options.states && options.consumeClicks) {
+      const live = options.states.live() && getDocument().compositions[getTransport().compositionId]?.kind === "main";
+      const update = interactions.update(getDocument(), options.states.source, options.consumeClicks(), frame.dt, live);
+      if (update) {
+        interactionTimes = update.times;
+        interactionLayers = update.layers;
+        clipTimesChanged = true;
+      }
+    }
+    if (clipTimesChanged) {
+      const times = { ...scrollTimes, ...interactionTimes };
+      if (adapter instanceof StageAdapters) {
+        adapter.setScrollLayers(new Set([...scrollLayers, ...interactionLayers]));
+        adapter.kernel.setDrivenClipTimes(times);
+      } else adapter.setInputs({ scrollClipTime: times });
+      dirty = true;
     }
     // a matte whose copies an effector moves by the pointer is redrawn as the pointer moves
     if (options.bindings && adapter instanceof StageAdapters) {

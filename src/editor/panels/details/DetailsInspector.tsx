@@ -1,12 +1,12 @@
 "use client";
 
 import React from "react";
+import { instanceRootOf } from "@/core/components/instances";
 import { useSelectionInspector } from "./hooks/useSelectionInspector";
 import { PositionSection } from "./sections/PositionSection";
 import { LayoutSection } from "./sections/LayoutSection";
 import { AppearanceSection } from "./sections/AppearanceSection";
 import { TypographySection } from "./sections/TypographySection";
-import { StatesSection } from "./sections/StatesSection";
 import { ImageSection } from "./sections/ImageSection";
 import { InputSection, InputMore } from "./sections/InputSection";
 import { ToggleSection } from "./sections/ToggleSection";
@@ -29,6 +29,7 @@ import { LogicSection } from "./sections/LogicSection";
 import { AccessibilitySection } from "./sections/AccessibilitySection";
 import { StyleCodeSection } from "./sections/StyleCodeSection";
 import { DrivenBySection } from "./sections/DrivenBySection";
+import { InteractionPresets } from "@/editor/components/InteractionPresets";
 import { LayerStatesSection } from "./sections/LayerStatesSection";
 import { SequenceSection } from "./sections/SequenceSection";
 import { TextMotionSection } from "./sections/TextMotionSection";
@@ -97,7 +98,7 @@ const dataAddRef: AddRef = {};
 const logicAddRef: AddRef = {};
 const a11yAddRef: AddRef = {};
 
-export function getInspectorDesignSections(
+function getInspectorSections(
   inspector: ReturnType<typeof useSelectionInspector>,
   onOpenBlueprint?: () => void
 ): DesignSectionConfig[] {
@@ -194,6 +195,11 @@ export function getInspectorDesignSections(
       children: <LayoutSection {...sectionProps} isFrame={isFrame} />,
       moreContent: <LayoutOptions {...sectionProps} isFrame={isFrame} />,
     },
+    ...(!inspector.isMulti && inspector.primaryLayer ? [{
+      id: "interaction-presets",
+      title: "Add interaction",
+      children: <InteractionPresets key={inspector.primaryLayer.id} layer={inspector.primaryLayer} />,
+    }] : []),
     {
       id: "appearance",
       title: "Appearance",
@@ -351,8 +357,12 @@ export function getInspectorDesignSections(
           {
             id: "states",
             title: "States",
-            children: <StatesSection {...sectionProps} />,
-            moreContent: <StatesOptions {...sectionProps} />,
+            children: <StatesOptions {...sectionProps} fields="interaction" />,
+          },
+          {
+            id: "button",
+            title: "Button",
+            children: <StatesOptions {...sectionProps} fields="design" />,
           },
         ]
       : []),
@@ -504,6 +514,11 @@ export function getInspectorDesignSections(
       children: <PageTransitionSection {...sectionProps} />,
     },
     {
+      id: "page-scroll",
+      title: "Scrolling",
+      children: <ConnectedPageScroll />,
+    },
+    {
       id: "style-code",
       title: "Style code",
       children: <StyleCodeSection {...sectionProps} />,
@@ -523,6 +538,47 @@ export function getInspectorDesignSections(
  * The sections that are not about how a layer looks: Animation belongs with Motion, Data and Logic with Code. They are
  * the same sections (same fields, same document), shown in those modes instead of in Design.
  */
+const MOTION_SECTION_TITLES = new Map([
+  ["interaction-presets", "Add interaction"],
+  ["layer-states", "Hover, press & focus"],
+  ["states", "Button states"],
+  ["transition", "State & layout transitions"],
+  ["variant-trigger", "Switch component variants"],
+  ["page-transition", "Page transitions"],
+  ["page-scroll", "Page scrolling"],
+  ["scroll", "Animate on scroll"],
+  ["driven-by", "Connect to pointer, scroll or time"],
+  ["follow-path", "Follow a path"],
+  ["speed", "React to movement speed"],
+  ["effector", "Vary copies"],
+  ["parent-links", "Follow another layer"],
+  ["morph-draw", "Morph & draw"],
+  ["text-motion", "Text motion"],
+  ["sequence", "Image sequence"],
+  ["object3d", "3D object settings"],
+]);
+
+export function getInspectorDesignSections(inspector: ReturnType<typeof useSelectionInspector>, onOpenBlueprint?: () => void) {
+  return getInspectorSections(inspector, onOpenBlueprint).filter(({ id }) => !MOTION_SECTION_TITLES.has(id));
+}
+
+export function getInspectorInteractionSections(inspector: ReturnType<typeof useSelectionInspector>) {
+  const sections = inspector.isMulti ? getInspectorSections(inspector).filter(({ id }) => id === "page-scroll") : getInspectorSections(inspector);
+  if (inspector.selectedId && !inspector.isMulti) {
+    const doc = getDocument();
+    const rootId = instanceRootOf(doc.layers, inspector.selectedId);
+    const componentId = rootId ? doc.layers[rootId]?.instance?.component : undefined;
+    const component = componentId ? doc.designComponents?.[componentId] : undefined;
+    if (component?.variantProps?.length && (component.variants?.length ?? 0) > 1) {
+      sections.push({ id: "variant-trigger", title: "Switch component variants", children: <ComponentsSection selectedId={inspector.selectedId} variantTriggersOnly /> });
+    }
+  }
+  return [...MOTION_SECTION_TITLES].flatMap(([id, title]) => {
+    const section = sections.find((item) => item.id === id);
+    return section ? [{ ...section, title }] : [];
+  });
+}
+
 export function getInspectorExtraSections(
   inspector: ReturnType<typeof useSelectionInspector>,
   kind: "animation" | "data-logic",
@@ -550,12 +606,7 @@ export function getInspectorExtraSections(
       { id: "motion-at", title: "Motion at this size", children: <MotionAtSection {...sectionProps} /> },
       { id: "motion-safety", title: "Motion safety", children: <MotionSafetySection {...sectionProps} /> },
       { id: "motion-library", title: "Motion library", children: <MotionLibrarySection {...sectionProps} /> },
-      // Phase 86: a layer travels along its path from the playhead, so the section is in Motion too
-      { id: "follow-path", title: "Follow a path", children: <FollowPathSection {...sectionProps} /> },
-      // Phase 85: a path or an icon is drawn on and morphed from the playhead, so the section is in Motion too
-      ...(inspector.primaryLayer?.archetype === "svgPath" || inspector.primaryLayer?.archetype === "icon"
-        ? [{ id: "morph-draw", title: "Morph & draw", children: <MorphDrawSection {...sectionProps} /> }]
-        : []),
+
     ];
   }
   return [

@@ -6,7 +6,7 @@
  *     and it ends at rest in the base.
  */
 import { test, expect, type Page } from "@playwright/test";
-import { chooseOption, openEditor, pickShape } from "./support/editor";
+import { openBlankEditor, openMotionInteractions, chooseOption, pickShape } from "./support/editor";
 
 type L = { id: string; properties: Record<string, unknown> };
 type Win = { __LL_TEST__: boolean; __LL_DOC__: { get: () => { layers: Record<string, L> }; commands: { addState: (layerId: string, name: string, props: Record<string, unknown>, label?: string) => string } } };
@@ -16,12 +16,7 @@ test.use({ viewport: { width: 1600, height: 1000 } });
 
 async function setup(page: Page) {
   await page.addInitScript(() => ((window as unknown as Win).__LL_TEST__ = true));
-  await openEditor(page);
-  await expect(page.locator("[data-stage=artboard]")).toBeVisible();
-  for (const name of ["Hero", "Features", "Footer", "Other elements"]) {
-    await page.getByText(name, { exact: true }).first().click();
-    await page.keyboard.press("Delete");
-  }
+  await openBlankEditor(page);
   const before = new Set(await page.evaluate(() => Object.keys((window as unknown as Win).__LL_DOC__.get().layers)));
   await pickShape(page, "Rectangle");
   const b = (await page.locator("[data-stage=artboard]").boundingBox())!;
@@ -43,6 +38,7 @@ const set = async (page: Page, label: string, v: number) => {
 
 test("Phase 79: the Transition section sets how a layer moves between its states", async ({ page }) => {
   const id = await setup(page);
+  await openMotionInteractions(page);
   const section = page.locator('[data-section="transition"]');
   await section.scrollIntoViewIfNeeded();
   await expect(page.getByLabel("Transition bounce", { exact: true })).toBeVisible(); // a spring by default
@@ -70,10 +66,11 @@ test("Phase 79: the Transition section sets how a layer moves between its states
 
 test("Phase 79: hovering on and off a layer 10 times quickly never snaps", async ({ page }) => {
   const id = await setup(page);
+  await openMotionInteractions(page);
   // a slow, flat spring, so every one of the ten moves is interrupted long before it arrives
   await set(page, "Transition time", 0.8);
   await set(page, "Transition bounce", 0);
-  await page.getByLabel("Show states live on the canvas").click();
+  await page.getByLabel("Test interactions on the canvas").click();
   const box = (await node(page, id).boundingBox())!;
   const on = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   const offPoint = { x: box.x + box.width + 300, y: box.y + box.height + 200 };

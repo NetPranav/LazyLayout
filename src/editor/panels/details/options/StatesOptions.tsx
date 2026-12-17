@@ -7,6 +7,7 @@ import { NumberField } from "@/editor/components/NumberField";
 import type { InspectorSectionProps } from "../types";
 
 export interface StatesOptionsProps extends InspectorSectionProps {
+  fields?: "all" | "design" | "interaction";
   size?: "Small" | "Medium" | "Large";
   type?: "Button" | "Submit" | "Reset";
   focusRingHex?: string;
@@ -38,6 +39,7 @@ const SPINNER_OPTIONS = [
 export const StatesOptions: React.FC<StatesOptionsProps> = ({
   getValue,
   onUpdateProp,
+  fields = "all",
   size: propSz = "Medium",
   type: propTy = "Button",
   focusRingHex: propFr = "7C9CFF",
@@ -75,39 +77,42 @@ export const StatesOptions: React.FC<StatesOptionsProps> = ({
   const ripple = currentRipple;
   const rippleDuration = currentRippleDuration;
 
+  const designFields = (
+    <OptionGroup>
+      <OptionRow label="Size">
+        <Select
+          size="sm"
+          aria-label="Button size"
+          value={size}
+          options={SIZE_OPTIONS}
+          onChange={(s) => {
+            const next = s as typeof size;
+            const pxSize = next === "Small" ? 40 : next === "Large" ? 56 : 48;
+            onUpdateProp?.("button.size", pxSize);
+          }}
+          className="ll:w-full"
+        />
+      </OptionRow>
+      <OptionRow label="Type">
+        <Select
+          size="sm"
+          aria-label="Button type"
+          value={type}
+          options={TYPE_OPTIONS}
+          onChange={(t) => {
+            const next = t as typeof type;
+            onUpdateProp?.("button.type", next.toLowerCase());
+          }}
+          className="ll:w-full"
+        />
+      </OptionRow>
+    </OptionGroup>
+  );
+  if (fields === "design") return designFields;
+
   return (
     <div className="ll:flex ll:flex-col ll:w-full">
-      {/* Group 1: Size & Type */}
-      <OptionGroup>
-        <OptionRow label="Size">
-          <Select
-            size="sm"
-            aria-label="Button size"
-            value={size}
-            options={SIZE_OPTIONS}
-            onChange={(s) => {
-              const next = s as typeof size;
-              const pxSize = next === "Small" ? 40 : next === "Large" ? 56 : 48;
-              onUpdateProp?.("button.size", pxSize);
-            }}
-            className="ll:w-full"
-          />
-        </OptionRow>
-
-        <OptionRow label="Type">
-          <Select
-            size="sm"
-            aria-label="Button type"
-            value={type}
-            options={TYPE_OPTIONS}
-            onChange={(t) => {
-              const next = t as typeof type;
-              onUpdateProp?.("button.type", next.toLowerCase());
-            }}
-            className="ll:w-full"
-          />
-        </OptionRow>
-      </OptionGroup>
+      {fields === "all" && designFields}
 
       {/* Group 2: Focus Ring & Disabled */}
       <OptionGroup>

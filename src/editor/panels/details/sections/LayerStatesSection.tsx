@@ -8,6 +8,9 @@ import { useDocument } from "@/core/store/useDocumentStore";
 import { useStateEditStore } from "@/core/states/stateEdit";
 import { BUILT_IN_STATES, statesOf } from "@/core/states/states";
 import { tryRunCommand } from "@/core/commands";
+import { MAIN_COMPOSITION_ID } from "@/core/document/compositions";
+import { openComposition } from "@/core/timeline/compositionOps";
+import { getTransport } from "@/core/time/transport";
 import { OptionRow } from "../options/OptionRow";
 import type { InspectorSectionProps } from "../types";
 
@@ -105,8 +108,11 @@ export const LayerStatesSection: React.FC<InspectorSectionProps> = ({ selectedId
           </div>
         </OptionRow>
       )}
-      <OptionRow label="Live">
-        <Toggle size="sm" aria-label="Show states live on the canvas" checked={live} onChange={setLive} />
+      <OptionRow label="Test on canvas">
+        <Toggle size="sm" aria-label="Test interactions on the canvas" checked={live} onChange={(enabled) => {
+          if (enabled && getTransport().compositionId !== MAIN_COMPOSITION_ID) openComposition(MAIN_COMPOSITION_ID);
+          setLive(enabled);
+        }} />
       </OptionRow>
       {note && (
         <p role="alert" className="ll:m-0 ll:text-micro ll:text-primary">

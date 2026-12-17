@@ -24,7 +24,6 @@ export const TimelineCompositionTabs: React.FC = () => {
   const openPrecomps = useTimelineUiStore((s) => s.openPrecomps);
   const tabs = useMemo(() => compositionTabs(doc, openPrecomps, compositionId), [doc, openPrecomps, compositionId]);
   const crumbs = useMemo(() => breadcrumbs(doc, trail, compositionId), [doc, trail, compositionId]);
-
   return (
     <div className="ll:flex ll:flex-col ll:border-b ll:border-border ll:bg-surface-panel">
       <div role="tablist" aria-label="Compositions" className="ll:flex ll:items-center ll:gap-0.5 ll:h-8 ll:px-2 ll:overflow-x-auto">
@@ -38,11 +37,11 @@ export const TimelineCompositionTabs: React.FC = () => {
               type="button"
               role="tab"
               aria-selected={t.active}
-              title={t.trigger || t.name}
+              title={t.trigger || (t.kind === "main" ? "Normal playback" : t.name)}
               onClick={() => void invokeCommand("timeline.openComposition", { compositionId: t.id })}
               className="ll:flex ll:items-center ll:gap-1.5 ll:px-2 ll:h-6 ll:font-sans ll:text-small ll:whitespace-nowrap"
             >
-              <span>{t.name}</span>
+              <span>{t.kind === "main" ? "Normal" : t.name}</span>
               {t.trigger && <span className="ll:text-micro ll:text-muted">{t.trigger}</span>}
             </button>
             {t.closable && (

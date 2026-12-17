@@ -2,12 +2,13 @@
 
 import React, { useEffect, useLayoutEffect } from "react";
 import { TopBar } from "@/editor/components";
+import { SiteOutputPreview } from "@/editor/components/SiteOutputPreview";
 import { CanvasChrome } from "@/editor/shell/canvas-chrome";
 import { useAiChat } from "@/editor/shell/right-panel";
 import { RightPanelConnected } from "./RightPanelConnected";
 import { LeftPanelConnected } from "@/editor/panels/layers";
 import { Stage } from "@/editor/stage";
-import { LazyCodePanel as CodePanel, LazyTimelinePanel as TimelinePanel, startPanelPreloadQueue } from "./lazyPanels";
+import { LazyCodeFilesPanel as CodeFilesPanel, LazyCodePanel as CodePanel, LazyTimelinePanel as TimelinePanel, startPanelPreloadQueue } from "./lazyPanels";
 import { documentStore, useDocument, useLayers } from "@/core/store/useDocumentStore";
 import { useSelectionStore } from "@/core/store/useSelectionStore";
 import { runCode } from "@/editor/panels/console";
@@ -23,6 +24,8 @@ import { FontSync } from "@/legacy-editor/fonts/FontSync";
 import { insertCatalogItem } from "@/editor/shell/canvas-chrome/insertCommands";
 import { ExportDialog } from "@/legacy-editor/shell/ExportDialog";
 import { ExportDialog as RepoExportDialog } from "@/editor/shell/export-dialog";
+import { sitePreflight } from "@/core/export/site/preflight";
+import { useProjectStore } from "@/core/store/useProjectStore";
 import { useExportUiStore } from "@/core/store/useExportUiStore";
 import { AgentDialog } from "@/legacy-editor/shell/AgentDialog";
 import {
@@ -108,6 +111,7 @@ export function EditorShell({
 
   // Core shell actions and keyboard shortcut layer
   const [aiPanelOpen, setAiPanelOpen] = React.useState(false);
+  const [outputPreviewRoute, setOutputPreviewRoute] = React.useState<string | null>(null);
   const [leftWidth, setLeftWidth] = React.useState(LEFT_PANEL_DEFAULT);
   const [rightWidth, setRightWidth] = React.useState(
     typeof window !== "undefined" && window.innerWidth <= 1200
@@ -173,7 +177,10 @@ export function EditorShell({
   }, []);
   // The panel for the mode being opened is needed now, not in the queue's turn.
   if (actions.mode === "motion") void TimelinePanel.preload();
-  else if (actions.mode === "code") void CodePanel.preload();
+  else if (actions.mode === "code") {
+    void CodePanel.preload();
+    void CodeFilesPanel.preload();
+  }
 
   const timelineFullWidth = useMotionModel((s) => s.fullWidth);
   const aiChat = useAiChat({ mode: actions.mode, documentName: projectName });
@@ -242,6 +249,19 @@ export function EditorShell({
 
   // Reactive blank page detection (Item 3: when page has no layers, hide rulers and guides)
   const docLayers = useLayers();
+  const shipIssues = React.useMemo(() => sitePreflight(docLayers), [docLayers]);
+  const fixShipIssue = (id: string) => {
+    const issue = shipIssues.find((item) => item.id === id);
+    if (!issue) return;
+    let root = docLayers[issue.layerId];
+    while (root?.parentId && docLayers[root.parentId]) root = docLayers[root.parentId];
+    const project = useProjectStore.getState();
+    const page = Object.values(project.pages).find((item) => item.rootElementId === root?.id);
+    if (page && page.id !== project.activePageId) project.setActivePage(page.id);
+    actions.setMode("design");
+    actions.togglePanel("rc", true);
+    useSelectionStore.getState().select(issue.layerId, "element");
+  };
   const isBlankPage = React.useMemo(() => {
     const layerEntries = Object.values(docLayers);
     if (layerEntries.length === 0) return true;
@@ -403,9 +423,17 @@ export function EditorShell({
           users={collabUsers}
           viewportPreset={actions.viewportPreset}
           onSelectPreset={actions.setViewportPreset}
+          issues={shipIssues}
+          onFixIssue={fixShipIssue}
           onExport={() => useExportUiStore.getState().open()}
+          onPreviewExport={() => {
+            const project = useProjectStore.getState();
+            const page = project.activePageId ? project.pages[project.activePageId] : undefined;
+            setOutputPreviewRoute(page?.slug ?? "/");
+          }}
         />
         <ReadOnlyBanner />
+        {outputPreviewRoute !== null && <SiteOutputPreview route={outputPreviewRoute} onClose={() => setOutputPreviewRoute(null)} />}
       </div>
 
       <FontSync />
@@ -415,7 +443,7 @@ export function EditorShell({
 
       {/* 2. Left panel slot in "left" grid area */}
       <div className="ll-shell-left">
-        {left ?? <LeftPanelConnected mode={actions.mode} />}
+        {left ?? (actions.mode === "code" ? <CodeFilesPanel /> : <LeftPanelConnected mode={actions.mode} />)}
         {!actions.isZen && (
           <div
             className="ll-shell-lsplit"

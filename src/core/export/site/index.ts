@@ -53,6 +53,9 @@ export async function buildSiteExport(doc: MotionDocument, options: SiteExportOp
     if (bytes) assets.set(id, bytes);
     else warnings.push(`A picture or font (${id.slice(0, 8)}) is missing from this browser's asset store and was left out.`);
   }
+  const drivers = buildDriversExport(doc);
+  const scroll = exportableScrollClips(doc);
+  warnings.push(...drivers.warnings, ...scroll.warnings);
   const files = writeTarget(options.target, {
     plan: { ...plan, warnings },
     styling,
@@ -61,8 +64,6 @@ export async function buildSiteExport(doc: MotionDocument, options: SiteExportOp
     assets,
   });
   // Drivers (Design track D4): a standalone script for the plain HTML target, with only the operators the project uses.
-  const drivers = buildDriversExport(doc);
-  warnings.push(...drivers.warnings);
   if (drivers.source) {
     if (options.target === "html") {
       files.push({ path: "lazylayout-drivers.js", content: drivers.source });
@@ -83,8 +84,6 @@ export async function buildSiteExport(doc: MotionDocument, options: SiteExportOp
     }
   }
   // Scroll animations (Design track D11): one script for the clips that scrub, reveal or pin
-  const scroll = exportableScrollClips(doc);
-  warnings.push(...scroll.warnings);
   if (scroll.clips.length > 0) {
     const place = options.target === "html" ? "" : "public/";
     files.push({ path: `${place}lazylayout-scroll.js`, content: buildScrollClipsSource(scroll.clips) });
@@ -147,7 +146,7 @@ export function exportLayerCode(doc: MotionDocument, layerId: string): LayerCode
   return {
     html: strip(toHtml(page.tree)),
     jsx: strip(toJsx(page.tree, { classExpr: (c) => `"${c}"`, classValue: (c) => `"${c}"` }, "  ")),
-    css: strip(cssText(page.blocks)),
+    css: strip([cssText(page.blocks), plain.motionCss].filter(Boolean).join("\n")),
     tailwind: strip(toJsx(tw.pages[0].tree, { classExpr: (c) => `"${c}"`, classValue: (c) => `"${c}"` }, "  ")),
     warnings: plain.warnings,
   };

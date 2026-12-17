@@ -1,6 +1,7 @@
 import { adjustmentFilter, blendStyle, maskStyle, type PropReader } from "./compositing";
 import { fxStyle } from "./fxStack";
 import { resolveLayerAnchor, formatCssTransformOrigin } from "@/core/geometry/pins";
+import { computeComposedWorldMatrix, getLayerParentRef, multiplyAffineMatrices } from "../geometry/parentTransforms";
 import type { CSSProperties } from "react";
 import type { Layer } from "../document/schema";
 import { getLayerGeometry } from "../document/properties";
@@ -191,6 +192,18 @@ export function layerBoxStyle(layer: Layer, resolved: ResolvedProps, ctx: Render
     const camera = style3d === "preserve3d" ? cameraMove(resolved) : "";
     style.transform = [`perspective(${perspective}px)`, ...tilt, camera, g.frame.rotation !== 0 ? `rotate(${g.frame.rotation}deg)` : "", ...rest].filter(Boolean).join(" ");
   } else if (g.frame.rotation !== 0 || designed) style.transform = [g.frame.rotation !== 0 ? `rotate(${g.frame.rotation}deg)` : "", designed].filter(Boolean).join(" ");
+  // Phase 73 in the export: a layer with a transform parent is drawn where its parent puts it. On the stage the kernel does this
+  // every frame; a page has no kernel, so its CSS transform is its world pose relative to where the element already sits
+  // and about its anchor (the transform-origin): T(-F - A) · W · T(A). The page script then moves it as its parent moves.
+  if (ctx.mode === "export" && ctx.layers) {
+    const parent = getLayerParentRef(layer);
+    if (parent && ctx.layers[parent]) {
+      const world = computeComposedWorldMatrix(ctx.layers as Record<string, Layer>, layer.id);
+      const [ax, ay] = resolveLayerAnchor(layer, g.frame.width, g.frame.height);
+      const m = multiplyAffineMatrices(multiplyAffineMatrices([1, 0, 0, 1, -g.frame.x - ax, -g.frame.y - ay], world), [1, 0, 0, 1, ax, ay]);
+      style.transform = `matrix(${m.map((v) => Math.round(v * 1e4) / 1e4).join(", ")})`;
+    }
+  }
 
   // 3D stage preserve-3d contract (CSS Transforms Level 2):
   // Setting `transform-style: preserve-3d` establishes a shared 3D rendering context where children
@@ -255,9 +268,10 @@ export function layerBoxStyle(layer: Layer, resolved: ResolvedProps, ctx: Render
   // FigCraft port F7: the effect list (`paint.effects`); a blur in it wins over the plain one
   const effects = parseEffects(resolved.get("paint.effects"));
   const backdrops: string[] = [];
-  // The layer's filters (FigCraft's effects and the plain blur), then the effect stack's CSS ones (Phase 75). The stack's
-  // SVG effects and motion blur are added by the animation engine, which keeps their filters in the frame.
-  const filters = [...baseFilterFunctions((path) => resolved.get(path), layer.id, options.bands === true), ...fxStyle(layer.id, (path) => resolved.get(path), { svg: false }).functions];
+  // The layer's filters (FigCraft's effects and the plain blur), then the effect stack's (Phase 75). On the stage the stack's
+  // SVG effects and motion blur are added by the animation engine, which keeps their filters in the frame; in the export
+  // they are written here, in order, and the frame defines their filters (`FxStackDefs`), so the page draws them unaided.
+  const filters = [...baseFilterFunctions((path) => resolved.get(path), layer.id, options.bands === true), ...fxStyle(layer.id, (path) => resolved.get(path), { svg: ctx.mode === "export" }).functions];
   // Phase 129: depth of field: a layer in a space with a camera blurs by how far it stands from the focus
   const dof = ctx.parentCamera ? depthBlur(resolved.num("transform.translateZ", 0), ctx.parentCamera) : 0;
   if (dof > 0) filters.push(`blur(${dof}px)`);

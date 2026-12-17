@@ -1,7 +1,7 @@
 /**
  * Home (`/`): editorial landing screen in the editor's own look (theme tokens, Geist, mono labels, hairlines, grain).
  * Big headline, three pillars (Design, Motion, Code), a large ghost logo that traces on hover of "Open Editor",
- * round theme swatches, a plain "Open Editor" text link and a GitHub link. The old launcher (`ProjectHub`) is kept but not mounted.
+ * round theme swatches, with links to the project launcher and the sample editor.
  */
 
 import Link from "next/link";
@@ -112,6 +112,7 @@ export default function Home() {
 
       <footer className="foot">
         <HomeThemeDots />
+        <Link className="open" href="/projects">Projects</Link>
         <Link className="open" href="/editor">
           Open Editor <span aria-hidden="true">→</span>
         </Link>

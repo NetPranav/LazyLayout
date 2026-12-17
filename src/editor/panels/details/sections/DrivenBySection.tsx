@@ -5,6 +5,7 @@ import { Minus, Power } from "lucide-react";
 import { Icon } from "@/editor/components/Icon";
 import { Select } from "@/editor/components/Select";
 import { NumberField } from "@/editor/components/NumberField";
+import { measureStageLayer } from "@/editor/components/measureStageLayer";
 import { Button } from "@/editor/components/Button";
 import { documentStore } from "@/core/store/documentState";
 import { addBinding, bindingsOf, removeBinding, setBindingEnabled, setDriversNamed } from "@/core/bindings/bindingCommands";
@@ -133,28 +134,7 @@ export const DrivenBySection: React.FC<InspectorSectionProps> = ({ selectedId, i
     addBinding(draft, selectedId);
   };
 
-  /** The layer's own box and pose in page px, measured from the page (zoom and pan do not matter): its unturned, unscaled size, centred where it is drawn. */
-  const measure = () => {
-    const el = document.querySelector<HTMLElement>(`[data-testid="stage-page"] [data-element-id="${selectedId}"]`);
-    const pageEl = el?.closest<HTMLElement>('[data-testid="stage-page"]');
-    if (!el || !pageEl) return null;
-    const r = el.getBoundingClientRect();
-    const pr = pageEl.getBoundingClientRect();
-    const k = pageEl.offsetWidth > 0 ? pr.width / pageEl.offsetWidth : 1;
-    const t = getComputedStyle(el).transform;
-    const m = new DOMMatrix(t === "none" ? undefined : t);
-    const fr = layer?.properties["frame.rotation"];
-    const pose = { rotate: (Math.atan2(m.b, m.a) * 180) / Math.PI, scaleX: Math.hypot(m.a, m.b) || 1, scaleY: Math.hypot(m.c, m.d) || 1, frameRotation: typeof fr === "number" ? fr : 0 };
-    // the box the layer fills before it is turned or scaled (a shape's own svg has no offsetWidth; its client size is the same)
-    const w = el.offsetWidth || el.clientWidth || parseFloat(el.getAttribute("width") ?? "") || r.width / k / pose.scaleX;
-    const h = el.offsetHeight || el.clientHeight || parseFloat(el.getAttribute("height") ?? "") || r.height / k / pose.scaleY;
-    // where it rests: take off the move its drivers have put on it (the pointer moved it in Motion), keep its own offset
-    const own = (path: string) => { const v = layer?.properties[path]; return typeof v === "number" ? v : 0; };
-    const driven = mine.some((b) => b.target.kind === "property" && (b.target.path === "transform.x" || b.target.path === "transform.y"));
-    const cx = (r.left + r.width / 2 - pr.left) / k - (driven ? m.e - own("transform.x") : 0);
-    const cy = (r.top + r.height / 2 - pr.top) / k - (driven ? m.f - own("transform.y") : 0);
-    return { box: { x: cx - w / 2, y: cy - h / 2, width: w, height: h }, pose };
-  };
+  const measure = () => measureStageLayer(selectedId, layer, mine);
   const follow = () => {
     const m = measure();
     if (!m) {
@@ -200,9 +180,9 @@ export const DrivenBySection: React.FC<InspectorSectionProps> = ({ selectedId, i
         );
       })}
 
-      <OptionRow label="Driven by">
+      <OptionRow label="Input">
         <Select
-          aria-label="Driver signal"
+          aria-label="Motion input"
           size="sm"
           width="100%"
           options={SIGNAL_OPTIONS}
@@ -225,9 +205,9 @@ export const DrivenBySection: React.FC<InspectorSectionProps> = ({ selectedId, i
           />
         </OptionRow>
       )}
-      <OptionRow label="Property">
+      <OptionRow label="Changes">
         <Select
-          aria-label="Driver property"
+          aria-label="Property to change"
           size="sm"
           width="100%"
           options={PROPERTY_OPTIONS}
@@ -251,13 +231,13 @@ export const DrivenBySection: React.FC<InspectorSectionProps> = ({ selectedId, i
           />
         </OptionRow>
       )}
-      <OptionRow label="From">
+      <OptionRow label="Input range">
         <div className="ll:grid ll:grid-cols-2 ll:gap-1.5 ll:w-full">
           <NumberField size="sm" aria-label="Driver input from" title={`The input value that gives the first output (${sig.unit || "unitless"}).`} value={inRange[0]} step={sig.range[1] > 100 ? 10 : 0.1} onChange={(v) => setInRange([v, inRange[1]])} />
           <NumberField size="sm" aria-label="Driver input to" title="The input value that gives the second output." value={inRange[1]} step={sig.range[1] > 100 ? 10 : 0.1} onChange={(v) => setInRange([inRange[0], v])} />
         </div>
       </OptionRow>
-      <OptionRow label="To">
+      <OptionRow label="Property range">
         <div className="ll:grid ll:grid-cols-2 ll:gap-1.5 ll:w-full">
           <NumberField size="sm" aria-label="Driver output from" title="What the property is when the input is at its first value." value={outRange[0]} step={1} onChange={(v) => setOutRange([v, outRange[1]])} />
           <NumberField size="sm" aria-label="Driver output to" title="What the property is when the input is at its second value." value={outRange[1]} step={1} onChange={(v) => setOutRange([outRange[0], v])} />
@@ -266,8 +246,8 @@ export const DrivenBySection: React.FC<InspectorSectionProps> = ({ selectedId, i
       <OptionRow label="Smoothing">
         <NumberField size="sm" aria-label="Driver smoothing" title="Seconds the value takes to catch up with the input. 0 follows it at once." value={smooth} min={0} step={0.05} onChange={(v) => setSmooth(Math.max(0, v))} />
       </OptionRow>
-      <Button size="sm" aria-label="Add driver" onClick={add}>
-        Add driver
+      <Button size="sm" onClick={add} title="Make the selected input control this property">
+        Connect input
       </Button>
 
       <OptionRow label="Follow">
