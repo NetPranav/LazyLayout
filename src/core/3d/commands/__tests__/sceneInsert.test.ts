@@ -1,7 +1,7 @@
 import { describe, it, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULT_DOCUMENT } from "../../../store/documentState";
-import { insert3dScene, registerSceneCommands } from "../sceneInsert";
+import { enableFrame3d, insert3dScene, registerSceneCommands } from "../sceneInsert";
 import { documentStore, getDocument, historyCommands } from "../../../store/useDocumentStore";
 import { useCanvasViewStore } from "../../../store/useCanvasViewStore";
 import { useViewportStore } from "../../../render/scene3d/viewportStore";
@@ -48,6 +48,26 @@ function resetDocument(): void {
 describe("Phase 3D-012: Scene Insert & Exit Commands", () => {
   beforeEach(() => {
     resetDocument();
+  });
+
+  it("opens one frame-aligned 3D Space with a cube in front of its backdrop", () => {
+    const result = enableFrame3d("root_frame");
+    assert.ok(result);
+    const doc = getDocument();
+    const scene = doc.scenes?.[result.sceneId];
+    assert.equal(scene?.backdropLayerId, "root_frame");
+    assert.equal(doc.layers[result.layerId].properties["frame.width"], 1200);
+    assert.equal(doc.layers[result.layerId].properties["frame.x"], 0);
+    const state = useViewportStore.getState();
+    assert.equal(state.editingSceneId, result.sceneId);
+    assert.equal(state.camera.ortho, true);
+    assert.equal(state.camera.orthoSize, 8);
+    const cube = state.selection.active ? doc.objects?.[state.selection.active] : undefined;
+    assert.ok(cube && cube.transform.location[2] > cube.transform.scale[2] / 2);
+    assert.deepEqual(enableFrame3d("root_frame"), result);
+    assert.equal(getDocument().layers.root_frame.children.length, 1);
+    historyCommands.undo();
+    assert.equal(getDocument().layers[result.layerId], undefined);
   });
 
   it("insert3dScene creates scene, cube mesh, material, camera, light, and scene3d layer", () => {

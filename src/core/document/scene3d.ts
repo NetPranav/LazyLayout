@@ -87,6 +87,7 @@ export const Scene3dSchema = z
     name: z.string().optional(),
     objects: z.array(IdSchema),
     world: IdSchema.nullable().optional(),
+    backdropLayerId: IdSchema.optional(),
     activeCamera: IdSchema.nullable().optional(),
     settings: SceneSettingsSchema.optional(),
     collections: z.record(IdSchema, Collection3dSchema).optional(),

@@ -28,6 +28,10 @@ import { buildScene, applyEvaluated, type BuiltScene } from "./buildScene";
 import { applyShading } from "./shading";
 import { applyOverlays } from "./overlays";
 import { cameraPosition } from "../../3d/camera/viewCamera";
+import { DEFAULT_PX_PER_METRE } from "../../3d/units";
+import { effectiveFills } from "../../paint/paints";
+import { parseColor } from "../../paint/colorMath";
+import { evaluate } from "../../kernel/evaluate";
 
 export interface SceneViewProps {
   layer: Layer;
@@ -62,6 +66,9 @@ export const SceneView: React.FC<SceneViewProps> = ({
     sceneIdRef.current = sceneId;
   }, [sceneId]);
 
+  const perspectiveRef = useRef<THREE.PerspectiveCamera | null>(null);
+  const orthographicRef = useRef<THREE.OrthographicCamera | null>(null);
+
   // Single render execution
   const renderNow = useCallback(() => {
     const renderer = rendererRef.current;
@@ -88,23 +95,50 @@ export const SceneView: React.FC<SceneViewProps> = ({
     const vpState = useViewportStore.getState();
     const isEditingThisScene = vpState.editingSceneId === curSceneId;
 
-    const activeCam: THREE.PerspectiveCamera = built.camera;
+    let activeCam: THREE.PerspectiveCamera | THREE.OrthographicCamera = built.camera;
     const { width: curW, height: curH } = currentSizeRef.current;
     const aspect = Math.max(0.001, curW / Math.max(1, curH));
 
     if (isEditingThisScene) {
       const storeCam = vpState.camera;
+      if (storeCam.ortho) {
+        const ortho = orthographicRef.current ??= new THREE.OrthographicCamera();
+        const halfHeight = storeCam.orthoSize / 2;
+        ortho.left = -halfHeight * aspect;
+        ortho.right = halfHeight * aspect;
+        ortho.top = halfHeight;
+        ortho.bottom = -halfHeight;
+        activeCam = ortho;
+      } else {
+        const perspective = perspectiveRef.current ??= new THREE.PerspectiveCamera();
+        perspective.fov = storeCam.fovY * 180 / Math.PI;
+        perspective.aspect = aspect;
+        activeCam = perspective;
+      }
       const pos = cameraPosition(storeCam);
       activeCam.position.set(pos[0], pos[1], pos[2]);
       activeCam.lookAt(storeCam.target[0], storeCam.target[1], storeCam.target[2]);
-      activeCam.fov = (storeCam.fovY * 180) / Math.PI; // the store keeps radians, three wants degrees
       activeCam.near = storeCam.near;
       activeCam.far = storeCam.far;
-      activeCam.aspect = aspect;
       activeCam.updateProjectionMatrix();
     } else {
-      activeCam.aspect = aspect;
-      activeCam.updateProjectionMatrix();
+      built.camera.aspect = aspect;
+      built.camera.updateProjectionMatrix();
+    }
+
+    const backdrop = built.frameBackdrop;
+    if (backdrop) {
+      const sourceId = doc.scenes?.[curSceneId]?.backdropLayerId;
+      const source = sourceId && doc.layers[sourceId];
+      const props = source ? evaluate(doc, compositionId, source.id, time) : {};
+      const color = props["appearance.background.color"];
+      const fills = effectiveFills(props["paint.fills"], typeof color === "string" ? color : undefined).filter((fill) => fill.visible);
+      const fill = fills.length === 1 && fills[0].type === "solid" ? fills[0] : undefined;
+      const rgba = fill && parseColor(fill.color);
+      // The normal page continues to draw its own background in the DOM.
+      backdrop.visible = Boolean(isEditingThisScene && fill?.opacity === 1 && rgba && rgba.a === 1);
+      if (rgba) backdrop.material.color.setRGB(rgba.r / 255, rgba.g / 255, rgba.b / 255, THREE.SRGBColorSpace);
+      backdrop.scale.set(curW / DEFAULT_PX_PER_METRE, curH / DEFAULT_PX_PER_METRE, 1);
     }
 
     // 4. Shading modes and X-ray

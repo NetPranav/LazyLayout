@@ -470,6 +470,10 @@ export const TopBar: React.FC<TopBarProps> = ({
             label="Insert"
             icon={<Icon icon={Plus} size={MENU_ICON_SIZE} />}
           >
+            {entry("3d.frame.enable", "Enable 3D Space", Box, undefined, () => {
+              setLogoMenuOpen(false);
+              invokeCommand("3d.frame.enable", {});
+            })}
             {entry("3d.scene.insert", "3D scene", Box, undefined, () => {
               setLogoMenuOpen(false);
               invokeCommand("3d.scene.insert", {});

@@ -31,6 +31,7 @@ import type { Evaluated3DState } from "../../3d/diff";
 export interface BuiltScene {
   threeScene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
+  frameBackdrop?: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   ambientLight: THREE.AmbientLight;
   objectsById: Map<string, THREE.Object3D>;
   materialsById: Map<string, THREE.MeshStandardMaterial>;
@@ -151,6 +152,14 @@ export function buildScene(
     id: sceneId,
     objects: [],
   };
+
+  const frameBackdrop = scenes[sceneId]?.backdropLayerId
+    ? new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }))
+    : undefined;
+  if (frameBackdrop) {
+    frameBackdrop.visible = false;
+    threeScene.add(frameBackdrop);
+  }
 
   // 1. World background & ambient lighting
   const ambientLight = new THREE.AmbientLight(0xffffff, 0.2);
@@ -323,6 +332,8 @@ export function buildScene(
   }
 
   const dispose = () => {
+    frameBackdrop?.geometry.dispose();
+    frameBackdrop?.material.dispose();
     for (const obj of objectsById.values()) {
       disposeThreeObject(obj);
     }
@@ -343,6 +354,7 @@ export function buildScene(
   return {
     threeScene,
     camera,
+    frameBackdrop,
     ambientLight,
     objectsById,
     materialsById,

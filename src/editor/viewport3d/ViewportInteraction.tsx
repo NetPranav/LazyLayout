@@ -24,7 +24,8 @@
 
 import React, { useRef, useState, useEffect, useCallback, useMemo } from "react";
 import { useViewportStore } from "@/core/render/scene3d/viewportStore";
-import { getDocument, documentCommands } from "@/core/store/useDocumentStore";
+import { getDocument, documentCommands, useDocument } from "@/core/store/useDocumentStore";
+import { DEFAULT_PX_PER_METRE } from "@/core/3d/units";
 import {
   viewMatrix as calcViewMatrix,
   projectionMatrix as calcProjMatrix,
@@ -154,6 +155,12 @@ export const ViewportInteraction: React.FC<ViewportInteractionProps> = ({
 
   const selection = useViewportStore((s) => s.selection);
   const setSelection = useViewportStore((s) => s.setSelection);
+  const depth = useDocument((doc) => {
+    const scene = doc.scenes?.[sceneId];
+    const id = selection.active;
+    if (!scene?.backdropLayerId || !id || !scene.objects.includes(id) || !doc.objects?.[id]) return null;
+    return Math.round(worldMatrix(doc, id)[14] * DEFAULT_PX_PER_METRE * 10) / 10;
+  });
 
   const cursor = useViewportStore((s) => s.cursor);
   const setCursor = useViewportStore((s) => s.setCursor);
@@ -822,6 +829,11 @@ export const ViewportInteraction: React.FC<ViewportInteractionProps> = ({
           </button>
         </div>
         <SnapBar />
+        {depth !== null && (
+          <output className="ll:bg-surface-panel ll:border ll:border-border ll:rounded ll:px-2 ll:py-1 ll:text-micro ll:text-primary" aria-label="Depth from frame plane">
+            Depth {depth} px
+          </output>
+        )}
       </div>
 
       {/* 6. Navigation ViewCube */}
