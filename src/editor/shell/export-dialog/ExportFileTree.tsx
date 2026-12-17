@@ -24,7 +24,7 @@ function allFolderIds(items: FileItem[]): string[] {
 
 function iconFor(name: string, isFolder: boolean) {
   if (isFolder) return Folder;
-  if (/\.(tsx|jsx|ts|js|mjs)$/.test(name)) return Code;
+  if (/\.(tsx|jsx|ts|js|mjs|html?|vue|svelte)$/.test(name)) return Code;
   if (/\.css$/.test(name)) return Hash;
   if (/\.json$/.test(name)) return Braces;
   return File;

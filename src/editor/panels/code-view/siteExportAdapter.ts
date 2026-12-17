@@ -11,7 +11,7 @@ import type { AnimationSample } from "@/core/types/animations";
 import type { EmittedFile } from "@/core/types/compiler";
 import { effectiveStyling } from "./codeExportConfigStore";
 
-export type CompiledLang = "tsx" | "ts" | "js" | "css" | "html" | "json" | "md";
+export type CompiledLang = "tsx" | "ts" | "js" | "css" | "html" | "vue" | "svelte" | "json" | "md";
 
 export interface CompiledFile {
   /** The file's path is its id (unique in the project). */
@@ -43,6 +43,8 @@ export function langOfPath(path: string): CompiledLang {
   if (/\.tsx$/.test(path)) return "tsx";
   if (/\.css$/.test(path)) return "css";
   if (/\.html?$/.test(path)) return "html";
+  if (/\.vue$/.test(path)) return "vue";
+  if (/\.svelte$/.test(path)) return "svelte";
   if (/\.json$/.test(path)) return "json";
   if (/\.(js|mjs|cjs)$/.test(path)) return "js";
   if (/\.md$/.test(path)) return "md";
@@ -50,7 +52,12 @@ export function langOfPath(path: string): CompiledLang {
 }
 
 export function categoryOfPath(path: string): CompiledFile["cat"] {
-  if (/^app\/(.*\/)?(page|loading|layout)\.tsx$/.test(path) || /^src\/pages\/.*\.tsx$/.test(path) || path === "src/App.tsx" || /\.html?$/.test(path)) {
+  if (
+    /^app\/(.*\/)?(page|loading|layout)\.tsx$/.test(path) ||
+    /^src\/pages\/.*\.(tsx|vue|svelte)$/.test(path) ||
+    /^src\/App\.(tsx|vue|svelte)$/.test(path) ||
+    /\.html?$/.test(path)
+  ) {
     return "Pages";
   }
   if (/^(src\/)?components\//.test(path)) {
@@ -60,6 +67,18 @@ export function categoryOfPath(path: string): CompiledFile["cat"] {
     return "Styles";
   }
   return "Config";
+}
+
+/** Picks the primary entry page/component file to show first in CodePanel, CodeInspector, and ExportDialog. */
+export function primaryEntryFile<T extends { path: string }>(files: readonly T[]): T | null {
+  return (
+    files.find((f) => f.path === "app/page.tsx") ??
+    files.find((f) => /^src\/pages\/.*\.(tsx|vue|svelte)$/.test(f.path)) ??
+    files.find((f) => /^src\/App\.(tsx|vue|svelte)$/.test(f.path)) ??
+    files.find((f) => f.path === "index.html") ??
+    files[0] ??
+    null
+  );
 }
 
 export function emittedTypeOfPath(path: string): EmittedFile["type"] {
@@ -145,7 +164,7 @@ export function compileSitePreview(input: {
     warnMissingAssets: false,
   });
   const siteFiles: SiteFile[] = [...site.files];
-  if (input.target !== "html") {
+  if (input.target === "next" || input.target === "vite") {
     const samples = input.animationSamples ?? samplesFromClips({ clips: input.doc.clips, layers: input.doc.layers });
     const existing = new Set(siteFiles.map((f) => f.path));
     for (const sample of Object.values(samples)) {

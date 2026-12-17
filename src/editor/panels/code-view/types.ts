@@ -11,7 +11,7 @@ export type CodeTab = "code" | "console" | "trace";
 export interface CodeFileTab {
   id: string;
   name: string;
-  language: "tsx" | "typescript" | "javascript" | "css" | "prisma" | "markdown" | "json";
+  language: "tsx" | "typescript" | "javascript" | "css" | "prisma" | "markdown" | "json" | "html" | "vue" | "svelte";
   content: string;
   icon?: React.ReactNode;
 }
@@ -62,10 +62,10 @@ export interface CodeInspectorProps {
   exportType?: "named" | "default";
   /** Callback when export type changes */
   onExportTypeChange?: (type: "named" | "default") => void;
-  /** Target library / framework: React, HTML, Vue */
-  targetLib?: "React" | "HTML" | "Vue";
+  /** Target library / framework: React, HTML, Vue, Svelte */
+  targetLib?: "React" | "HTML" | "Vue" | "Svelte";
   /** Callback when target library changes */
-  onTargetLibChange?: (lib: "React" | "HTML" | "Vue") => void;
+  onTargetLibChange?: (lib: "React" | "HTML" | "Vue" | "Svelte") => void;
   /** Style strategy: CSS modules, Tailwind, Inline */
   styleType?: "CSS modules" | "Tailwind" | "Inline";
   /** Callback when style strategy changes */

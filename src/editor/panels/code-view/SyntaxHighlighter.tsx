@@ -8,7 +8,7 @@ import type { EmittedLine } from "./codeDiff";
 export interface SyntaxHighlighterProps {
   code?: string;
   lines?: EmittedLine[];
-  language?: "tsx" | "typescript" | "javascript" | "css" | "prisma" | "markdown" | "json" | "html" | "vue";
+  language?: "tsx" | "typescript" | "javascript" | "css" | "prisma" | "markdown" | "json" | "html" | "vue" | "svelte";
   highlightedLine?: number | null;
   highlightedRanges?: Array<[number, number]>;
   changedLines?: Record<number, [number, number]> | null;
@@ -25,7 +25,7 @@ export interface SyntaxHighlighterProps {
 }
 
 const KWR =
-  /^(?:import|from|export|default|const|let|function|return|type|new|if|else|async|await|as|true|false|null|undefined|withDefaults|defineProps|onMounted|onBeforeUnmount|useEffect|useRef|scoped|setup)$/;
+  /^(?:import|from|export|default|const|let|function|return|type|interface|new|if|else|async|await|as|true|false|null|undefined|withDefaults|defineProps|onMounted|onBeforeUnmount|watchEffect|computed|ref|mount|\$props|\$state|\$derived|\$effect|useEffect|useRef|scoped|setup)$/;
 const TOKR =
   /(\/\/.*$|\/\*.*?\*\/|<!--.*?-->)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`)|(<\/?)([A-Za-z][\w.:-]*)|([A-Za-z_:@][\w:.@-]*)(?==["{])|([A-Za-z_$][\w$]*)|(-?\d+(?:\.\d+)?)|(=>|[{}()[\];,<>=:/.?!&|+*-]+)/g;
 const CSSR =

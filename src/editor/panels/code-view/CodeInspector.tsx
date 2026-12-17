@@ -12,7 +12,6 @@ import {
 } from "lucide-react";
 import { Icon } from "@/editor/components/Icon";
 import { Select } from "@/editor/components/Select";
-import { SegmentedControl } from "@/editor/components/SegmentedControl";
 import { invokeCommand } from "@/core/commands";
 import { useSelectionStore } from "@/core/store/useSelectionStore";
 import { useDocument } from "@/core/store/useDocumentStore";
@@ -21,25 +20,27 @@ import { exportLayerCode, type LayerCode, type Styling, type Target } from "@/co
 import { propReader } from "@/core/document/properties";
 import { useCodeExportConfigStore, effectiveStyling } from "./codeExportConfigStore";
 import { useCodeFilesStore } from "./codeFilesStore";
+import { primaryEntryFile } from "./siteExportAdapter";
 import { useCompiledFiles } from "./useCompiledFiles";
 import { CodeExportSection } from "./CodeExportSection";
 import type { CodeInspectorProps } from "./types";
 
-const TARGET_OPTIONS: Array<"React" | "HTML"> = ["React", "HTML"];
-
-const TARGETS_BY_OUTPUT: Record<"React" | "HTML", Array<{ value: Target; label: string }>> = {
-  React: [
-    { value: "next", label: "Next.js (App Router)" },
-    { value: "vite", label: "React (Vite)" },
-  ],
-  HTML: [{ value: "html", label: "HTML & CSS" }],
-};
-
-const STYLING_OPTIONS: Array<{ value: Styling; label: string }> = [
-  { value: "css", label: "Plain CSS" },
-  { value: "modules", label: "CSS Modules" },
-  { value: "tailwind", label: "Tailwind" },
+const FRAMEWORK_OPTIONS: Array<{ value: Target; label: string }> = [
+  { value: "next", label: "Next.js (App Router)" },
+  { value: "vite", label: "React (Vite)" },
+  { value: "vue", label: "Vue 3 (Vite)" },
+  { value: "svelte", label: "Svelte 5 (Vite)" },
+  { value: "html", label: "HTML & CSS" },
 ];
+
+function stylingOptionsFor(target: Target): Array<{ value: Styling; label: string }> {
+  const scopedLabel = target === "vue" || target === "svelte" ? "Scoped CSS" : "CSS Modules";
+  return [
+    { value: "css", label: "Plain CSS" },
+    { value: "modules", label: scopedLabel },
+    { value: "tailwind", label: "Tailwind" },
+  ];
+}
 
 function sentenceCase(id: string): string {
   return id.charAt(0).toUpperCase() + id.slice(1);
@@ -98,20 +99,10 @@ export const CodeInspector: React.FC<CodeInspectorProps> = ({
   const compiled = useCompiledFiles();
 
   const [inspectingFileId, setInspectingFileId] = useState<string | null>(null);
-
-  const currentOutput: "React" | "HTML" =
-    propTargetLib === "HTML" ? "HTML" : propTargetLib === "React" ? "React" : target === "html" ? "HTML" : "React";
+  void propTargetLib;
   const resolvedStyling = effectiveStyling(target, styling);
 
-  const primaryPageFile = useMemo(() => {
-    return (
-      compiled.files.find((f) => f.path === "app/page.tsx") ??
-      compiled.files.find((f) => f.path === "index.html") ??
-      compiled.files.find((f) => f.path === "src/App.tsx") ??
-      compiled.files[0] ??
-      null
-    );
-  }, [compiled.files]);
+  const primaryPageFile = useMemo(() => primaryEntryFile(compiled.files), [compiled.files]);
 
   const activeFile = useMemo(() => {
     if (inspectingFileId) {
@@ -137,12 +128,10 @@ export const CodeInspector: React.FC<CodeInspectorProps> = ({
     return Object.values(doc.clips).filter((c) => c.layerId === selectedElementId && c.enabled !== false);
   }, [doc.clips, selectedElementId]);
 
-  const handleOutputChange = (next: "React" | "HTML") => {
-    onTargetLibChange?.(next);
-    if (next === "HTML") {
-      setTarget("html");
-    } else if (target === "html") {
-      setTarget("next");
+  const handleFrameworkChange = (next: Target) => {
+    setTarget(next);
+    if (onTargetLibChange) {
+      onTargetLibChange(next === "html" ? "HTML" : next === "vue" ? "Vue" : next === "svelte" ? "Svelte" : "React");
     }
   };
 
@@ -157,7 +146,13 @@ export const CodeInspector: React.FC<CodeInspectorProps> = ({
     const classSource = layerCode
       ? resolvedStyling === "tailwind"
         ? layerCode.tailwind
-        : layerCode.jsx
+        : target === "vue"
+          ? layerCode.vue
+          : target === "svelte"
+            ? layerCode.svelte
+            : target === "html"
+              ? layerCode.html
+              : layerCode.jsx
       : "";
     const classList = parseClassList(classSource);
     const decls = layerCode ? parseCssDeclarations(layerCode.css) : [];
@@ -415,19 +410,6 @@ export const CodeInspector: React.FC<CodeInspectorProps> = ({
         </div>
         <div className="ll-dbody ll:flex ll:flex-col ll:gap-2.5">
           <div className="ll:flex ll:items-center ll:gap-2">
-            <span className="ll:font-sans ll:text-small ll:text-muted ll:w-20">Output</span>
-            <div className="ll:flex-1">
-              <SegmentedControl<(typeof TARGET_OPTIONS)[number]>
-                size="compact"
-                options={TARGET_OPTIONS.map((t) => ({ value: t, label: t }))}
-                value={currentOutput}
-                onChange={handleOutputChange}
-                ariaLabel="Output format"
-              />
-            </div>
-          </div>
-
-          <div className="ll:flex ll:items-center ll:gap-2">
             <span className="ll:font-sans ll:text-small ll:text-muted ll:w-20">Framework</span>
             <div className="ll:flex-1">
               <Select
@@ -435,8 +417,8 @@ export const CodeInspector: React.FC<CodeInspectorProps> = ({
                 variant="floating"
                 aria-label="Framework"
                 value={target}
-                options={TARGETS_BY_OUTPUT[currentOutput]}
-                onChange={(next) => setTarget(next as Target)}
+                options={FRAMEWORK_OPTIONS}
+                onChange={(next) => handleFrameworkChange(next as Target)}
                 className="ll:w-full"
               />
             </div>
@@ -451,7 +433,7 @@ export const CodeInspector: React.FC<CodeInspectorProps> = ({
                 aria-label="Styling"
                 value={resolvedStyling}
                 disabled={target === "html"}
-                options={STYLING_OPTIONS}
+                options={stylingOptionsFor(target)}
                 onChange={(next) => handleStyleChange(next as Styling)}
                 className="ll:w-full"
               />

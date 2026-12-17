@@ -18,13 +18,16 @@ import {
   ChevronDown,
 } from "lucide-react";
 import { Icon } from "@/editor/components/Icon";
+import { Menu, MenuItem, MenuSeparator } from "@/editor/components/Menu";
 import { BottomCollapseButton } from "@/editor/shell/BottomCollapseButton";
+import { openExportDialog } from "@/editor/shell/export-dialog/useExportDialogStore";
 import { useSelectionStore } from "@/core/store/useSelectionStore";
 import { consoleStore, useConsoleLogs } from "@/editor/panels/console/consoleStore";
 import { SyntaxHighlighter, type SyntaxHighlighterProps } from "./SyntaxHighlighter";
 import { useCompiledFiles, type CompiledFile, type CompiledLang } from "./useCompiledFiles";
 import { useCodeFilesStore } from "./codeFilesStore";
-import { exportRepoZip } from "./codeExport";
+import { copyNpmInstall, exportRepoZip } from "./codeExport";
+import { primaryEntryFile } from "./siteExportAdapter";
 import { ConsoleView } from "./ConsoleView";
 import { TraceView } from "./TraceView";
 import { cxDiff } from "./codeDiff";
@@ -109,6 +112,8 @@ export const CodePanel: React.FC<CodePanelProps> = ({
   const [findQuery, setFindQuery] = useState<string>("");
   const [activeMatchIndex, setActiveMatchIndex] = useState<number>(0);
   const findInputRef = useRef<HTMLInputElement>(null);
+  const [moreMenuOpen, setMoreMenuOpen] = useState<boolean>(false);
+  const moreBtnRef = useRef<HTMLButtonElement>(null);
 
   // Real compiler output for the current document (or caller-provided propFiles for labs/tests).
   const compiled = useCompiledFiles();
@@ -121,6 +126,12 @@ export const CodePanel: React.FC<CodePanelProps> = ({
           ? "css"
           : f.language === "json"
           ? "json"
+          : f.language === "html"
+          ? "html"
+          : f.language === "vue"
+          ? "vue"
+          : f.language === "svelte"
+          ? "svelte"
           : f.language === "javascript"
           ? "js"
           : f.language === "markdown"
@@ -147,15 +158,7 @@ export const CodePanel: React.FC<CodePanelProps> = ({
   const closeFileInStore = useCodeFilesStore((s) => s.closeFile);
 
   const filesById = useMemo(() => new Map(activeList.map((f) => [f.id, f])), [activeList]);
-  const defaultEntryId = useMemo(() => {
-    return (
-      activeList.find((f) => f.path === "app/page.tsx")?.id ??
-      activeList.find((f) => f.path === "index.html")?.id ??
-      activeList.find((f) => f.path === "src/App.tsx")?.id ??
-      activeList[0]?.id ??
-      ""
-    );
-  }, [activeList]);
+  const defaultEntryId = useMemo(() => primaryEntryFile(activeList)?.id ?? "", [activeList]);
 
   const resolvedStoreId = storeActiveId && filesById.has(storeActiveId) ? storeActiveId : defaultEntryId;
   const activeFileId = controlledFileId ?? (usingPropFiles ? (internalActiveFile && filesById.has(internalActiveFile) ? internalActiveFile : defaultEntryId) : resolvedStoreId);
@@ -176,6 +179,8 @@ export const CodePanel: React.FC<CodePanelProps> = ({
     if (l === "css") return "css";
     if (l === "json") return "json";
     if (l === "html") return "html";
+    if (l === "vue") return "vue";
+    if (l === "svelte") return "svelte";
     if (l === "js") return "javascript";
     if (l === "md") return "markdown";
     if (l === "ts") return "typescript";
@@ -184,6 +189,7 @@ export const CodePanel: React.FC<CodePanelProps> = ({
   const iconKeyOf = (id: string): "fcss" | "fjson" | "fvue" | "ftsx" => {
     const l = filesById.get(id)?.lang;
     if (l === "css") return "fcss";
+    if (l === "vue" || l === "svelte") return "fvue";
     if (l === "json" || l === "md") return "fjson";
     return "ftsx";
   };
@@ -431,6 +437,8 @@ export const CodePanel: React.FC<CodePanelProps> = ({
     typescript: "TypeScript",
     javascript: "JavaScript",
     html: "HTML",
+    vue: "Vue SFC",
+    svelte: "Svelte",
     css: "CSS",
     json: "JSON",
     markdown: "Markdown",
@@ -634,18 +642,97 @@ export const CodePanel: React.FC<CodePanelProps> = ({
 
           {/* More options menu */}
           <button
+            ref={moreBtnRef}
             type="button"
             id="cmore"
             data-ca="more"
             aria-haspopup="menu"
-            aria-expanded="false"
+            aria-expanded={moreMenuOpen}
             aria-label="More code options"
-            title="More"
-            onClick={handleExportZip}
-            className="ll:w-7 ll:h-7 ll:flex ll:items-center ll:justify-center ll:rounded-sm ll:bg-transparent ll:border-0 ll:text-secondary ll:hover:text-primary ll:hover:bg-control-active ll:cursor-pointer"
+            title="More code options"
+            onClick={() => setMoreMenuOpen((prev) => !prev)}
+            className={`ll:w-7 ll:h-7 ll:flex ll:items-center ll:justify-center ll:rounded-sm ll:border-0 ll:cursor-pointer ${
+              moreMenuOpen
+                ? "ll:bg-control-active ll:text-primary"
+                : "ll:bg-transparent ll:text-secondary ll:hover:text-primary ll:hover:bg-control-active"
+            }`}
           >
             <Icon icon={MoreHorizontal} size={14} />
           </button>
+
+          <Menu
+            open={moreMenuOpen}
+            onClose={() => setMoreMenuOpen(false)}
+            anchorRef={moreBtnRef}
+            aria-label="More code options"
+            width={220}
+          >
+            <MenuItem
+              shortcut="Ctrl+F"
+              onClick={() => {
+                setMoreMenuOpen(false);
+                handleTabSwitch("code");
+                setIsFindOpen(true);
+                setTimeout(() => findInputRef.current?.focus(), 0);
+              }}
+            >
+              Find in code
+            </MenuItem>
+            <MenuItem
+              role="menuitemcheckbox"
+              checked={wrap}
+              onClick={() => {
+                setWrap((prev) => !prev);
+                setMoreMenuOpen(false);
+              }}
+            >
+              Word wrap
+            </MenuItem>
+            <MenuSeparator />
+            <MenuItem
+              onClick={() => {
+                setMoreMenuOpen(false);
+                handleCopyCurrentFile();
+              }}
+            >
+              Copy current file
+            </MenuItem>
+            <MenuItem
+              onClick={() => {
+                setMoreMenuOpen(false);
+                handleDownloadFile();
+              }}
+            >
+              Download current file
+            </MenuItem>
+            <MenuItem
+              onClick={() => {
+                setMoreMenuOpen(false);
+                void copyNpmInstall().then(({ cmd, ok }) =>
+                  consoleStore.appendLog(ok ? "info" : "warn", "export", ok ? `Copied: ${cmd}` : `Install: ${cmd}`),
+                );
+              }}
+            >
+              Copy npm install
+            </MenuItem>
+            <MenuSeparator />
+            <MenuItem
+              onClick={() => {
+                setMoreMenuOpen(false);
+                openExportDialog(moreBtnRef.current);
+              }}
+            >
+              Open Export dialog…
+            </MenuItem>
+            <MenuItem
+              onClick={() => {
+                setMoreMenuOpen(false);
+                handleExportZip();
+              }}
+            >
+              Download Repo .zip
+            </MenuItem>
+          </Menu>
 
           <i className="ll-tdiv ll:w-px ll:h-5 ll:bg-border ll:mx-1 ll:shrink-0" aria-hidden="true" />
           <BottomCollapseButton mode="code" />
