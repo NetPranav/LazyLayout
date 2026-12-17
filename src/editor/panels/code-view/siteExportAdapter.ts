@@ -2,9 +2,12 @@
 
 import { buildSiteExportSync, type SiteFile, type Styling, type Target } from "@/core/export/site";
 import { exportCurrentSite } from "@/core/export/site/editorExport";
+import { GSAPAnimationEmitter } from "@/compiler/emitters/GSAPAnimationEmitter";
+import { samplesFromClips } from "@/core/animation/clipSamples";
 import { ZipPacker } from "@/compiler/export/ZipPacker";
 import type { MotionDocument } from "@/core/document/schema";
 import type { PageDefinition } from "@/core/store/useProjectStore";
+import type { AnimationSample } from "@/core/types/animations";
 import type { EmittedFile } from "@/core/types/compiler";
 import { effectiveStyling } from "./codeExportConfigStore";
 
@@ -130,6 +133,7 @@ export function compileSitePreview(input: {
   styling: Styling;
   projectName?: string;
   pages?: Record<string, PageDefinition>;
+  animationSamples?: Record<string, AnimationSample>;
 }): CompiledSiteResult {
   const t0 = typeof performance !== "undefined" ? performance.now() : Date.now();
   const resolvedStyling = effectiveStyling(input.target, input.styling);
@@ -140,8 +144,20 @@ export function compileSitePreview(input: {
     loading: loadingSpecsOf(input.pages),
     warnMissingAssets: false,
   });
-  const { files, totalBytes } = toCompiledFiles(site.files);
-  const deps = extractPackageDeps(site.files);
+  const siteFiles: SiteFile[] = [...site.files];
+  if (input.target !== "html") {
+    const samples = input.animationSamples ?? samplesFromClips({ clips: input.doc.clips, layers: input.doc.layers });
+    const existing = new Set(siteFiles.map((f) => f.path));
+    for (const sample of Object.values(samples)) {
+      const emitted = GSAPAnimationEmitter.emitHook(sample);
+      if (!existing.has(emitted.path)) {
+        existing.add(emitted.path);
+        siteFiles.push({ path: emitted.path, content: emitted.content });
+      }
+    }
+  }
+  const { files, totalBytes } = toCompiledFiles(siteFiles);
+  const deps = extractPackageDeps(siteFiles);
   const now = typeof performance !== "undefined" ? performance.now() : Date.now();
 
   return {
