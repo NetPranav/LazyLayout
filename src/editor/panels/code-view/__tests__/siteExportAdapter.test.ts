@@ -4,7 +4,7 @@ import { createDocumentFromLayers, createLayer } from "@/core/document/factories
 import type { Layer } from "@/core/document/schema";
 import { cxDiff } from "../codeDiff";
 import { effectiveStyling, useCodeExportConfigStore } from "../codeExportConfigStore";
-import { compileSitePreview } from "../siteExportAdapter";
+import { compileSitePreview, primaryEntryFile } from "../siteExportAdapter";
 import { compileNow, npmInstallCommand, repoFiles, repoSummary } from "../codeExport";
 import { setDocument } from "@/core/store/documentState";
 import { useProjectMetaStore } from "@/core/store/useProjectMetaStore";
@@ -315,4 +315,41 @@ test("compileSitePreview emits GSAP hook files for document timeline clips in Re
     false,
     "HTML target should not emit React GSAP hook files",
   );
+
+  const vueWithClip = compileSitePreview({ doc, target: "vue", styling: "css", projectName: "Glass Border" });
+  assert.equal(
+    vueWithClip.files.some((f) => f.content.includes("usePayExportedAnimation")),
+    false,
+    "Vue target should not receive React GSAP hook files",
+  );
+
+  const svelteWithClip = compileSitePreview({ doc, target: "svelte", styling: "css", projectName: "Glass Border" });
+  assert.equal(
+    svelteWithClip.files.some((f) => f.content.includes("usePayExportedAnimation")),
+    false,
+    "Svelte target should not receive React GSAP hook files",
+  );
+});
+
+test("compileSitePreview supports Vue 3 and Svelte 5 targets and primaryEntryFile picks generated page files", () => {
+  const doc = buildGlassborderStyleDocument();
+
+  const vueRes = compileSitePreview({ doc, target: "vue", styling: "modules", projectName: "Glass Border" });
+  const vueEntry = primaryEntryFile(vueRes.files);
+  assert.equal(vueEntry?.path, "src/pages/GlassBorderPills.vue");
+  assert.equal(vueEntry?.lang, "vue");
+  assert.equal(vueEntry?.cat, "Pages");
+  assert.match(vueEntry!.content, /<style scoped>/);
+  assert.match(vueEntry!.content, /linear-gradient/);
+
+  const svelteRes = compileSitePreview({ doc, target: "svelte", styling: "modules", projectName: "Glass Border" });
+  const svelteEntry = primaryEntryFile(svelteRes.files);
+  assert.equal(svelteEntry?.path, "src/pages/GlassBorderPills.svelte");
+  assert.equal(svelteEntry?.lang, "svelte");
+  assert.equal(svelteEntry?.cat, "Pages");
+  assert.match(svelteEntry!.content, /<style>/);
+  assert.match(svelteEntry!.content, /linear-gradient/);
+
+  const viteRes = compileSitePreview({ doc, target: "vite", styling: "css", projectName: "Glass Border" });
+  assert.equal(primaryEntryFile(viteRes.files)?.path, "src/pages/GlassBorderPills.tsx");
 });

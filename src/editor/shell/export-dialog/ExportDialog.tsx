@@ -14,6 +14,7 @@ import { isMotionOff } from "@/editor/motion/reducedMotion";
 import { SyntaxHighlighter } from "@/editor/panels/code-view/SyntaxHighlighter";
 import { exportCurrentFile, exportRepoZip, npmInstallCommand } from "@/editor/panels/code-view/codeExport";
 import { effectiveStyling, useCodeExportConfigStore, type Styling, type Target } from "@/editor/panels/code-view/codeExportConfigStore";
+import { primaryEntryFile } from "@/editor/panels/code-view/siteExportAdapter";
 import { consoleStore } from "@/editor/panels/console/consoleStore";
 import { useExportUiStore } from "@/core/store/useExportUiStore";
 import { ExportFileTree } from "./ExportFileTree";
@@ -29,15 +30,20 @@ const FORMAT_OPTIONS = [
 
 const SETUP_OPTIONS: Array<{ value: Target; label: string }> = [
   { value: "next", label: "Next.js (App Router)" },
-  { value: "vite", label: "Vite + React" },
+  { value: "vite", label: "React (Vite)" },
+  { value: "vue", label: "Vue 3 (Vite)" },
+  { value: "svelte", label: "Svelte 5 (Vite)" },
   { value: "html", label: "HTML & CSS" },
 ];
 
-const STYLING_OPTIONS: Array<{ value: Styling; label: string }> = [
-  { value: "css", label: "Plain CSS" },
-  { value: "modules", label: "CSS Modules" },
-  { value: "tailwind", label: "Tailwind utilities" },
-];
+function stylingOptionsFor(target: Target): Array<{ value: Styling; label: string }> {
+  const scopedLabel = target === "vue" || target === "svelte" ? "Scoped CSS" : "CSS Modules";
+  return [
+    { value: "css", label: "Plain CSS" },
+    { value: "modules", label: scopedLabel },
+    { value: "tailwind", label: "Tailwind utilities" },
+  ];
+}
 
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -68,13 +74,7 @@ const ExportSheet: React.FC = () => {
   const { files, tree, warnings } = useExportFiles(true);
   const excludedSet = useMemo(() => new Set(excluded), [excluded]);
   const current = useMemo(
-    () =>
-      files.find((f) => f.path === selectedPath) ??
-      files.find((f) => /(^|\/)page\.tsx$/.test(f.path)) ??
-      files.find((f) => f.path === "index.html") ??
-      files.find((f) => f.path === "src/App.tsx") ??
-      files[0] ??
-      null,
+    () => files.find((f) => f.path === selectedPath) ?? primaryEntryFile(files),
     [files, selectedPath],
   );
   const included = useMemo(() => files.filter((f) => !excludedSet.has(f.path)), [files, excludedSet]);
@@ -287,7 +287,7 @@ const ExportSheet: React.FC = () => {
                   className="ll:w-full"
                 />
                 <Select
-                  options={STYLING_OPTIONS}
+                  options={stylingOptionsFor(target)}
                   value={resolvedStyling}
                   disabled={target === "html"}
                   onChange={(next) => {

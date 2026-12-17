@@ -1,0 +1,19 @@
+{
+  "name": "export-harness-svelte",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "svelte-check --tsconfig ./tsconfig.json",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "svelte": "^5.61.1"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "svelte-check": "^4.8.1",
+    "typescript": "^5",
+    "vite": "^8.3.1"
+  }
+}

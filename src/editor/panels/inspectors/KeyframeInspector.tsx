@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useEffect, useState, useMemo } from "react";
 import { Film } from "lucide-react";
 import { Icon } from "@/editor/components/Icon";
 import { EasingEditor } from "./EasingEditor";
@@ -78,23 +78,31 @@ export const KeyframeInspector: React.FC<KeyframeInspectorProps & KeyframeAction
     return list;
   }, [comp, selectedKeys]);
 
-  // Determine active layer (from props, or selection store)
+  // Determine active layer cleanly without side effects during render
+  const targetLayerId = propLayer || docSelectedId;
   const activeLayer = useMemo(() => {
-    const targetId = propLayer || docSelectedId;
-    if (!targetId) return null;
-    let found = comp.layers.find((l) => l.id === targetId || layerName(l.id) === targetId);
-    if (!found) {
+    if (!targetLayerId) return null;
+    return comp.layers.find((l) => l.id === targetLayerId || layerName(l.id) === targetLayerId) ?? null;
+  }, [comp.layers, targetLayerId]);
+
+  useEffect(() => {
+    if (!targetLayerId || activeLayer) return;
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
       try {
         const doc = getDocument();
-        if (doc?.layers && doc.layers[targetId]) {
-          found = motionActions.ensureLayer(targetId);
+        if (doc?.layers && doc.layers[targetLayerId]) {
+          motionActions.ensureLayer(targetLayerId);
         }
       } catch {
         // ignore
       }
-    }
-    return found ?? null;
-  }, [comp.layers, propLayer, docSelectedId]);
+    });
+    return () => {
+      active = false;
+    };
+  }, [targetLayerId, activeLayer]);
 
   // If controlled props like propBezier or propEasing are directly provided without model selection,
   // we treat this as a standalone controlled Keyframe view (e.g. for demos / tests)
