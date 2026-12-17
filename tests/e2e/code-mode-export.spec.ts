@@ -204,19 +204,44 @@ test.describe("Code mode & unified Export dialog parity (/editor)", () => {
     await expect(codeBottom).toContainText("(vite / modules)");
     await expect(filesTree.locator('[data-file$=".module.css"]').first()).toBeVisible({ timeout: 10_000 });
 
-    await inspector.getByRole("radio", { name: "HTML", exact: true }).click();
+    // Vue 3 (Vite): auto-opens generated .vue page, supports Scoped CSS, and omits React hook stubs
+    await selectInScope(page, inspector, "Framework", "Vue 3 (Vite)");
+    await expect(filesTree.locator('[data-file="App.vue"]').first()).toBeVisible({ timeout: 10_000 });
+    await expect(codeBottom).toContainText("RootCanvas.vue");
+    await expect(codeBottom).toContainText("Vue SFC");
+    await expect(codeBottom).toContainText("<style scoped>");
+    await expect(codeBottom).toContainText("linear-gradient");
+    await expect(codeBottom).not.toContainText('"use client"');
+
+    // Svelte 5 (Vite): auto-opens generated .svelte page with Scoped CSS
+    await selectInScope(page, inspector, "Framework", "Svelte 5 (Vite)");
+    await expect(filesTree.locator('[data-file="App.svelte"]').first()).toBeVisible({ timeout: 10_000 });
+    await expect(codeBottom).toContainText("RootCanvas.svelte");
+    await expect(codeBottom).toContainText("Svelte");
+    await expect(codeBottom).toContainText("<style>");
+    await expect(codeBottom).toContainText("linear-gradient");
+
+    await selectInScope(page, inspector, "Framework", "HTML & CSS");
     await expect(filesTree.locator('[data-file="index.html"]').first()).toBeVisible({ timeout: 10_000 });
     await expect(filesTree.locator('[data-file="styles.css"]').first()).toBeVisible();
     await expect(codeBottom).toContainText("(html / css)");
 
     // Switch back to Next.js + Plain CSS and inspect globals.css in FilesTree + File Inspector
-    await inspector.getByRole("radio", { name: "React", exact: true }).click();
+    await selectInScope(page, inspector, "Framework", "Next.js (App Router)");
     await selectInScope(page, inspector, "Styling", "Plain CSS");
     await expect(filesTree.locator('[data-file="globals.css"]').first()).toBeVisible({ timeout: 10_000 });
     await filesTree.locator('[data-file="globals.css"]').first().click();
     await expect(codeBottom).toContainText("linear-gradient");
     await expect(codeBottom).toContainText("box-shadow");
     await expect(codeBottom).not.toContainText("var(--ll-");
+
+    // More code options (•••) opens an action menu instead of immediately downloading a ZIP
+    await codeBottom.getByRole("button", { name: "More code options" }).click();
+    const moreMenu = page.getByRole("menu", { name: "More code options" });
+    await expect(moreMenu).toBeVisible({ timeout: 5_000 });
+    await expect(moreMenu.getByRole("menuitem", { name: "Open Export dialog…" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(moreMenu).toHaveCount(0);
 
     await inspector.getByRole("button", { name: "Inspect file" }).click();
     await expect(inspector).toHaveAttribute("data-k", "file");
@@ -235,6 +260,31 @@ test.describe("Code mode & unified Export dialog parity (/editor)", () => {
 
     const dialog = page.getByRole("dialog", { name: "Export" });
     await expect(dialog).toBeVisible({ timeout: 10_000 });
+
+    // Download Vue 3 (Vite) ZIP via Export dialog and verify contents
+    await selectInScope(page, dialog, "Framework", "Vue 3 (Vite)");
+    await expect(dialog).toContainText("App.vue");
+    await expect(dialog).toContainText("RootCanvas.vue");
+    const [vueDownload] = await Promise.all([
+      page.waitForEvent("download"),
+      dialog.getByRole("button", { name: "Download", exact: true }).click(),
+    ]);
+    const vueZipPath = test.info().outputPath("export-vue.zip");
+    await vueDownload.saveAs(vueZipPath);
+
+    const vueArchive = fflate.unzipSync(new Uint8Array(readFileSync(vueZipPath)));
+    const vueApp = fflate.strFromU8(vueArchive["src/App.vue"] ?? new Uint8Array());
+    const vuePage = fflate.strFromU8(vueArchive["src/pages/RootCanvas.vue"] ?? new Uint8Array());
+    const vueCss = fflate.strFromU8(vueArchive["src/styles.css"] ?? new Uint8Array());
+    expect(vueApp).toContain("RootCanvas.vue");
+    expect(vuePage).toContain("<svg");
+    expect(vuePage).toContain("Pay");
+    expect(vuePage).not.toContain("Secret Hidden Row");
+    expect(vueCss).toContain("linear-gradient");
+    expect(vueCss).toContain("box-shadow");
+
+    // Wait for button reset ("Downloaded" -> "Download") before second download
+    await expect(dialog.getByRole("button", { name: "Download", exact: true })).toBeVisible({ timeout: 5_000 });
 
     // Framework & Styling selects inside Export dialog are enabled and update files live
     await selectInScope(page, dialog, "Framework", "HTML & CSS");
