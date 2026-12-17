@@ -275,3 +275,44 @@ test("codeExport helpers (compileNow, repoSummary, repoFiles, npmInstallCommand)
 
   useCodeExportConfigStore.getState().reset();
 });
+
+test("compileSitePreview emits GSAP hook files for document timeline clips in React targets and omits them in HTML", () => {
+  const doc = buildGlassborderStyleDocument();
+  doc.clips["clip_export_test"] = {
+    id: "clip_export_test",
+    name: "Exported",
+    layerId: "gb_pay",
+    type: "entrance",
+    trigger: "mount",
+    duration: 1,
+    easing: "ease-out",
+    enabled: true,
+    tracks: [
+      {
+        id: "trk_x",
+        property: "transform.x",
+        keyframes: [
+          { id: "k0", time: 0, value: 0 },
+          { id: "k1", time: 1, value: 120 },
+        ],
+      },
+    ],
+  };
+
+  const nextRes = compileSitePreview({ doc, target: "next", styling: "css", projectName: "Glass Border" });
+  const hook = nextRes.files.find((f) => f.content.includes("usePayExportedAnimation"));
+  assert.ok(hook, "Next.js preview should include the generated GSAP hook for the document clip");
+
+  const viteRes = compileSitePreview({ doc, target: "vite", styling: "css", projectName: "Glass Border" });
+  assert.ok(
+    viteRes.files.some((f) => f.content.includes("usePayExportedAnimation")),
+    "Vite preview should include the generated GSAP hook for the document clip",
+  );
+
+  const htmlRes = compileSitePreview({ doc, target: "html", styling: "css", projectName: "Glass Border" });
+  assert.equal(
+    htmlRes.files.some((f) => f.content.includes("usePayExportedAnimation")),
+    false,
+    "HTML target should not emit React GSAP hook files",
+  );
+});
