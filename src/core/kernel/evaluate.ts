@@ -97,6 +97,11 @@ export interface EvaluateInputs {
    */
   bound?: ReadonlyMap<string, ReadonlyMap<string, number>>;
   /**
+   * Phase 3.3: ephemeral InteractionGraph property overrides (`Set`, `SpringTo`), layer id -> property path -> value.
+   * Applied in Preview without mutating the document.
+   */
+  propOverrides?: Readonly<Record<string, Readonly<Record<string, PropValue>>>>;
+  /**
    * Phase 81: the clip-local time (seconds) the scroll driver says each scroll-driven clip is at. A scrubbed clip's is
    * progress × duration; a triggered clip's is the seconds since it was entered. A clip listed here plays at that time
    * wherever it is placed and whatever the composition's time; it is how scroll reaches the kernel without the kernel
@@ -444,7 +449,8 @@ export function evaluateLocalProps(
   if (!layer) return {};
   const base = evaluateBaseProps(doc, compositionId, layerId, t, inputs);
   const linked = !hasLinks(layer.properties) && !hasExpressions(layer.properties) ? base : applyLinks({ doc, compositionId, t, inputs, base: new Map([[layerId, base]]) }, layerId, base);
-  return withPathFollow(doc, compositionId, layerId, t, inputs, applyBound(linked, inputs.bound?.get(layerId)));
+  const bound = applyBound(linked, inputs.bound?.get(layerId));
+  return withPathFollow(doc, compositionId, layerId, t, inputs, applyPropOverrides(bound, inputs.propOverrides?.[layerId]));
 }
 
 /**
@@ -505,6 +511,16 @@ function applyBound(props: ResolvedProps, bound: ReadonlyMap<string, number> | u
   if (!bound || bound.size === 0) return props;
   const out: ResolvedProps = { ...props };
   for (const [path, value] of bound) out[path] = value;
+  return out;
+}
+
+/** Phase 3.3: InteractionGraph `Set`/`SpringTo` overrides replace the properties they target. Nothing overridden: same object back. */
+function applyPropOverrides(props: ResolvedProps, overrides: Readonly<Record<string, PropValue>> | undefined): ResolvedProps {
+  if (!overrides) return props;
+  const keys = Object.keys(overrides);
+  if (keys.length === 0) return props;
+  const out: ResolvedProps = { ...props };
+  for (const path of keys) out[path] = overrides[path];
   return out;
 }
 

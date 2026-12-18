@@ -43,6 +43,8 @@ export class KernelAdapter implements EngineAdapter {
   private readonly pending = new Map<string, Map<string, string>>();
   private mixLayers: ReadonlyMap<string, ReadonlySet<string>> = new Map();
   private mixKey = "";
+  private graphLayers: ReadonlyMap<string, ReadonlySet<string>> = new Map();
+  private graphKey = "";
 
   /** Counts of work done, for tests. */
   stats = { evaluations: 0, writes: 0 };
@@ -69,7 +71,18 @@ export class KernelAdapter implements EngineAdapter {
 
   setInputs(inputs: EvaluateInputs): void {
     // the states the state driver set are not the caller's to wipe (the scroll driver sets inputs of its own)
-    this.inputs = { ...inputs, activeStates: inputs.activeStates ?? this.inputs.activeStates, stateBlend: inputs.stateBlend ?? this.inputs.stateBlend, stateMix: inputs.stateMix ?? this.inputs.stateMix, propMix: inputs.propMix ?? this.inputs.propMix, breakpoint: inputs.breakpoint !== undefined ? inputs.breakpoint : this.inputs.breakpoint, reducedMotion: inputs.reducedMotion ?? this.inputs.reducedMotion, pointer: "pointer" in inputs ? inputs.pointer : this.inputs.pointer, layerOrigin: inputs.layerOrigin ?? this.inputs.layerOrigin };
+    this.inputs = {
+      ...inputs,
+      activeStates: inputs.activeStates ?? this.inputs.activeStates,
+      stateBlend: inputs.stateBlend ?? this.inputs.stateBlend,
+      stateMix: inputs.stateMix ?? this.inputs.stateMix,
+      propMix: inputs.propMix ?? this.inputs.propMix,
+      propOverrides: inputs.propOverrides ?? this.inputs.propOverrides,
+      breakpoint: inputs.breakpoint !== undefined ? inputs.breakpoint : this.inputs.breakpoint,
+      reducedMotion: inputs.reducedMotion ?? this.inputs.reducedMotion,
+      pointer: "pointer" in inputs ? inputs.pointer : this.inputs.pointer,
+      layerOrigin: inputs.layerOrigin ?? this.inputs.layerOrigin,
+    };
     this.invalidate();
   }
 
@@ -115,6 +128,16 @@ export class KernelAdapter implements EngineAdapter {
     this.plannedFor = null; // plan again, without throwing away what is written
   }
 
+  /** Phase 3.3: layers driven by InteractionGraph `Set`/`SpringTo` actions join the kernel plan without touching the document. */
+  setPropOverrides(frame: { propOverrides: NonNullable<EvaluateInputs["propOverrides"]>; layers: ReadonlyMap<string, ReadonlySet<string>> } | null): void {
+    this.inputs = { ...this.inputs, propOverrides: frame?.propOverrides };
+    const key = frame ? Array.from(frame.layers, ([id, paths]) => `${id}:${Array.from(paths).join(",")}`).join("|") : "";
+    if (key === this.graphKey) return;
+    this.graphKey = key;
+    this.graphLayers = frame?.layers ?? new Map();
+    this.plannedFor = null;
+  }
+
   invalidate(): void {
     // What each element holds now is our own last write. If it holds something else by the next write, React drew the
     // layer again with a new value (the document changed), and that is what to put back when the animation ends: a
@@ -157,7 +180,10 @@ export class KernelAdapter implements EngineAdapter {
     if (this.plannedFor !== doc) {
       const animated = animatedLayers(doc);
       for (const [id, paths] of this.mixLayers) if (doc.layers[id]) animated.set(id, new Set([...(animated.get(id) ?? []), ...paths]));
-      this.plan = new Map(Array.from(animated).filter(([id, paths]) => this.mixLayers.has(id) || this.accepts(id, paths)));
+      for (const [id, paths] of this.graphLayers) if (doc.layers[id]) animated.set(id, new Set([...(animated.get(id) ?? []), ...paths]));
+      this.plan = new Map(
+        Array.from(animated).filter(([id, paths]) => this.mixLayers.has(id) || this.graphLayers.has(id) || this.accepts(id, paths)),
+      );
       this.plannedFor = doc;
       this.restoreStale();
     }

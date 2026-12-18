@@ -10,8 +10,9 @@ import type { AdapterHost, EngineAdapter } from "./types";
 import { ScrollDriver, type ScrollHost } from "../../scroll/ScrollDriver";
 import { BindingDriver, type BindingDriverHost } from "./BindingDriver";
 import { boundLayerIds, copiedLayerIds } from "./styleWrites";
-import { StateDriver, type StateDriverHost } from "./StateDriver";
+import { StateDriver, type StateDriverHost, type StateFrame } from "./StateDriver";
 import { VariantDriver, type VariantDriverHost } from "./VariantDriver";
+import { GraphDriver, graphLayerIds, type GraphDriverHost, type GraphDriverSnapshot } from "./GraphDriver";
 import { LayoutDriver, type LayoutDriverHost } from "./LayoutDriver";
 import { stateLayerIds } from "../../states/states";
 import { EffectorDriver } from "./EffectorDriver";
@@ -45,6 +46,32 @@ export interface StageEngineOptions {
   breakpoint?: () => string | null;
   /** Phase 87: layout motion and presence (the element of each layer comes from the renderer's registry). */
   layout?: Omit<LayoutDriverHost, "node" | "getDocument">;
+  /** Phase 3.3: canonical InteractionGraphs (`doc.graphs`) executed live in Preview. */
+  graphs?: GraphDriverHost;
+}
+
+/** Test/inspection registry for active `GraphDriver` snapshots per `StageRenderer`. */
+const graphSnapshots = new WeakMap<StageRenderer, () => GraphDriverSnapshot | null>();
+
+export function getGraphDriverSnapshot(renderer: StageRenderer): GraphDriverSnapshot | null {
+  return graphSnapshots.get(renderer)?.() ?? null;
+}
+
+function mergeStateFrames(stateFrame: StateFrame | null, graphStates: Record<string, string> | null): StateFrame | null {
+  if (!graphStates || Object.keys(graphStates).length === 0) return stateFrame;
+  const activeStates: Record<string, string> = { ...(stateFrame?.activeStates ?? {}) };
+  const stateBlend: Record<string, number> = { ...(stateFrame?.stateBlend ?? {}) };
+  const stateMix: StateFrame["stateMix"] = { ...(stateFrame?.stateMix ?? {}) };
+  for (const [layerId, stateName] of Object.entries(graphStates)) {
+    activeStates[layerId] = stateName;
+    stateBlend[layerId] = 1;
+    const prevShares = stateMix[layerId] ? stateMix[layerId].map((s) => ({ ...s })) : [];
+    const existingIdx = prevShares.findIndex((s) => s.name === stateName);
+    if (existingIdx >= 0) prevShares[existingIdx] = { ...prevShares[existingIdx], amount: 1 };
+    else prevShares.push({ name: stateName, amount: 1 });
+    stateMix[layerId] = prevShares;
+  }
+  return { activeStates, stateBlend, stateMix };
 }
 
 /** The installed engines' "measure at rest" steps (see `measureAtRest`). */
@@ -155,18 +182,41 @@ export function installStageEngine(renderer: StageRenderer, options: StageEngine
     else adapter.setInputs({ bound: bound ?? undefined });
   };
   const syncBoundLayers = () => {
-    if (adapter instanceof StageAdapters) adapter.setBoundLayers(new Set([...(options.bindings ? boundLayerIds(getDocument()) : []), ...copiedLayerIds(getDocument()), ...(options.states ? stateLayerIds(getDocument()) : [])]));
+    if (adapter instanceof StageAdapters) {
+      const doc = getDocument();
+      adapter.setBoundLayers(
+        new Set([
+          ...(options.bindings ? boundLayerIds(doc) : []),
+          ...copiedLayerIds(doc),
+          ...(options.states ? stateLayerIds(doc) : []),
+          ...(options.graphs ? graphLayerIds(doc) : []),
+        ]),
+      );
+    }
   };
   syncBoundLayers();
   let scrollWasLive = false;
+  const graphDriver = options.graphs ? new GraphDriver(options.graphs) : null;
+  let graphsWereLive = false;
+  if (graphDriver) graphSnapshots.set(renderer, () => graphDriver.snapshot());
   const stateDriver = options.states ? new StateDriver(options.states) : null;
   let statesWereLive = false;
+  let stateDriverWasActive = false;
   let lastPointerKey = "";
   let lastBreakpoint: string | null | undefined;
   let lastReduced: boolean | undefined;
   const variantDriver = options.variants ? new VariantDriver(options.variants) : null;
   let variantsWereLive = false;
   const layoutDriver = options.layout ? new LayoutDriver({ ...options.layout, getDocument, node: (id) => renderer.registry.get(id) as unknown as ReturnType<LayoutDriverHost["node"]> }) : null;
+
+  const setAdapterPropOverrides = (frame: Parameters<KernelAdapter["setPropOverrides"]>[0]) => {
+    if (adapter instanceof StageAdapters || adapter instanceof KernelAdapter) adapter.setPropOverrides(frame);
+    else adapter.setInputs({ propOverrides: frame?.propOverrides });
+  };
+  const setAdapterStates = (frame: StateFrame | null) => {
+    if (adapter instanceof StageAdapters || adapter instanceof KernelAdapter) adapter.setStates(frame);
+    else adapter.setInputs({ activeStates: frame?.activeStates, stateBlend: frame?.stateBlend, stateMix: frame?.stateMix });
+  };
 
   const applyFrame = (frame: FrameInfo) => {
     if (scrollDriver && options.scroll) {
@@ -210,16 +260,51 @@ export function installStageEngine(renderer: StageRenderer, options: StageEngine
         dirty = true;
       }
     }
-    if (stateDriver && adapter instanceof StageAdapters && !stateDriver.idle) {
-      const states = stateDriver.update(frame.dt);
-      if (stateDriver.changed || !statesWereLive) {
-        adapter.setStates(states);
+    let graphStates: Record<string, string> | null = null;
+    let graphStatesChanged = false;
+    if (graphDriver && !graphDriver.idle) {
+      const graphFrame = graphDriver.update(frame.dt);
+      graphStates = Object.keys(graphFrame.states).length > 0 ? graphFrame.states : null;
+      graphStatesChanged = graphDriver.statesChanged;
+      if (graphDriver.propsChanged || !graphsWereLive) {
+        setAdapterPropOverrides(
+          graphFrame.propLayers.size > 0
+            ? { propOverrides: graphFrame.properties, layers: graphFrame.propLayers }
+            : null,
+        );
+        dirty = true;
+      }
+      if (graphDriver.visibilityChanged || graphStatesChanged) dirty = true;
+      if (graphDriver.idle) {
+        setAdapterPropOverrides(null);
+        graphsWereLive = false;
+      } else {
+        graphsWereLive = true;
+      }
+    } else if (graphsWereLive) {
+      setAdapterPropOverrides(null);
+      graphDriver?.dispose();
+      graphsWereLive = false;
+      graphStatesChanged = true;
+      dirty = true;
+    }
+
+    const stateActive = !!stateDriver && !stateDriver.idle;
+    if (stateActive || graphStates !== null) {
+      const stateFrame = stateActive ? stateDriver.update(frame.dt) : null;
+      if (!stateActive && stateDriverWasActive) stateDriver?.dispose();
+      stateDriverWasActive = stateActive;
+      if ((stateActive && (stateDriver.changed || !statesWereLive)) || graphStatesChanged || !statesWereLive) {
+        setAdapterStates(mergeStateFrames(stateFrame, graphStates));
         dirty = true;
       }
       statesWereLive = true;
-    } else if (statesWereLive && adapter instanceof StageAdapters) {
-      adapter.setStates(null); // back to what the document says
-      stateDriver?.dispose();
+    } else if (statesWereLive) {
+      setAdapterStates(null); // back to what the document says
+      if (stateDriverWasActive) {
+        stateDriver?.dispose();
+        stateDriverWasActive = false;
+      }
       statesWereLive = false;
       dirty = true;
     }
@@ -298,6 +383,8 @@ export function installStageEngine(renderer: StageRenderer, options: StageEngine
 
   return () => {
     restSteps.delete(restStep);
+    graphSnapshots.delete(renderer);
+    graphDriver?.dispose();
     effectorDriver?.dispose();
     stateDriver?.dispose();
     variantDriver?.dispose();

@@ -31,6 +31,7 @@ import { RenderLayer } from "@/core/render";
 import { useMirrorViews } from "./useMirrorViews";
 import { exactDeviceOfFrame, frameSizeLabel, frameViewportHeight, mirrorSourceId, pageFrameOf } from "@/core/frames/devices";
 import { useFramePreviewStore } from "@/core/store/useFramePreviewStore";
+import { useGraphRuntimeStore } from "@/core/engine/stage/graphRuntimeStore";
 import { ProtoIcon } from "@/editor/components/icons/ProtoIcon";
 import { setLayerProps } from "@/core/editing/editOps";
 import type { Layer } from "@/core/document/schema";
@@ -292,6 +293,7 @@ const PreviewOutline: React.FC<{ archetype?: string; width: number; height: numb
 };
 
 const ENGINE_CTX = { frameAtOrigin: true };
+const EMPTY_GRAPH_VISIBILITY: Record<string, boolean> = {};
 
 /** Scrolls a previewed frame as drawn by the engine. */
 function scrollDrawnFrame(frameId: string, top: number): void {
@@ -455,6 +457,8 @@ export const Artboard: React.FC<ArtboardProps> = ({
   const editingFrameId = selectedMirror ?? (layers && rootId ? pageFrameOf(layers, rootId, selectedIds[0]) : null);
   const editingName = editBp ? breakpointsOf(getDocument()).find((b) => b.id === editBp)?.name ?? null : null;
   const previewing = useFramePreviewStore((p) => p.previewing);
+  const previewActive = canvasViewMode === "preview" || Object.keys(previewing).length > 0;
+  const graphVisibility = useGraphRuntimeStore((s) => (previewActive ? s.visibility : EMPTY_GRAPH_VISIBILITY));
   const activeBpPreset = presetForBreakpoint(breakpointsOf(getDocument()), activeBreakpointId);
   const activePresetId = controlledPreset !== undefined ? controlledPreset : (activeBreakpointId !== null ? activeBpPreset : internalPreset);
   const currentPresetDef =
@@ -505,9 +509,17 @@ export const Artboard: React.FC<ArtboardProps> = ({
     () => {
       const live = canvasViewMode === "preview";
       const base = live ? { ...ENGINE_CTX, surfacesLive: true } : ENGINE_CTX;
-      return mirrorViews || screenFrames ? { ...base, ...(mirrorViews ? { mirrorViews } : {}), ...(screenFrames ? { screenFrames } : {}) } : base;
+      const hasVisibilityOverrides = previewActive && Object.keys(graphVisibility).length > 0;
+      return mirrorViews || screenFrames || hasVisibilityOverrides
+        ? {
+            ...base,
+            ...(mirrorViews ? { mirrorViews } : {}),
+            ...(screenFrames ? { screenFrames } : {}),
+            ...(hasVisibilityOverrides ? { visibilityOverrides: graphVisibility } : {}),
+          }
+        : base;
     },
-    [mirrorViews, screenFrames, canvasViewMode],
+    [mirrorViews, screenFrames, canvasViewMode, previewActive, graphVisibility],
   );
   /** How tall a frame is with everything in it: a linked view is as tall as what it shows at its breakpoint. */
   const fullHeightOf = (frame: Layer): number => {

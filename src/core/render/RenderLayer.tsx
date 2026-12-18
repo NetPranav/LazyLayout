@@ -43,12 +43,23 @@ function soloKeep(layers: Record<string, Layer>): Set<string> | null {
   return keep;
 }
 
-export function selectRenderable(layers: Record<string, Layer>, rootIds: readonly string[], previewOrExport = false): RenderPlan {
+export function selectRenderable(
+  layers: Record<string, Layer>,
+  rootIds: readonly string[],
+  previewOrExport = false,
+  visibilityOverrides?: Readonly<Record<string, boolean>>,
+): RenderPlan {
   const plan = new Map<string, string[]>();
   const keep = soloKeep(layers);
   const visit = (id: string, depth: number, path: ReadonlySet<string>): boolean => {
     const layer = layers[id];
-    if (!layer || layer.visible === false || (keep && !keep.has(id))) return false;
+    if (!layer) return false;
+    const override =
+      visibilityOverrides && Object.prototype.hasOwnProperty.call(visibilityOverrides, id)
+        ? visibilityOverrides[id]
+        : undefined;
+    const visible = override !== undefined ? override : layer.visible !== false;
+    if (!visible || (keep && !keep.has(id))) return false;
     if (previewOrExport && isEditorOnlyLayer(layer)) return false;
     if (depth > MAX_TREE_DEPTH || path.has(id) || plan.has(id) || plan.size >= MAX_RENDERED_LAYERS) return false;
     const kept: string[] = [];
@@ -76,7 +87,11 @@ const drawSubtree = (layerId: string, layers: Record<string, Layer>, ctx: Render
 
 /** Draws one layer and its children through the archetype's render definition. */
 export const RenderLayer: React.FC<RenderLayerProps> = ({ layerId, layers, ctx = {}, plan, root }) => {
-  const own = useMemo(() => (plan ? null : selectRenderable(layers, [layerId])), [plan, layers, layerId]);
+  const shipping = ctx.mode === "preview" || ctx.mode === "export";
+  const own = useMemo(
+    () => (plan ? null : selectRenderable(layers, [layerId], shipping, ctx.visibilityOverrides)),
+    [plan, layers, layerId, shipping, ctx.visibilityOverrides],
+  );
   const outerSubtree = useContext(SubtreeContext);
   const permitted = plan ?? own!;
   const stored = layers[layerId];
@@ -240,7 +255,10 @@ function subtreeOf(plan: RenderPlan, rootId: string): string[] {
 export const RenderTree: React.FC<{ layers: Record<string, Layer>; rootIds?: string[]; ctx?: RenderContext }> = ({ layers, rootIds, ctx }) => {
   const roots = useMemo(() => rootIds ?? Object.values(layers).filter((l) => l.parentId === null).map((l) => l.id), [layers, rootIds]);
   const shipping = ctx?.mode === "preview" || ctx?.mode === "export";
-  const plan = useMemo(() => selectRenderable(layers, roots, shipping), [layers, roots, shipping]);
+  const plan = useMemo(
+    () => selectRenderable(layers, roots, shipping, ctx?.visibilityOverrides),
+    [layers, roots, shipping, ctx?.visibilityOverrides],
+  );
   return (
     <>
       {roots.map((id) => (
