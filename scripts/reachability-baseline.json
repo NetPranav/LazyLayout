@@ -79,6 +79,7 @@
     "src/core/nodescript/blueprintCompiler.ts",
     "src/core/nodescript/blueprintDebugger.ts",
     "src/core/nodescript/blueprintRuntime.ts",
+    "src/core/nodescript/graphCommands.ts",
     "src/core/nodescript/index.ts",
     "src/core/physics2d/collidersAndBodies.ts",
     "src/core/physics2d/contactEvents.ts",
