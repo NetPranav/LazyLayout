@@ -23,6 +23,8 @@ async function two(page: Page) {
   await openEditor(page);
   await expect(page.locator("[data-stage=artboard]")).toBeVisible();
   for (const name of ["Hero", "Features", "Footer", "Other elements"]) {
+    // the starter page holds only Hero now; the others are there in older projects
+    if (name !== "Hero" && !(await page.getByText(name, { exact: true }).first().isVisible())) continue;
     await page.getByText(name, { exact: true }).first().click();
     await page.keyboard.press("Delete");
   }

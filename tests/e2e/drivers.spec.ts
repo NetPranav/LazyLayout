@@ -146,6 +146,7 @@ test.describe("Drivers (D4)", () => {
         return out.files.map((f) => f.text ?? "").join("\n");
       });
     const before = await exported();
+    await openMotionInteractions(page);
     await page.getByRole("button", { name: "Helper layer", exact: true }).click();
     await expect.poll(async () => (await layers(page))[r.id].properties["render.role"]).toBe("helper");
     await expect(page.locator(`[data-testid="stage-page"] [data-element-id="${r.id}"]`).first()).toBeVisible(); // still drawn while designing

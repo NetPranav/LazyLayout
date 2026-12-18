@@ -24,6 +24,8 @@ test("a picture dropped on the canvas is stored in the assets and placed where i
   await page.addInitScript(() => ((window as unknown as { __LL_TEST__: boolean }).__LL_TEST__ = true));
   await openEditor(page);
   for (const name of ["Hero", "Features", "Footer", "Other elements"]) {
+    // the starter page holds only Hero now; the others are there in older projects
+    if (name !== "Hero" && !(await page.getByText(name, { exact: true }).first().isVisible())) continue;
     await page.getByText(name, { exact: true }).first().click();
     await page.keyboard.press("Delete");
   }

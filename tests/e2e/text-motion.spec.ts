@@ -35,6 +35,7 @@ test.describe("Text motion (D12)", () => {
     await page.addInitScript(() => ((window as unknown as { __LL_TEST__: boolean }).__LL_TEST__ = true));
     await openEditor(page);
     await select(page, "headline");
+    await openMotionInteractions(page);
     await page.getByLabel("Variable font axis", { exact: true }).fill("wght");
     await page.getByLabel("Variable font axis", { exact: true }).press("Tab");
     await num(page, "Variable font axis value", 720);

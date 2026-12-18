@@ -115,8 +115,9 @@ test.describe("Phase 70 · Auto-key on the stage & value HUD", () => {
     await page.mouse.move(box.x + box.width / 2 + 25, box.y + box.height / 2, { steps: 3 });
     await page.mouse.up();
 
+    // the first recording also keeps the pose the layer started from
     let keys = await getButtonKeyframes();
-    expect(keys.length).toBe(1);
+    expect(keys.length).toBe(2);
 
     // Drag 2 at time 2
     await page.mouse.click(rulerBox.x + 120, rulerBox.y + 10);
@@ -127,7 +128,7 @@ test.describe("Phase 70 · Auto-key on the stage & value HUD", () => {
     await page.mouse.up();
 
     keys = await getButtonKeyframes();
-    expect(keys.length).toBe(2);
+    expect(keys.length).toBe(3);
 
     // Drag 3 at time 3
     await page.mouse.click(rulerBox.x + 200, rulerBox.y + 10);
@@ -138,7 +139,7 @@ test.describe("Phase 70 · Auto-key on the stage & value HUD", () => {
     await page.mouse.up();
 
     keys = await getButtonKeyframes();
-    expect(keys.length).toBe(3);
+    expect(keys.length).toBe(4);
 
     // 4. Disable Record mode
     await recordBtn.click();
@@ -152,8 +153,8 @@ test.describe("Phase 70 · Auto-key on the stage & value HUD", () => {
     await page.mouse.move(box.x + box.width / 2 + 25, box.y + box.height / 2, { steps: 3 });
     await page.mouse.up();
 
-    // 5. Confirms exactly 3 keyframes remain (no 4th keyframe added)
+    // 5. Confirms exactly 4 keyframes remain (no 5th keyframe added)
     keys = await getButtonKeyframes();
-    expect(keys.length).toBe(3);
+    expect(keys.length).toBe(4);
   });
 });

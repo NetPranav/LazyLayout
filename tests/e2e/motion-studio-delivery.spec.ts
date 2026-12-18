@@ -75,7 +75,7 @@ test("the Ship panel reports a real project check and focuses the affected layer
   await page.getByRole("button", { name: /Fix: cta text contrast/ }).click();
   await expect(page.getByRole("treeitem", { name: /^cta\b/i })).toHaveAttribute("aria-selected", "true");
   await page.getByRole("button", { name: "Export site", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "Export site" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Export", exact: true })).toBeVisible();
 });
 
 test("Ship opens the generated HTML in an isolated phone-width preview", async ({ page }) => {

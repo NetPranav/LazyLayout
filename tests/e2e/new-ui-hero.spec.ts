@@ -114,6 +114,8 @@ test.describe("build the Adventure hero in the new editor", () => {
 
     // 1. start from an empty page: delete the sample sections one by one from the Layers panel
     for (const name of ["Hero", "Features", "Footer", "Other elements"]) {
+      // the starter page holds only Hero now; the others are there in older projects
+      if (name !== "Hero" && !(await page.getByText(name, { exact: true }).first().isVisible())) continue;
       await page.getByText(name, { exact: true }).first().click();
       await page.keyboard.press("Delete");
     }

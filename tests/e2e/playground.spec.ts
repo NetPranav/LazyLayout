@@ -17,6 +17,8 @@ test("Phase 90: the Playground holds a state, changes speed, shows overlays and 
   await openEditor(page);
   await expect(page.locator("[data-stage=artboard]")).toBeVisible();
   for (const name of ["Hero", "Features", "Footer", "Other elements"]) {
+    // the starter page holds only Hero now; the others are there in older projects
+    if (name !== "Hero" && !(await page.getByText(name, { exact: true }).first().isVisible())) continue;
     await page.getByText(name, { exact: true }).first().click();
     await page.keyboard.press("Delete");
   }

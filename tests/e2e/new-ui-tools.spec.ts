@@ -153,6 +153,8 @@ test.describe("the new editor's drawing tools", () => {
     await ready(page);
     // an empty page: on the sample page a shape drawn inside a sample frame belongs to that frame
     for (const name of ["Hero", "Features", "Footer", "Other elements"]) {
+      // the starter page holds only Hero now; the others are there in older projects
+      if (name !== "Hero" && !(await page.getByText(name, { exact: true }).first().isVisible())) continue;
       await page.getByText(name, { exact: true }).first().click();
       await page.keyboard.press("Delete");
     }
