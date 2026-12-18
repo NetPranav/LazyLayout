@@ -549,7 +549,10 @@ export const TopBar: React.FC<TopBarProps> = ({
             {entry("window.referenceViewer", "Reference Viewer", LinkIcon, undefined, undefined, undefined, true, "Reference viewer coming in Phase 52")}
             {entry("window.plugins", "Plugins", Settings, undefined, undefined, undefined, true, "Plugin manager coming in Phase 55")}
             {entry("window.deployment", "Deployment", Globe, undefined, undefined, undefined, true, "Deployment manager coming in Phase 60")}
-            {entry("window.logic", "Logic", ListTree, undefined, undefined, undefined, true, "Logic blueprint coming in Phase 42")}
+            {entry("window.logic", "Logic", ListTree, undefined, () => {
+              setLogoMenuOpen(false);
+              onMenuAction?.("window.logic");
+            })}
             {entry("window.data", "Data", Database, undefined, undefined, undefined, true, "Data binding editor coming in Phase 44")}
           </SubMenu>
 

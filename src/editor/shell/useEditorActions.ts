@@ -45,7 +45,8 @@ import { useBreakpointStore } from "@/core/store/useBreakpointStore";
 import { breakpointsOf } from "@/core/breakpoints/breakpoints";
 import { useCanvasSettingsStore, initPrototypeSnapDefaults } from "./canvasSettingsStore";
 import type { GridStyle, MotionFeel } from "./canvas-chrome/types";
-import { LazyCodePanel, LazyTimelinePanel } from "./lazyPanels";
+import { LazyBlueprintCanvas, LazyCodePanel, LazyTimelinePanel } from "./lazyPanels";
+import { useLogicWorkspaceStore } from "@/editor/panels/blueprint/useLogicWorkspaceStore";
 
 export interface UseEditorActionsOptions {
   initialMode?: EditorMode;
@@ -797,7 +798,14 @@ export function useEditorActions(
         case "window.referenceViewer":
         case "window.plugins":
         case "window.deployment":
-        case "window.logic":
+        case "window.logic": {
+          void LazyBlueprintCanvas.preload();
+          const selectedLayerId = useSelectionStore.getState().selectedIds[0] ?? null;
+          useLogicWorkspaceStore
+            .getState()
+            .openLogic(selectedLayerId ? null : undefined, selectedLayerId);
+          break;
+        }
         case "window.data": {
           // Documented tool panel trigger
           if (typeof window !== "undefined") {
@@ -1101,6 +1109,11 @@ export function useEditorActions(
 
       // Escape closes overlays and exits preview
       if (e.key === "Escape") {
+        if (useLogicWorkspaceStore.getState().open) {
+          useLogicWorkspaceStore.getState().closeLogic();
+          e.preventDefault();
+          return;
+        }
         if (useCanvasViewStore.getState().mode === "preview") {
           useCanvasViewStore.getState().setMode("design");
           e.preventDefault();

@@ -7,7 +7,13 @@ import { useAiChat } from "@/editor/shell/right-panel";
 import { RightPanelConnected } from "./RightPanelConnected";
 import { LeftPanelConnected } from "@/editor/panels/layers";
 import { Stage } from "@/editor/stage";
-import { LazyCodePanel as CodePanel, LazyTimelinePanel as TimelinePanel, startPanelPreloadQueue } from "./lazyPanels";
+import {
+  LazyBlueprintCanvas as BlueprintCanvas,
+  LazyCodePanel as CodePanel,
+  LazyTimelinePanel as TimelinePanel,
+  startPanelPreloadQueue,
+} from "./lazyPanels";
+import { useLogicWorkspaceStore } from "@/editor/panels/blueprint/useLogicWorkspaceStore";
 import { documentStore, useDocument, useLayers } from "@/core/store/useDocumentStore";
 import { useSelectionStore } from "@/core/store/useSelectionStore";
 import { runCode } from "@/editor/panels/console";
@@ -73,6 +79,8 @@ export function EditorShell({
   const projectName = useProjectMetaStore((s) => s.projectName);
   const selectedIds = useSelectionStore((s) => s.selectedIds);
   const liveDoc = useDocument((d) => d);
+  const logicOpen = useLogicWorkspaceStore((s) => s.open);
+  const closeLogic = useLogicWorkspaceStore((s) => s.closeLogic);
 
   const aiContext = React.useMemo(() => {
     const validSelected = selectedIds
@@ -278,7 +286,13 @@ export function EditorShell({
     dockFullPage: (panelId: string) => {
       if (panelId === "code") actions.setMode("code");
       else if (panelId === "sequencer" || panelId === "timeline") actions.setMode("motion");
-      else if (panelId === "blueprint" || panelId === "logic") actions.setMode("design");
+      else if (panelId === "blueprint" || panelId === "logic") {
+        void BlueprintCanvas.preload();
+        const selectedLayerId = useSelectionStore.getState().selectedIds[0] ?? null;
+        useLogicWorkspaceStore
+          .getState()
+          .openLogic(selectedLayerId ? null : undefined, selectedLayerId);
+      }
       else actions.handleMenuAction("window." + panelId);
     },
     showBottomTab: (tabId: string) => {
@@ -681,6 +695,16 @@ export function EditorShell({
           </>
         )}
       </div>
+
+      {/* 6. Full-page Logic Workspace overlay (lazy-loaded) */}
+      {logicOpen && (
+        <div
+          data-testid="logic-workspace-overlay"
+          className="ll:fixed ll:inset-0 ll:z-50 ll:bg-surface-canvas ll:flex ll:flex-col"
+        >
+          <BlueprintCanvas mode="Logic" onBack={closeLogic} />
+        </div>
+      )}
     </div>
   );
 }

@@ -1,37 +1,62 @@
 "use client";
-import React, { useState, useEffect } from "react";
+
+import React, { useState, useEffect, useMemo } from "react";
 import { Workflow, GripVertical, Minus } from "lucide-react";
+import { LAYER_PARAMS, type InteractionGraph } from "@/core/document/graph";
+import { useDocument } from "@/core/store/useDocumentStore";
+import {
+  addGraph,
+  createStarterGraphForLayer,
+  removeGraph,
+  updateGraph,
+} from "@/core/nodescript/graphCommands";
 import { Icon } from "@/editor/components/Icon";
 import { Select } from "@/editor/components/Select";
+import { useLogicWorkspaceStore } from "@/editor/panels/blueprint/useLogicWorkspaceStore";
 import { RowSettingsPopover } from "../controls/RowSettingsPopover";
-import type { InspectorSectionProps, LogicItem } from "../types";
+import type { InspectorSectionProps } from "../types";
 
 export interface LogicSectionProps extends InspectorSectionProps {
-  onOpenBlueprint?: () => void;
+  onOpenBlueprint?: (graphId?: string) => void;
   onAddLogicRef?: { current?: () => void };
 }
 
-const BLUEPRINT_OPTIONS = [
-  { value: "None", label: "None" },
-  { value: "onClick", label: "onClick" },
-  { value: "onSubmit", label: "onSubmit" },
+const PRESET_OPTIONS = [
+  { value: "click-show-hide", label: "Click -> Show / Hide" },
+  { value: "click-toggle", label: "Click Toggle" },
+  { value: "hover-opacity", label: "Hover Opacity" },
+  { value: "empty", label: "Empty Graph" },
 ] as const;
 
+function graphMatchesLayer(graph: InteractionGraph, layerId: string): boolean {
+  if (graph.ownerLayerId === layerId) return true;
+  return graph.nodes.some((n) => LAYER_PARAMS.some((p) => n.params[p] === layerId));
+}
+
+function summarizeGraph(graph: InteractionGraph): string {
+  const firstEvent = graph.nodes.find((n) => n.kind === "event");
+  if (firstEvent) return `${graph.name} · ${firstEvent.type}`;
+  return `${graph.name} (${graph.nodes.length})`;
+}
+
 export const LogicSection: React.FC<LogicSectionProps> = ({
+  selectedId,
   onOpenBlueprint,
   onAddLogicRef,
   className = "",
 }) => {
-  const [logicItems, setLogicItems] = useState<LogicItem[]>([]);
+  const graphsMap = useDocument((d) => d.graphs);
   const [activePopoverId, setActivePopoverId] = useState<string | null>(null);
 
+  const matchingGraphs = useMemo(() => {
+    const all = Object.values(graphsMap ?? {});
+    if (!selectedId) return [];
+    return all.filter((g) => graphMatchesLayer(g, selectedId));
+  }, [graphsMap, selectedId]);
+
   const handleAdd = () => {
-    const newId = `logic-${Date.now()}`;
-    const next: LogicItem[] = [
-      ...logicItems,
-      { id: newId, blueprint: "onClick", trigger: "onClick" },
-    ];
-    setLogicItems(next);
+    const starter = createStarterGraphForLayer(selectedId ?? null, "click-show-hide");
+    addGraph(starter, "Add interaction graph");
   };
 
   useEffect(() => {
@@ -40,28 +65,49 @@ export const LogicSection: React.FC<LogicSectionProps> = ({
     }
   });
 
-  const handleUpdate = (id: string, patch: Partial<LogicItem>) => {
-    setLogicItems((prev) => prev.map((it) => (it.id === id ? { ...it, ...patch } : it)));
+  const handleOpen = (graphId: string) => {
+    setActivePopoverId(null);
+    if (onOpenBlueprint) {
+      onOpenBlueprint(graphId);
+    } else {
+      useLogicWorkspaceStore.getState().openLogic(graphId, selectedId ?? null);
+    }
   };
 
-  const handleRemove = (id: string) => {
-    setLogicItems((prev) => prev.filter((it) => it.id !== id));
-    if (activePopoverId === id) setActivePopoverId(null);
+  const handleApplyPreset = (
+    graph: InteractionGraph,
+    preset: "click-show-hide" | "click-toggle" | "hover-opacity" | "empty",
+  ) => {
+    const replacement = createStarterGraphForLayer(graph.ownerLayerId, preset, graph.name);
+    updateGraph(
+      graph.id,
+      (prev) => ({
+        ...replacement,
+        id: prev.id,
+      }),
+      "Replace interaction graph preset",
+    );
   };
 
-  if (logicItems.length === 0) {
+  const handleRemove = (graphId: string) => {
+    removeGraph(graphId, "Remove interaction graph");
+    if (activePopoverId === graphId) setActivePopoverId(null);
+  };
+
+  if (matchingGraphs.length === 0) {
     return null;
   }
 
   return (
     <div className={`ll-dbody ll:flex ll:flex-col ll:gap-0.5 ll:-mx-1 ${className}`}>
-      {logicItems.map((item, index) => {
-        const isOpen = activePopoverId === item.id;
+      {matchingGraphs.map((graph, index) => {
+        const isOpen = activePopoverId === graph.id;
         const logicNum = index + 1;
         return (
           <div
-            key={item.id}
+            key={graph.id}
             data-k="logic"
+            data-graph-id={graph.id}
             className={`ll-dr ll-rr ll:group ll:flex ll:items-center ll:gap-1 ll:h-8 ll:py-0.5 ll:px-1 ll:rounded-sm ${
               isOpen ? "ll:bg-surface-raised ll:text-primary" : ""
             }`}
@@ -83,7 +129,7 @@ export const LogicSection: React.FC<LogicSectionProps> = ({
               aria-haspopup="dialog"
               aria-expanded={isOpen}
               title={`Logic ${logicNum} settings`}
-              onClick={() => setActivePopoverId(isOpen ? null : item.id)}
+              onClick={() => setActivePopoverId(isOpen ? null : graph.id)}
               className="ll-lead ll:w-7 ll:h-7 ll:grid ll:place-items-center ll:rounded-sm ll:shrink-0 ll:bg-transparent ll:border-0 ll:p-0 ll:cursor-pointer ll:outline-none ll:hover:bg-surface-hover ll:focus-visible:ring-1 ll:focus-visible:ring-border-active ll:text-muted"
             >
               <Icon icon={Workflow} size={14} />
@@ -91,16 +137,25 @@ export const LogicSection: React.FC<LogicSectionProps> = ({
 
             <div className="ll-sum ll:flex ll:items-center ll:gap-1 ll:flex-1 ll:min-w-0">
               <span className="ll-stx ll:font-mono ll:text-micro ll:text-primary ll:truncate">
-                {item.blueprint || "None"}
+                {summarizeGraph(graph)}
               </span>
             </div>
+
+            <button
+              type="button"
+              onClick={() => handleOpen(graph.id)}
+              data-testid={`logic-open-${graph.id}`}
+              className="ll:h-6 ll:px-1.5 ll:rounded-xs ll:bg-surface-bar ll:border ll:border-border ll:font-sans ll:text-nano ll:text-primary ll:hover:bg-surface-hover ll:cursor-pointer ll:shrink-0 ll:outline-none ll:focus-visible:ring-1 ll:focus-visible:ring-primary"
+            >
+              Open
+            </button>
 
             <button
               type="button"
               data-rm
               aria-label={`Remove logic ${logicNum}`}
               title={`Remove logic ${logicNum}`}
-              onClick={() => handleRemove(item.id)}
+              onClick={() => handleRemove(graph.id)}
               className="ll-ib ll:w-6 ll:h-6 ll:grid ll:place-items-center ll:rounded-sm ll:text-muted ll:hover:text-primary ll:hover:bg-surface-hover ll:cursor-pointer ll:bg-transparent ll:border-0 ll:p-0 ll:outline-none"
             >
               <Icon icon={Minus} size={14} />
@@ -108,16 +163,21 @@ export const LogicSection: React.FC<LogicSectionProps> = ({
 
             <RowSettingsPopover isOpen={isOpen} title="Logic" onClose={() => setActivePopoverId(null)}>
               <Select
-                aria-label="Blueprint"
-                options={BLUEPRINT_OPTIONS}
-                value={item.blueprint}
+                aria-label="Graph preset"
+                options={PRESET_OPTIONS}
+                value="click-show-hide"
                 width="100%"
                 size="sm"
-                onChange={(value) => handleUpdate(item.id, { blueprint: value, trigger: value })}
+                onChange={(value) =>
+                  handleApplyPreset(
+                    graph,
+                    value as "click-show-hide" | "click-toggle" | "hover-opacity" | "empty",
+                  )
+                }
               />
               <button
                 type="button"
-                onClick={onOpenBlueprint}
+                onClick={() => handleOpen(graph.id)}
                 className="ll:h-7 ll:w-full ll:rounded-sm ll:bg-surface-bar ll:text-small ll:text-primary ll:hover:bg-surface-hover ll:cursor-pointer ll:border-0 ll:outline-none"
               >
                 Open
