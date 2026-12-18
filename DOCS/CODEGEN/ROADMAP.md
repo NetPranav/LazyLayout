@@ -46,6 +46,7 @@ Every item below will be executed incrementally so nothing regresses:
 - **Exit Gate:** Real designs (`paint.fills`, `paint.shadows`, SVGs, hidden layers) render identically in Code mode & exported Next.js / Vite / HTML ZIPs; switching Target/Styling updates files live; `tests/e2e/code-mode-export.spec.ts`, `tests/e2e/export.spec.ts`, and CI pass green.
 
 ### Item 2 — Add Multi-Framework Targets (Vue 3 / Nuxt & Svelte 5) onto `SitePlan` + Migrate `export-harness`
+- **Status:** Completed (`PR #229` merged into `main`)
 - **Detailed Plan:** [PLAN_02_MULTI_FRAMEWORK_TARGETS.md](./PLAN_02_MULTI_FRAMEWORK_TARGETS.md)
 - **Goal:** Make multi-framework export real on top of `SitePlan` (`src/core/export/site/plan.ts`) instead of single-element stubs.
 - **Dependencies:** Item 1.
@@ -57,6 +58,7 @@ Every item below will be executed incrementally so nothing regresses:
 - **Exit Gate:** `npm run export-harness -- --self-test` builds and typechecks real multi-layer `SiteExport` output for Next.js, Vite+React, Vue 3, Svelte 5, and HTML.
 
 ### Item 3 — Unify Blueprint / NodeScript (`document.graphs` <-> `.nls` IR <-> Preview Runtime) & Real Logic Workspace
+- **Detailed Plan:** [PLAN_03_UNIFY_BLUEPRINT_NODESCRIPT.md](./PLAN_03_UNIFY_BLUEPRINT_NODESCRIPT.md)
 - **Goal:** Eliminate the 3-way split between `document.graphs` (`InteractionGraph`), `useProjectStore.blueprintGraphs` (`BlueprintGraph`), and NodeScript `.nls`.
 - **Dependencies:** None strictly, best done after Item 1/2.
 - **Deliverables:**
