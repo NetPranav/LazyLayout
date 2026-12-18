@@ -26,12 +26,14 @@ import React, { useRef, useState, useEffect, useCallback, useMemo } from "react"
 import { useViewportStore } from "@/core/render/scene3d/viewportStore";
 import { getDocument, documentCommands, useDocument } from "@/core/store/useDocumentStore";
 import { DEFAULT_PX_PER_METRE } from "@/core/3d/units";
+import { Button } from "@/editor/components/Button";
 import {
   viewMatrix as calcViewMatrix,
   projectionMatrix as calcProjMatrix,
   orbit,
   pan,
   dolly,
+  setStandardView,
 } from "@/core/3d/camera/viewCamera";
 import { navigationFromGesture } from "@/core/3d/camera/gestures";
 import { rayFromScreen } from "@/core/3d/pick/ray";
@@ -155,6 +157,10 @@ export const ViewportInteraction: React.FC<ViewportInteractionProps> = ({
 
   const selection = useViewportStore((s) => s.selection);
   const setSelection = useViewportStore((s) => s.setSelection);
+  const modelInput = useRef<HTMLInputElement>(null);
+  const [importingModel, setImportingModel] = useState(false);
+  const [modelImportError, setModelImportError] = useState("");
+  const isFrameSpace = useDocument((doc) => Boolean(doc.scenes?.[sceneId]?.backdropLayerId));
   const depth = useDocument((doc) => {
     const scene = doc.scenes?.[sceneId];
     const id = selection.active;
@@ -166,6 +172,22 @@ export const ViewportInteraction: React.FC<ViewportInteractionProps> = ({
   const setCursor = useViewportStore((s) => s.setCursor);
 
   const orientationKind = useViewportStore((s) => s.orientation);
+
+  const importModel = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = "";
+    if (!file || importingModel) return;
+    setImportingModel(true);
+    setModelImportError("");
+    try {
+      const { importGlbIntoFrameSpace } = await import("@/core/3d/commands/importGlb");
+      await importGlbIntoFrameSpace(sceneId, file);
+    } catch (error) {
+      setModelImportError(error instanceof Error ? error.message : "The GLB could not be imported.");
+    } finally {
+      setImportingModel(false);
+    }
+  };
 
   // Interaction States
   const [modalTransform, setModalTransform] = useState<ModalTransformState | null>(null);
@@ -829,6 +851,19 @@ export const ViewportInteraction: React.FC<ViewportInteractionProps> = ({
           </button>
         </div>
         <SnapBar />
+        {isFrameSpace && (
+          <div role="group" aria-label="Inspect 3D Space" className="ll:flex ll:gap-1 ll:pointer-events-auto">
+            <Button size="sm" onClick={() => setCamera((cam) => setStandardView(cam, "front"))}>Front</Button>
+            <Button size="sm" onClick={() => setCamera((cam) => setStandardView(cam, "right"))}>Side</Button>
+            <Button size="sm" loading={importingModel} onClick={() => modelInput.current?.click()}>Import GLB</Button>
+            <input ref={modelInput} type="file" accept=".glb,model/gltf-binary" hidden onChange={(event) => void importModel(event)} />
+          </div>
+        )}
+        {modelImportError && isFrameSpace && (
+          <p role="alert" className="ll:m-0 ll:basis-full ll:bg-surface-panel ll:px-2 ll:py-1 ll:text-small ll:text-primary">
+            {modelImportError}
+          </p>
+        )}
         {depth !== null && (
           <output className="ll:bg-surface-panel ll:border ll:border-border ll:rounded ll:px-2 ll:py-1 ll:text-micro ll:text-primary" aria-label="Depth from frame plane">
             Depth {depth} px

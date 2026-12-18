@@ -29,6 +29,8 @@ import type {
 import { cube } from "./primitives";
 import { DEFAULT_PX_PER_METRE } from "../units";
 import { createViewCamera } from "../camera/viewCamera";
+import { vec3 } from "../math";
+import { resetCursor } from "../snap/cursor";
 import { showToast } from "../../store/useLayersUiStore";
 import { useViewportStore } from "../../render/scene3d/viewportStore";
 
@@ -316,6 +318,11 @@ export function enableFrame3d(frameId: string): InsertSceneResult | null {
     ortho: true, orthoSize: viewHeight, distance: viewHeight * 2,
     near: Math.min(0.1, viewHeight / 10), far: Math.max(1000, viewHeight * 4),
   }));
+  // Start the Add menu beside the starter object and above the frame plane.
+  viewport.setCursor({
+    ...resetCursor(),
+    position: vec3(width / DEFAULT_PX_PER_METRE / 4, 0, Math.min(width, height) / DEFAULT_PX_PER_METRE / 3),
+  });
   viewport.setSelection({ active: objectId ?? null, selected: objectId ? [objectId] : [] });
   viewport.setEditingSceneId(result.sceneId);
   return result;

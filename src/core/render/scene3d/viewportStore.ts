@@ -18,6 +18,7 @@
  */
 
 import { create } from "zustand";
+import { documentStore } from "../../store/documentState";
 import { type ViewportSettings, DEFAULT_VIEWPORT_SETTINGS } from "../../3d/viewport/settings";
 import { type ViewCamera, DEFAULT_VIEW_CAMERA } from "../../3d/camera/viewCamera";
 import { type Selection3d, EMPTY_SELECTION } from "../../3d/pick/select";
@@ -147,6 +148,30 @@ useViewportStore.subscribe((state, prev) => {
     bindKeymap(getKeymapById(state.keymapId));
   }
 });
+
+const documentSubscriptionKey = Symbol.for("lazylayout.viewport.documentSubscription");
+const browser = typeof window === "undefined" ? undefined
+  : window as Window & { [documentSubscriptionKey]?: () => void };
+browser?.[documentSubscriptionKey]?.();
+
+const detachDocumentSubscription = documentStore.subscribe(({ document }, previous) => {
+  const viewport = useViewportStore.getState();
+  const id = viewport.editingSceneId;
+  if (!id || !previous.document.scenes?.[id]) return;
+  const scene = document.scenes?.[id];
+  if (!scene) {
+    viewport.setEditingSceneId(null);
+    viewport.setSelection(EMPTY_SELECTION);
+    return;
+  }
+  if (scene.objects === previous.document.scenes[id].objects && document.objects === previous.document.objects) return;
+  const selected = viewport.selection.selected.filter((id) => document.objects?.[id] && scene.objects.includes(id));
+  if (selected.length !== viewport.selection.selected.length) {
+    const active = viewport.selection.active;
+    viewport.setSelection({ selected, active: active && selected.includes(active) ? active : selected[0] ?? null });
+  }
+});
+if (browser) browser[documentSubscriptionKey] = detachDocumentSubscription;
 
 // Test seam: with `window.__LL_TEST__` set before load, `window.__LL_VIEWPORT_STORE__` gives browser tests direct access
 if (typeof window !== "undefined") {

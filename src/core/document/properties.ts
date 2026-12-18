@@ -147,6 +147,9 @@ function resolveScope(scope: Scope): ArchetypeId[] {
 // Definitions
 // ---------------------------------------------------------------------------
 
+// Canvas-backed 3D scenes share the page layout box with DOM layers.
+const FRAME_BOX = only(...resolveScope(VISUAL), "scene3d");
+
 type Def = Omit<PropertyDefinition, "path" | "archetypes" | "interpolation"> & { scope: Scope };
 
 const num = (dflt: number, css: string | null, compositing: CompositingClass, scope: Scope, animatable = true): Def => ({
@@ -322,13 +325,13 @@ function fxSlotDefs(): Record<string, Def> {
 
 const DEFS = {
   // --- Geometry (Phase 42.3): layout, what the canvas edits -----------------
-  "frame.x": px(0, "left", "layout", VISUAL),
-  "frame.y": px(0, "top", "layout", VISUAL),
-  "frame.width": px(0, "width", "layout", VISUAL),
-  "frame.height": px(0, "height", "layout", VISUAL),
-  "frame.widthUnit": unitOf(VISUAL),
-  "frame.heightUnit": unitOf(VISUAL),
-  "frame.rotation": deg(0, "rotate", "layout", VISUAL),
+  "frame.x": px(0, "left", "layout", FRAME_BOX),
+  "frame.y": px(0, "top", "layout", FRAME_BOX),
+  "frame.width": px(0, "width", "layout", FRAME_BOX),
+  "frame.height": px(0, "height", "layout", FRAME_BOX),
+  "frame.widthUnit": unitOf(FRAME_BOX),
+  "frame.heightUnit": unitOf(FRAME_BOX),
+  "frame.rotation": deg(0, "rotate", "layout", FRAME_BOX),
   // Phase 28: a frame's ruler guides, as JSON text: [{"axis":"x"|"y","pos":px relative to the frame}]. Only top-level frames use it.
   "frame.guides": str("[]", null, "layout", only("container")),
   /** Layout grids shown over a frame (FigCraft port F6, `core/layout/layoutGrids.ts`): JSON; editor-only, never exported. */
@@ -352,7 +355,7 @@ const DEFS = {
   "boolean.operandOp": typed(oneOf(["", "union", "subtract", "intersect", "exclude"], "", null, "paint", only("rectangle", "ellipse", "polygon", "star", "svgPath", "container", "form"))),
   "sizing.horizontal": oneOf(["fixed", "hug", "fill"], "hug", null, "layout", VISUAL),
   "sizing.vertical": oneOf(["fixed", "hug", "fill"], "hug", null, "layout", VISUAL),
-  positioning: oneOf(["absolute", "flow"], "flow", "position", "layout", VISUAL),
+  positioning: oneOf(["absolute", "flow"], "flow", "position", "layout", FRAME_BOX),
 
   // --- Transform: motion offset on top of frame, GPU-only (CONVENTIONS §4.1) -
   "transform.x": px(0, "transform", "gpu", VISUAL),

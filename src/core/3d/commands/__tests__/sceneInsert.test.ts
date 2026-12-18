@@ -68,6 +68,7 @@ describe("Phase 3D-012: Scene Insert & Exit Commands", () => {
     assert.equal(getDocument().layers.root_frame.children.length, 1);
     historyCommands.undo();
     assert.equal(getDocument().layers[result.layerId], undefined);
+    assert.equal(useViewportStore.getState().editingSceneId, null);
   });
 
   it("insert3dScene creates scene, cube mesh, material, camera, light, and scene3d layer", () => {
