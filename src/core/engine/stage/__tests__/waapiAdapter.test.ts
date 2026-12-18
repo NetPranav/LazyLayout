@@ -100,6 +100,16 @@ describe("WaapiAdapter", () => {
     assert.ok(Math.abs((anim.valueAt("opacity") as number) - (expected["appearance.opacity"] as number)) < 0.005);
   });
 
+  it("bakes an animated blur as filter functions the browser can run", () => {
+    const { doc } = build([track("filter.blur", 12, 0, "linear")]);
+    const { adapter, element } = setup(doc);
+    adapter.seek(0);
+    const filters = element.animations[0].keyframes.map((k) => String(k.filter));
+    assert.equal(filters[0], "blur(12px)");
+    assert.equal(filters[filters.length - 1], "none");
+    assert.ok(filters.every((f) => f === "none" || /^blur\([\d.]+px\)$/.test(f)), filters.join(" | "));
+  });
+
   it("matches the kernel at five times for ten reference animations", () => {
     const refs: Array<[string, number, number, string]> = [
       ["appearance.opacity", 1, 0.2, "power1.inOut"],

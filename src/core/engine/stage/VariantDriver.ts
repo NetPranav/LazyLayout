@@ -127,7 +127,7 @@ export class VariantDriver {
     const from = this.displayed(id, base);
     const atRest = !run || run.mover.resting;
     const fromKey = !atRest ? null : run ? (run.target === 1 ? run.toKey : run.fromKey) : (before?.key ?? variantKey(variantValuesOf(doc, id)));
-    const mix = lookDifference(from, to, id);
+    const mix = lookDifference(from, to, id, lookOf(doc, id));
     if (mix.size === 0) {
       this.runs.delete(id);
       return;

@@ -111,20 +111,25 @@ const SKIP = /^(frame\.(x|y)$|positioning$|variantTrigger\.|transition\.)/;
 /**
  * The properties that differ between two looks, per layer, as `from` and `to`. A property only one side sets is
  * measured against its default; one with no default on the missing side is left to switch at once.
+ *
+ * `base` is the look the document gives, which shows through wherever nothing is listed. A property both looks agree on
+ * but the document doesn't is listed too (the same value on both sides), so it is held instead of falling back.
  */
-export function lookDifference(from: Look, to: Look, rootId: string): Map<string, { from: Record<string, PropValue>; to: Record<string, PropValue> }> {
+export function lookDifference(from: Look, to: Look, rootId: string, base?: Look): Map<string, { from: Record<string, PropValue>; to: Record<string, PropValue> }> {
   const out = new Map<string, { from: Record<string, PropValue>; to: Record<string, PropValue> }>();
   for (const [id, b] of to) {
     const a = from.get(id);
     if (!a) continue;
+    const own = base?.get(id);
     let entry: { from: Record<string, PropValue>; to: Record<string, PropValue> } | undefined;
     for (const path of new Set([...Object.keys(a), ...Object.keys(b)])) {
       if (id === rootId && SKIP.test(path)) continue;
-      if (same(a[path], b[path])) continue;
+      if (same(a[path], b[path]) && (!own || same(b[path], own[path]))) continue;
       const fallback = getPropertyDefinition(path)?.default as PropValue | undefined;
       const x = a[path] ?? fallback;
       const y = b[path] ?? fallback;
-      if (x === undefined || x === null || y === undefined || y === null || same(x, y)) continue;
+      if (x === undefined || x === null || y === undefined || y === null) continue;
+      if (same(x, y) && (!own || same(y, own[path] ?? fallback))) continue;
       entry ??= { from: {}, to: {} };
       entry.from[path] = x;
       entry.to[path] = y;

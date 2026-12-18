@@ -147,6 +147,7 @@ export function styleWrites(paths: Iterable<string>, resolved: ResolvedProps, la
       transformTouched = true;
       continue;
     }
+    if (path === "filter.blur") continue; // one function of `filter`, written with the rest of it below
     const def = getPropertyDefinition(path);
     if (!def?.css || resolved[path] === undefined) continue;
     const css = cssValue(def, resolved, resolved[path]);
@@ -184,7 +185,8 @@ export function styleWrites(paths: Iterable<string>, resolved: ResolvedProps, la
   }
   // The effect stack and motion blur (Phase 75): one `filter` made of the layer's own filters, the stack's functions in order and
   // the `url()`s of its SVG filters (which the engine keeps in the frame, see `fxFilters.ts`).
-  if (paths2.some((p) => isFxPath(p) || p === "fx.stack")) {
+  // A layer's plain blur is a length, so on its own it is one function of that same `filter`.
+  if (paths2.some((p) => isFxPath(p) || p === "fx.stack" || p === "filter.blur")) {
     out.filter = [...baseFilterFunctions(read, typeof layerId === "string" ? layerId : "", false), ...fxStyle(typeof layerId === "string" ? layerId : "", read, { svg: true }).functions].join(" ") || "none";
   }
   if (transformTouched) {
