@@ -15,8 +15,12 @@ A layer can go to another page when it is clicked. The move between the two page
 - A change of frame rate or length on the Motion timeline was not saved in the document.
 - Tailwind exports for React, Vue and Svelte did not build, and no Svelte export could be installed.
 - Pointer and scroll effects in an exported app stopped after going to another page and back.
+- 3D pages that turn and fade (a book, a flipping card) were drawn flat: in the exported site, and on the canvas while the timeline played.
+- Geist, Geist Mono and Cormorant Garamond were not loaded by the exported site. They are in the font list now, and the export says so when a font has no source.
+- Vue exports joined the lines of a text with line breaks. Svelte exports with a count-up did not build, nor did Next.js with Tailwind and a mask.
 
 #### Not done
 - A loading page is not shown between two pages in Preview.
 - A mask made of copies that react to the pointer is exported with the copies at rest.
 - Links in Preview work from the Design workspace.
+- In plain HTML, Firefox and Safari play a simple fade-in instead of the designed transition between pages. The React, Next.js, Vue and Svelte exports play it in all three browsers.
