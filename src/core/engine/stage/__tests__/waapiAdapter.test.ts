@@ -7,7 +7,7 @@ import { evaluate } from "../../../kernel/evaluate";
 import { StageAdapters } from "../StageAdapters";
 import { WaapiAdapter, type WaapiAnimation, type WaapiElement } from "../WaapiAdapter";
 import { canRunOnWaapi } from "../waapiEligibility";
-import { styleWrites } from "../styleWrites";
+import { fading3dLayerIds, styleWrites } from "../styleWrites";
 
 type Frame = Record<string, string | number>;
 
@@ -385,5 +385,13 @@ describe("WaapiAdapter inputs compared by value (performance, 2026-11-18)", () =
     adapter.setInputs({ scrollClipTime: {} } as never);
     adapter.seek(0.4);
     assert.equal(adapter.stats.samples, after, "no re-sample for equal inputs");
+  });
+
+  it("a fading layer that keeps 3D is the kernel's; a flat one, or one that only turns, is not", () => {
+    const doc = (property: string, custom: string) =>
+      ({ layers: { a: { properties: { "style.custom": custom } } }, clips: { c: { layerId: "a", enabled: true, tracks: [{ property }] } } }) as unknown as MotionDocument;
+    assert.deepEqual([...fading3dLayerIds(doc("appearance.opacity", "transform-style: preserve-3d"))], ["a"]);
+    assert.equal(fading3dLayerIds(doc("transform.rotate", "transform-style: preserve-3d")).size, 0);
+    assert.equal(fading3dLayerIds(doc("appearance.opacity", "")).size, 0);
   });
 });

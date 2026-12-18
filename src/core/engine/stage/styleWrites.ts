@@ -10,6 +10,7 @@ import { hasLinks, readLinks } from "../../links/linkModel";
 import { hasExpressions, readExpressions } from "../../expressions/exprModel";
 import { fxStyle, hasFx, isFxPath, type FxFilterSpec } from "../../render/fxStack";
 import { speedEffectsOn } from "../../kernel/speedEffects";
+import { CUSTOM_STYLE_PATH, customDeclaration } from "../../style/styleCode";
 import { followsPath } from "../../paths/pathFollow";
 
 /**
@@ -85,6 +86,20 @@ export function copiedLayerIds(doc: MotionDocument): Set<string> {
   for (const layer of Object.values(doc.layers)) {
     const p = layer.properties;
     if ((typeof p["repeat.count"] === "number" && p["repeat.count"] > 1) || (typeof p["clone.mode"] === "string" && p["clone.mode"] !== "off" && p["clone.mode"] !== "")) out.add(layer.id);
+  }
+  return out;
+}
+
+/**
+ * Layers that keep their children in 3D and fade: the browser draws one flat for as long as an animation runs on its opacity,
+ * even where that opacity is 1, so the kernel writes it. The export has the same rule (`export/site/timedMotion.ts`).
+ */
+export function fading3dLayerIds(doc: MotionDocument): Set<string> {
+  const out = new Set<string>();
+  for (const clip of Object.values(doc.clips)) {
+    const p = doc.layers[clip.layerId]?.properties;
+    if (!clip.enabled || !p || !clip.tracks.some((t) => t.property === "appearance.opacity" && !t.muted)) continue;
+    if (p["transform.style3d"] === "preserve3d" || customDeclaration(p[CUSTOM_STYLE_PATH], "transform-style") === "preserve-3d") out.add(clip.layerId);
   }
   return out;
 }

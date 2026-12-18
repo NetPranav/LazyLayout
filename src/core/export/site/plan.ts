@@ -553,7 +553,7 @@ function applyTailwind(trees: ENode[][] | ENode[], blocks: CssBlock[]): void {
   });
 }
 
-import { fontPlan, googleFontsUrl } from "../../fonts/families";
+import { fontPlan, googleFontsUrl, missingFamilies } from "../../fonts/families";
 import { EDITOR_ONLY_ATTRIBUTES } from "../../document/editorOnly";
 import { exportableDrivers, exportableEffectors, exportableProps, viewLayerIdsOf } from "../runtime/drivers";
 import { exportableScrollClips } from "../runtime/scrollClips";
@@ -577,6 +577,7 @@ function finishFonts(doc: MotionDocument, pages: PagePlan[], layers: Record<stri
     }
   }
   const plan = fontPlan(inPages, doc.assets);
+  for (const family of missingFamilies(inPages, plan)) warnings.push(`The font "${family}" is not in the export: visitors who don't have it see another font. Import its file, or choose a font from the list.`);
   for (const u of plan.uploads) {
     const family = assetFamily(u);
     if (family) {

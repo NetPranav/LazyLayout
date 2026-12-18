@@ -35,6 +35,7 @@ const f = (family: string, category: FontCategory, weights: readonly number[], v
 
 export const GOOGLE_FONTS: readonly CatalogFont[] = [
   f("Inter", "sans-serif", range(100, 900), true, [opsz(14, 32, 14)]),
+  f("Geist", "sans-serif", range(100, 900), true),
   f("Roboto", "sans-serif", W(100, 300, 400, 500, 700, 900)),
   f("Roboto Flex", "sans-serif", range(100, 1000), true, [wdth(25, 151), opsz(8, 144, 14), { tag: "slnt", name: "Slant", min: -10, max: 0, default: 0 }]),
   f("Open Sans", "sans-serif", range(300, 800), true, [wdth(75, 100)]),
@@ -67,6 +68,8 @@ export const GOOGLE_FONTS: readonly CatalogFont[] = [
   f("Libre Baskerville", "serif", W(400, 700)),
   f("Crimson Text", "serif", W(400, 600, 700)),
   f("EB Garamond", "serif", range(400, 800), true),
+  f("Cormorant Garamond", "serif", range(300, 700), true),
+  f("Geist Mono", "monospace", range(100, 900), true),
   f("Roboto Mono", "monospace", range(100, 700), true),
   f("JetBrains Mono", "monospace", range(100, 800), true),
   f("Fira Code", "monospace", range(300, 700), true),
