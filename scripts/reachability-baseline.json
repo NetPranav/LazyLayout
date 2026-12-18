@@ -81,6 +81,7 @@
     "src/core/nodescript/blueprintRuntime.ts",
     "src/core/nodescript/graphCommands.ts",
     "src/core/nodescript/index.ts",
+    "src/core/nodescript/interactionRuntime.ts",
     "src/core/physics2d/collidersAndBodies.ts",
     "src/core/physics2d/contactEvents.ts",
     "src/core/physics2d/jointsAndRopes.ts",
