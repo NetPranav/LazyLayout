@@ -19,6 +19,21 @@ import {
 import { NodeScriptParser } from "./Parser";
 import { NodeScriptSyntaxError } from "./types";
 import {
+  DATA_TYPES,
+  GRAPH_ACTIONS,
+  GRAPH_EVENTS,
+  GRAPH_FLOW,
+  GRAPH_PURE,
+  LAYER_PARAMS,
+  type NodeKind,
+} from "@/core/document/graph";
+import type { MotionDocument } from "@/core/document/schema";
+import {
+  defaultPinsForNode,
+  extractNlsSymbols,
+  validateInteractionGraphNls,
+} from "./graphSchemaAdapter";
+import {
   getAllRegisteredNodes,
   getNodeDefinition,
   NodeDefinition,
@@ -433,6 +448,310 @@ export class NodeScriptLanguageServer {
     }
 
     return null;
+  }
+
+  // --------------------------------------------------------------------------
+  // 4. InteractionGraph (.nls v2.0) Autocompletion & Validation
+  // --------------------------------------------------------------------------
+
+  public static getInteractionCompletions(
+    source: string,
+    pos: Position,
+    doc?: MotionDocument,
+  ): CompletionItem[] {
+    const lines = source.split(/\r?\n/);
+    const lineIndex = pos.line - 1;
+    if (lineIndex < 0 || lineIndex >= lines.length) return [];
+
+    const currentLine = lines[lineIndex];
+    const prefix = currentLine.substring(0, pos.column - 1);
+    const trimmedPrefix = prefix.trim();
+
+    // 1. Header #owner: <layerId|null>
+    const ownerMatch = /^#owner:\s*([A-Za-z0-9_-]*)$/.exec(prefix);
+    if (ownerMatch) {
+      const partial = ownerMatch[1].toLowerCase();
+      const items: CompletionItem[] = [
+        {
+          label: "null",
+          kind: "keyword",
+          detail: "Frame-wide graph (no owner layer)",
+          insertText: "null",
+        },
+      ];
+      if (doc) {
+        for (const layer of Object.values(doc.layers)) {
+          items.push({
+            label: layer.id,
+            kind: "variable",
+            detail: `${layer.name} (${layer.archetype})`,
+            documentation: `Layer "${layer.name}"`,
+            insertText: layer.id,
+          });
+        }
+      }
+      return partial
+        ? items.filter(
+            (i) =>
+              i.label.toLowerCase().includes(partial) ||
+              (i.detail?.toLowerCase().includes(partial) ?? false),
+          )
+        : items;
+    }
+
+    // 2. Node type completions: "node <id> : <Kind>.<Type>"
+    const nodeTypeMatch = /node\s+(?:"[^"]+"|[A-Za-z_][A-Za-z0-9_]*)\s*:\s*([A-Za-z_.]*)$/.exec(prefix);
+    if (nodeTypeMatch) {
+      const partial = nodeTypeMatch[1].toLowerCase();
+      const groups: { kind: NodeKind; prefix: string; types: readonly string[] }[] = [
+        { kind: "event", prefix: "Event", types: GRAPH_EVENTS },
+        { kind: "action", prefix: "Action", types: GRAPH_ACTIONS },
+        { kind: "flow", prefix: "Flow", types: GRAPH_FLOW },
+        { kind: "pure", prefix: "Pure", types: GRAPH_PURE },
+      ];
+      const items: CompletionItem[] = [];
+      for (const g of groups) {
+        for (const typeName of g.types) {
+          const qualified = `${g.prefix}.${typeName}`;
+          if (partial && !qualified.toLowerCase().startsWith(partial)) continue;
+          const pins = defaultPinsForNode(g.kind, typeName);
+          items.push({
+            label: qualified,
+            kind: "nodeType",
+            detail: `[${g.prefix}] ${pins.map((p) => p.id).join(", ")}`,
+            documentation: `${qualified} (${g.kind} node)`,
+            insertText: qualified,
+          });
+        }
+      }
+      return items;
+    }
+
+    // 3. Inside node params: "node <id> : <Kind>.<Type>(...)"
+    const nodeParamsMatch =
+      /node\s+(?:"[^"]+"|[A-Za-z_][A-Za-z0-9_]*)\s*:\s*(Event|Action|Flow|Pure)\.([A-Za-z_][A-Za-z0-9_]*)\(([^)]*)$/i.exec(
+        prefix,
+      );
+    if (nodeParamsMatch) {
+      const nodeType = nodeParamsMatch[2];
+      const paramChunk = nodeParamsMatch[3];
+      const symbols = extractNlsSymbols(source);
+
+      // Value position after "paramKey: "
+      const valueMatch = /(?:^|,)\s*([A-Za-z_][A-Za-z0-9_]*)\s*:\s*("?)([^",)]*)$/.exec(
+        paramChunk,
+      );
+      if (valueMatch) {
+        const paramKey = valueMatch[1];
+        const hasQuote = valueMatch[2] === '"';
+        const partial = valueMatch[3].toLowerCase();
+        const wrap = (val: string) => (hasQuote ? val : `"${val}"`);
+
+        if ((LAYER_PARAMS as readonly string[]).includes(paramKey)) {
+          const items: CompletionItem[] = [
+            {
+              label: "self",
+              kind: "keyword",
+              detail: "Owner layer of this graph",
+              insertText: wrap("self"),
+            },
+            {
+              label: "parent",
+              kind: "keyword",
+              detail: "Parent of owner layer",
+              insertText: wrap("parent"),
+            },
+          ];
+          if (doc) {
+            for (const layer of Object.values(doc.layers)) {
+              items.push({
+                label: layer.id,
+                kind: "variable",
+                detail: `${layer.name} (${layer.archetype})`,
+                documentation: `Layer "${layer.name}"`,
+                insertText: wrap(layer.id),
+              });
+            }
+          }
+          return partial
+            ? items.filter(
+                (i) =>
+                  i.label.toLowerCase().includes(partial) ||
+                  (i.detail?.toLowerCase().includes(partial) ?? false),
+              )
+            : items;
+        }
+
+        if (
+          paramKey === "name" &&
+          (nodeType === "VarChanged" || nodeType === "SetVar" || nodeType === "GetVar")
+        ) {
+          return symbols.variables
+            .filter((v) => !partial || v.name.toLowerCase().includes(partial))
+            .map((v) => ({
+              label: v.name,
+              kind: "variable",
+              detail: `Variable (${v.type})`,
+              insertText: wrap(v.name),
+            }));
+        }
+
+        if (paramKey === "name" && (nodeType === "Custom" || nodeType === "Emit")) {
+          return symbols.events
+            .filter((e) => !partial || e.toLowerCase().includes(partial))
+            .map((e) => ({
+              label: e,
+              kind: "keyword",
+              detail: "Custom Event",
+              insertText: wrap(e),
+            }));
+        }
+
+        if (paramKey === "clip" && doc) {
+          const clips = [
+            ...Object.values(doc.clips).map((c) => ({ id: c.id, label: c.name || c.id, kind: "Clip" })),
+            ...Object.values(doc.sequences).map((s) => ({ id: s.id, label: s.name || s.id, kind: "Sequence" })),
+          ];
+          return clips
+            .filter((c) => !partial || c.id.toLowerCase().includes(partial) || c.label.toLowerCase().includes(partial))
+            .map((c) => ({
+              label: c.id,
+              kind: "variable",
+              detail: `${c.kind}: ${c.label}`,
+              insertText: wrap(c.id),
+            }));
+        }
+
+        if (paramKey === "composition" && doc) {
+          return Object.values(doc.compositions)
+            .filter((c) => !partial || c.id.toLowerCase().includes(partial))
+            .map((c) => ({
+              label: c.id,
+              kind: "variable",
+              detail: `Composition (${c.kind})`,
+              insertText: wrap(c.id),
+            }));
+        }
+
+        return [];
+      }
+
+      // Parameter key completions
+      const keyPartialMatch = /(?:^|,)\s*([A-Za-z_0-9]*)$/.exec(paramChunk);
+      if (keyPartialMatch) {
+        const partial = keyPartialMatch[1].toLowerCase();
+        const commonKeys = ["target", "layer", "path", "value", "name", "seconds", "op", "state", "clip", "url"];
+        return commonKeys
+          .filter((k) => !partial || k.startsWith(partial))
+          .map((k) => ({
+            label: k,
+            kind: "keyword",
+            detail: "Node parameter",
+            insertText: `${k}: `,
+          }));
+      }
+      return [];
+    }
+
+    const symbols = extractNlsSymbols(source);
+
+    // 4. Wire target pin completions: "wire <src>.<srcPin> -> <tgt>."
+    const wireTargetPinMatch =
+      /wire\s+(?:"([^"]+)"|([A-Za-z_][A-Za-z0-9_]*))\.([A-Za-z_][A-Za-z0-9_]*)\s*->\s*(?:"([^"]+)"|([A-Za-z_][A-Za-z0-9_]*))\.([A-Za-z_0-9]*)$/.exec(
+        prefix,
+      );
+    if (wireTargetPinMatch) {
+      const tgtId = wireTargetPinMatch[4] ?? wireTargetPinMatch[5];
+      const partial = wireTargetPinMatch[6].toLowerCase();
+      const tgtNode = symbols.nodes.get(tgtId);
+      if (!tgtNode) return [];
+      return tgtNode.pins
+        .filter((p) => p.direction === "in" && (!partial || p.id.toLowerCase().startsWith(partial)))
+        .map((p) => ({
+          label: p.id,
+          kind: "pin",
+          detail: p.kind === "exec" ? "Input (exec)" : `Input (${p.dataType ?? "any"})`,
+          insertText: p.id,
+        }));
+    }
+
+    // 5. Wire target node completions: "wire <src>.<srcPin> -> "
+    const wireTargetNodeMatch =
+      /wire\s+(?:"([^"]+)"|([A-Za-z_][A-Za-z0-9_]*))\.([A-Za-z_][A-Za-z0-9_]*)\s*->\s*([A-Za-z_0-9"]*)$/.exec(
+        prefix,
+      );
+    if (wireTargetNodeMatch) {
+      const partial = wireTargetNodeMatch[4].replace(/^"/, "").toLowerCase();
+      return Array.from(symbols.nodes.entries())
+        .filter(([id]) => !partial || id.toLowerCase().includes(partial))
+        .map(([id, info]) => ({
+          label: id,
+          kind: "nodeAlias",
+          detail: `${info.kind}.${info.type}`,
+          insertText: id,
+        }));
+    }
+
+    // 6. Wire source pin completions: "wire <src>."
+    const wireSourcePinMatch =
+      /wire\s+(?:"([^"]+)"|([A-Za-z_][A-Za-z0-9_]*))\.([A-Za-z_0-9]*)$/.exec(prefix);
+    if (wireSourcePinMatch) {
+      const srcId = wireSourcePinMatch[1] ?? wireSourcePinMatch[2];
+      const partial = wireSourcePinMatch[3].toLowerCase();
+      const srcNode = symbols.nodes.get(srcId);
+      if (!srcNode) return [];
+      return srcNode.pins
+        .filter((p) => p.direction === "out" && (!partial || p.id.toLowerCase().startsWith(partial)))
+        .map((p) => ({
+          label: p.id,
+          kind: "pin",
+          detail: p.kind === "exec" ? "Output (exec)" : `Output (${p.dataType ?? "any"})`,
+          insertText: p.id,
+        }));
+    }
+
+    // 7. Variable type completions: "variable <name> : "
+    const varTypeMatch = /(?:variable|var)\s+[A-Za-z_][A-Za-z0-9_]*\s*:\s*([A-Za-z_]*)$/.exec(
+      prefix,
+    );
+    if (varTypeMatch) {
+      const partial = varTypeMatch[1].toLowerCase();
+      return DATA_TYPES.filter((t) => !partial || t.startsWith(partial)).map((t) => ({
+        label: t,
+        kind: "type",
+        detail: `InteractionGraph data type: ${t}`,
+        insertText: t,
+      }));
+    }
+
+    // 8. Top-level statement keywords
+    if (trimmedPrefix === "" || /^[A-Za-z]+$/.test(trimmedPrefix)) {
+      const partial = trimmedPrefix.toLowerCase();
+      const keywords = [
+        { label: "node", detail: "Declare an interaction node", insertText: "node " },
+        { label: "wire", detail: "Connect two node pins", insertText: "wire " },
+        { label: "variable", detail: "Declare a typed graph variable", insertText: "variable " },
+        { label: "event", detail: "Declare a custom event", insertText: "event " },
+        { label: "graph", detail: "Declare an interaction graph", insertText: "graph " },
+      ];
+      return keywords
+        .filter((k) => !partial || k.label.startsWith(partial))
+        .map((k) => ({
+          label: k.label,
+          kind: "keyword" as const,
+          detail: k.detail,
+          insertText: k.insertText,
+        }));
+    }
+
+    return [];
+  }
+
+  public static validateInteractionSource(
+    source: string,
+    doc?: MotionDocument,
+  ): readonly LanguageDiagnostic[] {
+    return validateInteractionGraphNls(source, doc);
   }
 
   // --------------------------------------------------------------------------
