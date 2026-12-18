@@ -94,7 +94,7 @@ export function useCanvasEngine(pageRef: RefObject<HTMLElement | null>): void {
     void loadMotion().catch(() => undefined);
     const mover = stageMover(kernelMover);
     const framesPreviewing = () => Object.keys(useFramePreviewStore.getState().previewing).length > 0;
-    const interactionsLive = () => useStateEditStore.getState().live || usePlaygroundStore.getState().open || framesPreviewing();
+    const interactionsLive = () => useCanvasViewStore.getState().mode === "preview" || useStateEditStore.getState().live || usePlaygroundStore.getState().open || framesPreviewing();
     const uninstall = installStageEngine(renderer, page && source ? {
       consumeClicks: source.consumeClicks,
       scroll: { host: pageScrollHost(page, getDocument), active: framesPreviewing },

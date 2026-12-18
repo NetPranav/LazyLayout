@@ -13,10 +13,13 @@ import { springAnim } from "@/editor/motion/ease";
 import { isMotionOff } from "@/editor/motion/reducedMotion";
 import { SyntaxHighlighter } from "@/editor/panels/code-view/SyntaxHighlighter";
 import { exportCurrentFile, exportRepoZip, npmInstallCommand } from "@/editor/panels/code-view/codeExport";
+import { effectiveStyling, useCodeExportConfigStore, type Styling, type Target } from "@/editor/panels/code-view/codeExportConfigStore";
+import { primaryEntryFile } from "@/editor/panels/code-view/siteExportAdapter";
 import { consoleStore } from "@/editor/panels/console/consoleStore";
+import { useExportUiStore } from "@/core/store/useExportUiStore";
 import { ExportFileTree } from "./ExportFileTree";
 import { formatBytes, useExportFiles } from "./exportFiles";
-import { useExportDialogStore, type ExportFormat } from "./useExportDialogStore";
+import { openExportDialog, useExportDialogStore, type ExportFormat } from "./useExportDialogStore";
 import "./export-dialog.css";
 
 const FORMAT_OPTIONS = [
@@ -25,8 +28,22 @@ const FORMAT_OPTIONS = [
   { value: "npm", label: "Copy npm install" },
 ] as const;
 
-const SETUP_OPTIONS = [{ value: "next", label: "Next.js (App Router)" }] as const;
-const STYLING_OPTIONS = [{ value: "css", label: "Plain CSS" }] as const;
+const SETUP_OPTIONS: Array<{ value: Target; label: string }> = [
+  { value: "next", label: "Next.js (App Router)" },
+  { value: "vite", label: "React (Vite)" },
+  { value: "vue", label: "Vue 3 (Vite)" },
+  { value: "svelte", label: "Svelte 5 (Vite)" },
+  { value: "html", label: "HTML & CSS" },
+];
+
+function stylingOptionsFor(target: Target): Array<{ value: Styling; label: string }> {
+  const scopedLabel = target === "vue" || target === "svelte" ? "Scoped CSS" : "CSS Modules";
+  return [
+    { value: "css", label: "Plain CSS" },
+    { value: "modules", label: scopedLabel },
+    { value: "tailwind", label: "Tailwind utilities" },
+  ];
+}
 
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -48,10 +65,16 @@ const ExportSheet: React.FC = () => {
   const setFormat = useExportDialogStore((s) => s.setFormat);
   const close = useExportDialogStore((s) => s.close);
 
-  const { files, tree } = useExportFiles(true);
+  const target = useCodeExportConfigStore((s) => s.target);
+  const styling = useCodeExportConfigStore((s) => s.styling);
+  const setTarget = useCodeExportConfigStore((s) => s.setTarget);
+  const setStyling = useCodeExportConfigStore((s) => s.setStyling);
+  const resolvedStyling = effectiveStyling(target, styling);
+
+  const { files, tree, warnings } = useExportFiles(true);
   const excludedSet = useMemo(() => new Set(excluded), [excluded]);
   const current = useMemo(
-    () => files.find((f) => f.path === selectedPath) ?? files.find((f) => /(^|\/)page\.tsx$/.test(f.path)) ?? files[0] ?? null,
+    () => files.find((f) => f.path === selectedPath) ?? primaryEntryFile(files),
     [files, selectedPath],
   );
   const included = useMemo(() => files.filter((f) => !excludedSet.has(f.path)), [files, excludedSet]);
@@ -171,28 +194,30 @@ const ExportSheet: React.FC = () => {
     if (phase !== "idle" || !canRun) return;
     setPhase("busy");
     later(() => {
-      try {
-        if (format === "zip") {
-          const name = exportRepoZip(new Set(included.map((f) => f.path)));
-          consoleStore.appendLog("info", "export", `${name} downloaded: ${included.length} files`);
-        } else if (format === "file" && current) {
-          const r = exportCurrentFile(current.path);
-          consoleStore.appendLog(r.ok ? "info" : "warn", "export", r.ok ? `Downloaded ${r.name}` : "No generated file to download");
-        } else {
-          const cmd = npmInstallCommand();
-          void navigator.clipboard
-            .writeText(cmd)
-            .then(() => consoleStore.appendLog("info", "export", `Copied: ${cmd}`))
-            .catch(() => consoleStore.appendLog("warn", "export", `Could not copy (clipboard blocked): ${cmd}`));
+      void (async () => {
+        try {
+          if (format === "zip") {
+            const name = await exportRepoZip(new Set(included.map((f) => f.path)));
+            consoleStore.appendLog("info", "export", `${name} downloaded: ${included.length} files`);
+          } else if (format === "file" && current) {
+            const r = exportCurrentFile(current.path);
+            consoleStore.appendLog(r.ok ? "info" : "warn", "export", r.ok ? `Downloaded ${r.name}` : "No generated file to download");
+          } else {
+            const cmd = npmInstallCommand();
+            void navigator.clipboard
+              .writeText(cmd)
+              .then(() => consoleStore.appendLog("info", "export", `Copied: ${cmd}`))
+              .catch(() => consoleStore.appendLog("warn", "export", `Could not copy (clipboard blocked): ${cmd}`));
+          }
+        } catch (err) {
+          consoleStore.appendLog("error", "export", `Export failed: ${err instanceof Error ? err.message : String(err)}`);
         }
-      } catch (err) {
-        consoleStore.appendLog("error", "export", `Export failed: ${err instanceof Error ? err.message : String(err)}`);
-      }
-      setPhase("done");
-      later(() => {
-        setPhase("idle");
-        if (document.activeElement === document.body) sheetRef.current?.focus({ preventScroll: true });
-      }, 1800);
+        setPhase("done");
+        later(() => {
+          setPhase("idle");
+          if (document.activeElement === document.body) sheetRef.current?.focus({ preventScroll: true });
+        }, 1800);
+      })();
     }, 450);
   };
 
@@ -248,10 +273,41 @@ const ExportSheet: React.FC = () => {
               <div className="ll:flex ll:flex-col ll:gap-2 ll:p-3 ll:border-t ll:border-border ll:shrink-0">
                 <div className="ll:flex ll:items-center ll:justify-between ll:gap-2 ll:text-small ll:text-muted">
                   <span>Setup</span>
-                  <span>Soon</span>
+                  {target === "html" && <span>Plain CSS</span>}
                 </div>
-                <Select options={SETUP_OPTIONS} value="next" disabled size="sm" aria-label="Framework" className="ll:w-full" />
-                <Select options={STYLING_OPTIONS} value="css" disabled size="sm" aria-label="Styling" className="ll:w-full" />
+                <Select
+                  options={SETUP_OPTIONS}
+                  value={target}
+                  onChange={(next) => {
+                    setTarget(next as Target);
+                    if (excluded.length > 0) setIncluded(excluded, true);
+                  }}
+                  size="sm"
+                  aria-label="Framework"
+                  className="ll:w-full"
+                />
+                <Select
+                  options={stylingOptionsFor(target)}
+                  value={resolvedStyling}
+                  disabled={target === "html"}
+                  onChange={(next) => {
+                    setStyling(next as Styling);
+                    if (excluded.length > 0) setIncluded(excluded, true);
+                  }}
+                  size="sm"
+                  aria-label="Styling"
+                  className="ll:w-full"
+                />
+                {warnings.length > 0 && (
+                  <ul
+                    aria-label="Export notes"
+                    className="ll:m-0 ll:pl-4 ll:flex ll:flex-col ll:gap-1 ll:text-micro ll:text-muted"
+                  >
+                    {warnings.slice(0, 3).map((w) => (
+                      <li key={w}>{w}</li>
+                    ))}
+                  </ul>
+                )}
               </div>
             </div>
 
@@ -330,6 +386,14 @@ const ExportSheet: React.FC = () => {
 export const ExportDialog: React.FC = () => {
   const mounted = useMounted();
   const open = useExportDialogStore((s) => s.open);
+  const legacyOpen = useExportUiStore((s) => s.isOpen);
+
+  useEffect(() => {
+    if (!legacyOpen) return;
+    useExportUiStore.getState().close();
+    openExportDialog();
+  }, [legacyOpen]);
+
   if (!mounted || !open) return null;
   return createPortal(<ExportSheet />, document.body);
 };

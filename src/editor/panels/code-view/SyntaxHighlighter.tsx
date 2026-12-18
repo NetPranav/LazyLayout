@@ -3,14 +3,16 @@
 import React, { useMemo, useRef, useEffect, useCallback } from "react";
 import { ChevronRight } from "lucide-react";
 import { Icon } from "@/editor/components/Icon";
-import type { EmittedLine } from "./codeGenerator";
+import type { EmittedLine } from "./codeDiff";
 
 export interface SyntaxHighlighterProps {
   code?: string;
   lines?: EmittedLine[];
-  language?: "tsx" | "typescript" | "javascript" | "css" | "prisma" | "markdown" | "json" | "html" | "vue";
+  language?: "tsx" | "typescript" | "javascript" | "css" | "prisma" | "markdown" | "json" | "html" | "vue" | "svelte";
   highlightedLine?: number | null;
   highlightedRanges?: Array<[number, number]>;
+  /** Changes when the highlighted range must be scrolled to again although it starts on the same line. */
+  revealKey?: string;
   changedLines?: Record<number, [number, number]> | null;
   searchQuery?: string;
   onLineClick?: (lineIndex: number, lineText: string, ref?: string | null) => void;
@@ -25,7 +27,7 @@ export interface SyntaxHighlighterProps {
 }
 
 const KWR =
-  /^(?:import|from|export|default|const|let|function|return|type|new|if|else|async|await|as|true|false|null|undefined|withDefaults|defineProps|onMounted|onBeforeUnmount|useEffect|useRef|scoped|setup)$/;
+  /^(?:import|from|export|default|const|let|function|return|type|interface|new|if|else|async|await|as|true|false|null|undefined|withDefaults|defineProps|onMounted|onBeforeUnmount|watchEffect|computed|ref|mount|\$props|\$state|\$derived|\$effect|useEffect|useRef|scoped|setup)$/;
 const TOKR =
   /(\/\/.*$|\/\*.*?\*\/|<!--.*?-->)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`)|(<\/?)([A-Za-z][\w.:-]*)|([A-Za-z_:@][\w:.@-]*)(?==["{])|([A-Za-z_$][\w$]*)|(-?\d+(?:\.\d+)?)|(=>|[{}()[\];,<>=:/.?!&|+*-]+)/g;
 const CSSR =
@@ -184,6 +186,7 @@ export const SyntaxHighlighter: React.FC<SyntaxHighlighterProps> = ({
   language = "tsx",
   highlightedLine,
   highlightedRanges = [],
+  revealKey,
   changedLines,
   searchQuery,
   onLineClick,
@@ -261,7 +264,7 @@ export const SyntaxHighlighter: React.FC<SyntaxHighlighterProps> = ({
     if (top < el.scrollTop || top > el.scrollTop + el.clientHeight - row.offsetHeight * 3) {
       el.scrollTo({ top: Math.max(0, top - row.offsetHeight * 2), behavior: "smooth" });
     }
-  }, [selStart, scrollRef]);
+  }, [selStart, revealKey, scrollRef]);
 
   // Render tokens for a line, supporting flash diff highlight and search match highlights
   const renderLineTokens = (text: string, lineIdx: number, lang: string) => {

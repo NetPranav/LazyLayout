@@ -30,7 +30,7 @@ import {
 import { transport, transportStore } from "@/core/time/transport";
 import { isTextEditingTarget, normalizeShortcut } from "@/core/commands/normalize";
 import { getAllCommands, getContextKeys } from "@/core/commands";
-import { useExportUiStore } from "@/core/store/useExportUiStore";
+import { openExportDialog } from "@/editor/shell/export-dialog";
 import { useAgentUiStore } from "@/core/store/useAgentUiStore";
 import { listFrames } from "@/core/frames/frames";
 import { motionActions, useMotionModel } from "@/editor/motion-model";
@@ -592,7 +592,7 @@ export function useEditorActions(
           break;
         }
         case "file.exportCode": {
-          useExportUiStore.getState().open();
+          openExportDialog();
           break;
         }
         case "file.exportHtmlMotion": {

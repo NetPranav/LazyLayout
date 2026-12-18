@@ -69,9 +69,11 @@ jobs:
 
   # ROADMAP Phase 4.1 — the Phase 3 and Phase 4 browser gates, in CI, on
   # every push/PR, on Chromium, Firefox and WebKit (playwright.config.ts).
-  # Run in parallel across browsers to reduce wall-clock execution time.
+  # Run in parallel across browsers to reduce wall-clock execution time, and in
+  # four shards per browser: one job per browser no longer finished inside the
+  # 60-minute limit (627 tests on one worker, cancelled on main in November).
   e2e-matrix:
-    name: Browser E2E (${{ matrix.browser }})
+    name: Browser E2E (${{ matrix.browser }} ${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -81,6 +83,7 @@ jobs:
           - chromium
           - firefox
           - webkit
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
 
@@ -101,14 +104,14 @@ jobs:
       - name: Install Playwright browser (${{ matrix.browser }})
         run: npx playwright install --with-deps ${{ matrix.browser }}
 
-      - name: Browser E2E (${{ matrix.browser }})
-        run: npx playwright test --project=${{ matrix.browser }}
+      - name: Browser E2E (${{ matrix.browser }} ${{ matrix.shard }}/4)
+        run: npx playwright test --project=${{ matrix.browser }} --shard=${{ matrix.shard }}/4
 
-      - name: Upload Playwright report (${{ matrix.browser }})
+      - name: Upload Playwright report (${{ matrix.browser }} ${{ matrix.shard }}/4)
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report-${{ matrix.browser }}
+          name: playwright-report-${{ matrix.browser }}-${{ matrix.shard }}
           path: playwright-report/
           retention-days: 14
 

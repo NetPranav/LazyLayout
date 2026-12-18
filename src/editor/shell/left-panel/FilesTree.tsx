@@ -42,7 +42,7 @@ function getFileIcon(name: string, isFolder: boolean): React.ReactNode {
   if (isFolder) {
     return <Icon icon={Folder} size={16} />;
   }
-  if (/\.(tsx|jsx|ts|js)$/.test(name)) {
+  if (/\.(tsx|jsx|ts|js|mjs|cjs|html?|vue|svelte)$/.test(name)) {
     return <Icon icon={Code} size={16} />;
   }
   if (/\.css$/.test(name)) {
@@ -90,10 +90,11 @@ export const FilesTree: React.FC<FilesTreeProps> = ({
   const realFiles = useMemo(() => compiledFilesToTree(compiled.files), [compiled.files]);
   const [collapsedDirs, setCollapsedDirs] = useState<string[]>([]);
   const files = real ? realFiles : propFiles;
-  const selectedIds = useMemo(
-    () => (real ? (activeFileId ? [activeFileId] : [compiled.files[0].id]) : propSelectedIds),
-    [real, activeFileId, compiled.files, propSelectedIds],
-  );
+  const selectedIds = useMemo(() => {
+    if (!real) return propSelectedIds;
+    if (activeFileId && compiled.files.some((f) => f.id === activeFileId)) return [activeFileId];
+    return compiled.files[0] ? [compiled.files[0].id] : [];
+  }, [real, activeFileId, compiled.files, propSelectedIds]);
   const expandedIds = useMemo(
     () => (real ? allFolderIds(realFiles).filter((id) => !collapsedDirs.includes(id)) : propExpandedIds),
     [real, realFiles, collapsedDirs, propExpandedIds],

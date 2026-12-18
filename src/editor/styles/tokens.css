@@ -2113,6 +2113,13 @@ svg {
 }
 
 /* Resizer handle for right side panel (6px hit area on left inner edge) */
+/* A row's drag grip hangs in the panel's left padding, under the resize strip: it stays above, or a press on it
+   resizes the panel instead of reordering the row. */
+.ll-grip {
+  position: relative;
+  z-index: 11;
+}
+
 .ll-shell-rsplit {
   position: absolute;
   top: 0;

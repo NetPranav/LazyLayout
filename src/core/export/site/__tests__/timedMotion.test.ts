@@ -39,7 +39,7 @@ function project(clip: Clip) {
 }
 
 describe("timed motion in Export Site", () => {
-  for (const [target, styling] of [["html", "css"], ["vite", "modules"], ["next", "tailwind"]] as const) {
+  for (const [target, styling] of [["html", "css"], ["vite", "modules"], ["next", "tailwind"], ["vue", "css"], ["vue", "modules"], ["svelte", "modules"], ["svelte", "tailwind"]] as const) {
     it(`ships motion, delay and a reduced-motion-safe resting pose for ${target} and ${styling}`, async () => {
       const site = await buildSiteExport(project(entrance), { target, styling });
       const css = site.files.filter((file) => file.path.endsWith(".css")).map((file) => file.content).join("\n");
@@ -48,7 +48,7 @@ describe("timed motion in Export Site", () => {
       assert.match(css, /100% \{ opacity: 1; filter: blur\(0px\); transform: none; \}/);
       assert.match(css, /@media \(prefers-reduced-motion: no-preference\)/);
       assert.match(css, /animation: ll-motion-1 1s linear 0.5s 1 normal backwards/);
-      assert.ok(site.files.some((file) => /\.(html|tsx)$/.test(file.path) && String(file.content).includes('data-ll-motion="1"')));
+      assert.ok(site.files.some((file) => /\.(html|tsx|vue|svelte)$/.test(file.path) && String(file.content).includes('data-ll-motion="1"')));
       assert.ok(site.files.every((file) => !file.path.endsWith("lazylayout-motion.js")));
       assert.deepEqual(site.warnings, []);
       assert.match(exportLayerCode(project(entrance), hero.id)?.css ?? "", /@keyframes ll-motion-1/);

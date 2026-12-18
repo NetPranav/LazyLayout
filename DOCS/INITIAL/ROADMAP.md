@@ -220,6 +220,7 @@ One line per change, newest first: the date, what moved in, what moved out, and 
 
 | Date | Change | Decided by |
 |---|---|---|
+| 2026-12-08 | **All of R0 is built by Lane A**, including the packages that sit in Lane B's phase range (R0.3 – R0.5: Phases 64–77 and 81). No phase moves in or out of the release. | Owner |
 | 2026-11-15 | **Lane G opened by the owner:** Stage 7, AI & agents (Phases 241–250, R2/L8), starts Phase 241 now alongside active R0 (owner exception to Law 21, `Needs: 13, 50` already ✅ on `main`). | Owner |
 | 2026-11-14 | **Lane C opened by the owner:** Stage 3, Design depth (Phases 103–131, theme L5), is built now by a third lane, beside the active release. It is the one exception to Law 21; 3D (R3, R4) stays after the beta. | Owner |
 | 2026-11-14 | v5 written. The watch page gate (D21) no longer needs corner pin and tracking (D16, D17): the page does not use them. The Needs lines of Phases 93, 94, 95, 101, 241 and 259 now name real dependencies. | Proposed in the v5 PR; the owner decides by merging it |
@@ -381,12 +382,12 @@ One row per phase, in catalogue order. **The order of work is the release plan i
 | 86 | Motion along paths & SVG filters | 85 | v3 16.3 (motion path), 16.4 | 2 | 🚧 |
 | 87 | Motion engine adapter | 86 | v3 15 | 2 | 🚧 |
 | 88 | Motion per breakpoint | 43, 87 | v3 50.3 (motion half) | 2 | 🚧 |
-| 89 | Page transitions | 88 | v3 77.3 | 2 | 📋 |
-| 90 | Animation Playground | 89 | v3 24.0–24.3, 24.5 | 2 | 📋 |
-| 91 | Motion library infrastructure | 90 | v3 25.1, 25.2, 21.3, 22.4 | 2 | 📋 |
-| 92 | Library: text, SVG & component motion | 91 | v3 25.3 (waves 1, 3, 4) | 2 | 📋 |
+| 89 | Page transitions | 88 | v3 77.3 | 2 | 🚧 |
+| 90 | Animation Playground | 89 | v3 24.0–24.3, 24.5 | 2 | 🚧 |
+| 91 | Motion library infrastructure | 90 | v3 25.1, 25.2, 21.3, 22.4 | 2 | 🚧 |
+| 92 | Library: text, SVG & component motion | 91 | v3 25.3 (waves 1, 3, 4) | 2 | 🚧 |
 | 93 | Reduced motion & accessibility rules | 79, 82, 84 | v3 29.1, 29.3, 11.4 | 2 | 🚧 |
-| 94 | Motion export architecture | 49, 68 | v3 27.1 | 2 | 📋 |
+| 94 | Motion export architecture | 49, 68 | v3 27.1 | 2 | 🚧 |
 | 95 | Motion export: React, Next & Vite | 80, 82, 84, 93, 94 | v3 27.2, 27.3, 29.2 | 2 | 📋 |
 | 96 | Export matrix in CI | 95 | v3 27.4 | 2 | 📋 |
 | 97 | More export targets | 96 | v3 28 | 2 | 📋 |
@@ -2365,33 +2366,33 @@ The Phase 49 export spec, text-on-path and icons-and-photos still pass.
 | D1 | Make every Design control work | the owner's Lane A test file (LA-001 – LA-035) | — | A | ✅ |
 | D2 | Control coverage test | new | D1 | A | ✅ |
 | | **Wave 1 · Freedom & relationships** |||||
-| D3 | Style code: write any CSS for a layer | new | D2 | A | 📋 |
-| D4 | Drivers: scroll, pointer, speed and time for any property | ROADMAP_3D 3D-044 – 3D-047, 3D-197 (Main 132 – 138) | D2 | A | 📋 |
-| D5 | Parenting, pick-whip & expressions in the new editor | wiring Main 73, 76, 77 (Lane B's engine, merged) | D2 | A | 📋 |
-| D6 | Follow, pins & helpers | Main 152 | D5 | A | 📋 |
-| D7 | Connect anything | Main 141 | D4, D5 | A | 📋 |
+| D3 | Style code: write any CSS for a layer | new | D2 | A | 🚧 |
+| D4 | Drivers: scroll, pointer, speed and time for any property | ROADMAP_3D 3D-044 – 3D-047, 3D-197 (Main 132 – 138) | D2 | A | 🚧 |
+| D5 | Parenting, pick-whip & expressions in the new editor | wiring Main 73, 76, 77 (Lane B's engine, merged) | D2 | A | 🚧 |
+| D6 | Follow, pins & helpers | Main 152 | D5 | A | 🚧 |
+| D7 | Connect anything | Main 141 | D4, D5 | A | 🚧 |
 | | **Wave 2 · Repeat** |||||
-| D8 | Repeater | Main 110 (the repeat part) | D2 | A | 📋 |
-| D9 | Cloner: grid, radial, line, path, fill | Main 154 | D8 | A | 📋 |
-| D10 | Fields & effectors | Main 157 | D9, D4 | A | 📋 |
+| D8 | Repeater | Main 110 (the repeat part) | D2 | A | 🚧 |
+| D9 | Cloner: grid, radial, line, path, fill | Main 154 | D8 | A | 🚧 |
+| D10 | Fields & effectors | Main 157 | D9, D4 | A | 🚧 |
 | | **Wave 3 · Scroll & choreography** |||||
-| D11 | Scroll scenes: pin, scrub, snap | Main 81, 82 | D4 | A | 📋 |
-| D12 | Split text & text motion | Main 83, 84 | D2 | A | 📋 |
-| D13 | Scroll-scrubbed image sequences & video | Main 188 | D11 | A | 📋 |
-| D14 | Smooth scroll & depth parallax | Main 189, 190 | D11, D4 | A | 📋 |
-| D15 | States: hover, press, focus choreography | Main 78 | D2 | A | 📋 |
+| D11 | Scroll scenes: pin, scrub, snap | Main 81, 82 | D4 | A | 🚧 |
+| D12 | Split text & text motion | Main 83, 84 | D2 | A | 🚧 |
+| D13 | Scroll-scrubbed image sequences & video | Main 188 | D11 | A | 🚧 |
+| D14 | Smooth scroll & depth parallax | Main 189, 190 | D11, D4 | A | 🚧 |
+| D15 | States: hover, press, focus choreography | Main 78 | D2 | A | 🚧 |
 | | **Wave 4 · Tracking & speed** |||||
-| D16 | Corner pin & perspective placement | ROADMAP_3D 3D-204 | D2 | A | 📋 |
-| D17 | Tracking & parent to track | ROADMAP_3D 3D-205, 3D-206 (needs Main 99, video layers: taken over by Lane A on 2026-11-14) | D16, D5 | A | 📋 |
-| D18 | Speed effects | Main 144 | D4 | A | 📋 |
+| D16 | Corner pin & perspective placement | ROADMAP_3D 3D-204 | D2 | A | 🚧 |
+| D17 | Tracking & parent to track | ROADMAP_3D 3D-205, 3D-206 (needs Main 99, video layers: taken over by Lane A on 2026-11-14) | D16, D5 | A | 🚧 |
+| D18 | Speed effects | Main 144 | D4 | A | 🚧 |
 | | **Wave 5 · 3D parts** |||||
 | D19 | 3D model parts & explode | new (uses ROADMAP_3D 3D-158 import, 3D-033 materials, 3D-037 lights) | D4, 3D-158, 3D-033, 3D-037 | A | 📋 |
 | D20 | Labels that follow 3D parts | new | D19, D6 | A | 📋 |
 | | **Gate** |||||
 | D21 | Gate: the watch page | new | D1 – D15, D18 – D20 | A | 📋 |
-| D22 | Variables, tokens & styles manager in the new editor | Main 45, 47 (core exists; no panel) | D1 | A | 📋 |
-| D23 | Variants & instances in the new editor | Main 46, 47 (core exists; authoring UI missing) | D1 | A | 📋 |
-| D24 | Open and save a project file from the new editor | Main 3, 36 (core exists; no UI) | D1 | A | 📋 |
+| D22 | Variables, tokens & styles manager in the new editor | Main 45, 47 (core exists; no panel) | D1 | A | 🚧 |
+| D23 | Variants & instances in the new editor | Main 46, 47 (core exists; authoring UI missing) | D1 | A | 🚧 |
+| D24 | Open and save a project file from the new editor | Main 3, 36 (core exists; no UI) | D1 | A | 🚧 |
 
 ## Wave 0 · Make it work
 
@@ -2419,7 +2420,7 @@ The Phase 49 export spec, text-on-path and icons-and-photos still pass.
 ## Wave 1 · Freedom & relationships
 
 ### Phase D3 · Style code: write any CSS for a layer
-**Needs:** D2 · **Was:** new · **Lane:** A · **Status:** 📋
+**Needs:** D2 · **Was:** new · **Lane:** A · **Status:** 🚧
 - [ ] A **Style code** box per layer (and per state and breakpoint): write declarations as in a stylesheet. Known properties become the normal controls, both ways; unknown ones are kept as custom, validated, and exported as written. CSS variables, `calc()`, autocomplete, inline errors.
 - [ ] Safe: no selectors that leak out of the layer, no script, sanitised like code components (Main 195).
 
@@ -2429,7 +2430,7 @@ The Phase 49 export spec, text-on-path and icons-and-photos still pass.
 **Status check (2026-11-14), 🚧:** built: `src/core/style/styleCode.ts` (parse, validate, split into controls and custom, compose, patch), the `style.custom` property, the canvas and export drawing it (`layerBoxStyle`), the **Style code** section in the Design panel, and **autocomplete** (`cssSuggest.ts`: property names, and values for properties with known options; choosing one does not apply half-typed text). Verified: a 50-declaration round trip, unknown declarations kept unchanged on the canvas and in the export, hostile ones refused with a line and a message (31 unit tests, 5 Chromium tests in `tests/e2e/style-code.spec.ts`). The Done-when is met. **Still to build:** Style code per **state**: the new editor's States panel is a static prototype not yet connected to the document's states (those are Lane B's Phase 78, D15), so a per-state box has nothing to write to yet; per-breakpoint goes through the normal writer but is not tested; `calc()` and CSS variables are accepted and kept but have no helper UI. D3 turns ✅ when per-state is done and it is on `main`.
 
 ### Phase D4 · Drivers: scroll, pointer, speed and time for any property
-**Needs:** D2 · **Was:** ROADMAP_3D 3D-044 – 3D-047, 3D-197 (Main 132 – 138) · **Lane:** A · **Status:** 📋
+**Needs:** D2 · **Was:** ROADMAP_3D 3D-044 – 3D-047, 3D-197 (Main 132 – 138) · **Lane:** A · **Status:** 🚧
 - [ ] Built here first, for 2D and 3D: the input bus, the signal catalogue (scroll progress of a section, the pointer anywhere on the page, velocity, time, visibility, tilt), input tapes for tests, and the bindings runtime.
 - [ ] Shaping: range, smoothing, spring, invert.
 
@@ -2439,7 +2440,7 @@ The Phase 49 export spec, text-on-path and icons-and-photos still pass.
 **Status check (2026-11-14), 🚧:** **working end to end for the pointer, scroll and time, in the editor and in the plain HTML export.** Built: the engine (`src/core/bindings/`: evaluator with every operator in the spec's catalogue except `trail`; runtime with guards, blending, range clamps and the `SIG_LAYOUT` refusal; input tapes with a seeded autopilot pointer; the input bus), add/update/enable/remove commands and the **typed commands** `layer.addDriver`, `layer.removeDriver`, `layer.setDriverEnabled` (palette, shortcuts and the agent bridge reach them; a driver is written in the binding grammar), the kernel taking `inputs.bound` (so `evaluate` stays pure), the stage engine's `BindingDriver` (idle, so free, when no driver is on; bound layers stay on the kernel adapter), a pointer **and scroll** source on the new canvas (a previewed frame's own scroll; the engine runs while a frame previews), and the **Driven by** section. **The export** (`src/core/export/runtime/drivers.ts`): a standalone readable script with only the operators the project uses, no imports, honouring reduced motion; layers it moves carry `data-ll`; it applies results with CSS `translate`, `rotate`, `scale` and `opacity`, which compose with the layer's own transform. Verified: 79 unit tests, **parity: 20 drivers over 6 s at 60 fps, every frame equal to the editor's evaluator to 1e-9, and the export's input bus equal to the editor's on every signal it serves**, and Chromium tests (`tests/e2e/drivers.spec.ts`, 11 tests): the real mouse moves a layer in the editor and in an exported page opened from disk, scroll turns a layer 0° to 90° in a previewed frame, reduced motion keeps the export still, a project with no drivers exports no script. **`view(layer)`** (how far a section has scrolled through the screen, and how much of it shows) is served in the editor and in the export, chosen in Driven by as **Section in view**, with hand-computed tests at six scroll positions, export parity (22 drivers) and a Chromium test that a layer turns with a real section's position in the editor and in an exported page. **Also served, in the editor and in the export (hand-computed bus tests, export parity over 27 drivers, and a Chromium test that a layer grows under the pointer in the editor and in an exported page): `pointer.inside(layer)`, `hover(layer)` and `press(layer)` (eased over 80 ms), and `proximity(layer)` (distance to the edge, or the centre); chosen in Driven by as **Pointer over a layer** and **Distance to a layer**.** **CSS variable targets** (`hero.cssvar.glow` sets `--glow` on the layer) work in the editor (a writer that takes the variable off again when the driver or Motion stops) and in the export (parity-tested over 181 frames, priority included; a Chromium test follows the pointer in both). **Still to build:** (1) signals `device` (tilt), `audio` and `focus` (they read 0, and the panel flags them); (2) the export carries property drivers on one layer with blends add and multiply, for X, Y, rotation, scale and opacity, for the **plain HTML target**, and as the same script in `public/` linked from `index.html` (Vite) or the root layout (Next.js), **written and tested as files and tags but not run in a Vite or Next build here**; other targets, other blends, guards, `spring` shaping of other types such as `curve`, `threshold`, `toggle`, `select` and the other target kinds (CSS variables, uniforms, parameters, group and tag targets) are skipped **with a warning that names each**; (3) the menu is a section for the selected layer with five properties, not yet a menu on every property (that is D7).
 
 ### Phase D5 · Parenting, pick-whip & expressions in the new editor
-**Needs:** D2 · **Was:** wiring Main 73, 76, 77 (Lane B's engine, merged) · **Lane:** A · **Status:** 📋
+**Needs:** D2 · **Was:** wiring Main 73, 76, 77 (Lane B's engine, merged) · **Lane:** A · **Status:** 🚧
 - [ ] Parent any layer to another, including helper (null) layers; drag the pick-whip from one property to another; type an expression. Lane A wires the UI on Lane B's engine, as the wire-53–71 PRs did.
 
 **You'll see:** link a ring's rotation to the watch's at × −1 and it turns the other way.
@@ -2448,7 +2449,7 @@ The Phase 49 export spec, text-on-path and icons-and-photos still pass.
 **Status check (2026-11-14), 🚧:** the new editor reaches Lane B's engine through a **Parent & links** section (`ParentLinksSection.tsx`): a Parent picker (helpers included; the current parent stays in the list), a link form (property, layer, its property, a map, **Opposite** in one click, and **Pick on canvas**) that runs `layer.setLink`, an expression box that runs `layer.setExpression`, a list of both with remove, a **Helper layer** toggle, and the engine's own refusals shown (`[LINK_CYCLE]`, a bad expression with its position). Verified in Chromium (`tests/e2e/parent-links.spec.ts`): a ring linked to a watch turned by an expression turns the other way (-60 against +60 at 1.5 s); a cycle is refused with a message; a bad expression says why; parenting keeps the layer where it is, and so does clearing the parent. Lane B's engine tests still pass. **The export (plain HTML target) now carries links and expressions** (`src/core/export/runtime/drivers.ts`): the page script embeds the core's own expression evaluator (generated from `src/core/expressions` by `npm run build:export-runtime`, with a test that fails if it is stale), ships each expression as its parsed tree, and works values out the way the kernel does (a link carries what it reads through its map, an expression sees that as `value`, `ref` and `refAtTime` read other layers, a cycle stops at the property's own value). **Verified: 20 links and expressions on 18 properties, every value at 61 time steps equal to the kernel's to 1e-9; the same combined with drivers over 181 frames; the generated evaluator equals the core's on 17 expressions x 41 contexts; and an exported page, opened from disk, turns the watch and the ring the opposite way (reduced motion: as designed).** The Done-when is met for the five exportable properties. **Not done:** (1) a true **drag** (this is click-to-pick and a form); (2) five properties are offered (X, Y, rotation, scale, opacity, as motion offsets, not the design values the inspector fields write); (3) **curve** link maps, links and expressions on other properties, and layers also animated by a clip (the export names each, with a warning); (4) creating a helper (null) layer from the new editor, as opposed to making an existing one a helper.
 
 ### Phase D6 · Follow, pins & helpers
-**Needs:** D5 · **Was:** Main 152 · **Lane:** A · **Status:** 📋
+**Needs:** D5 · **Was:** Main 152 · **Lane:** A · **Status:** 🚧
 - [ ] Follow a layer or a point with offset, delay and smoothing; look-at; **pin to a point on an image**, so a label moves and scales with the image.
 
 **You'll see:** a label stays on the watch's crown while the image zooms.
@@ -2457,7 +2458,7 @@ The Phase 49 export spec, text-on-path and icons-and-photos still pass.
 **Status check (2026-11-14), 🚧:** built on D4 and D5. **Pins:** a label parented to an image where it sits stays on that point: `src/core/kernel/__tests__/pinThroughTransforms.test.ts` checks 10 transforms (moves, rotations, scales, skews, three origins) to within 0.5 px, plus a control that a label 10 px off is caught. This is the Done-when. **Follow:** `src/core/bindings/follow.ts` builds the two drivers (X and Y) from the layer's measured box: a pin (the nine preset points), a lag, an offset; the **Follow** form in Driven by makes them as one undo step, and replaces them as one. **It works on a turned and scaled layer**: the pin is the layer's own point carried through its rotation and scale (hand-computed at 9 poses), and because the engine puts a layer's frame rotation outermost, the page-space move is expressed in the layer's own turned axes (verified at 6 pose combinations x 9 pins to 1e-6, and in Chromium: a layer turned 90 degrees has its right-hand point land on the mouse). **Look at the pointer:** a new operator `lookAt(x, y)` (the angle from a point to a vector; in the schema, grammar, evaluator and export) and a one-click preset that turns the layer to face the pointer (hand-computed at the eight compass directions, and a Chromium test at five). **Helpers:** a **Helper layer** toggle in Parent & links; a helper is drawn while designing and absent from the export (tested). **Not done:** (1) Follow follows the pointer only, not another layer or a point; (2) no scale by speed, bounds, leave behaviour or touch and reduced-motion policies beyond the export's reduced-motion rule; (3) the pin dots are a menu, not clickable dots on the canvas; (4) a helper cannot be created fresh from the new editor, only an existing layer made one.
 
 ### Phase D7 · Connect anything
-**Needs:** D4, D5 · **Was:** Main 141 · **Lane:** A · **Status:** 📋
+**Needs:** D4, D5 · **Was:** Main 141 · **Lane:** A · **Status:** 🚧
 - [ ] Drag any property onto a driver or onto another property; map ranges; multiply; one click for "opposite".
 
 **You'll see:** drag Rotation onto Scroll and the layer turns as the page scrolls.
@@ -2468,7 +2469,7 @@ The Phase 49 export spec, text-on-path and icons-and-photos still pass.
 ## Wave 2 · Repeat
 
 ### Phase D8 · Repeater
-**Needs:** D2 · **Was:** Main 110 (the repeat part) · **Lane:** A · **Status:** 📋
+**Needs:** D2 · **Was:** Main 110 (the repeat part) · **Lane:** A · **Status:** 🚧
 - [ ] Repeat a layer N times with a step in position, rotation, scale and opacity, like After Effects' Repeater. Trim, offset and round stay in Main 110.
 
 **You'll see:** one petal becomes a flower of 12.
@@ -2477,7 +2478,7 @@ The Phase 49 export spec, text-on-path and icons-and-photos still pass.
 **Status check (2026-11-14), 🚧:** built: the `repeat.*` properties (count, step X and Y, turn, scale, fade), `src/core/render/repeater.ts` (pure; copy 0 is the layer, copy i is stepped by i, turn and scale about its own centre), the renderer drawing the copies as editor-only wrappers (`data-repeat-copy`), and the **Repeat** section in the Design panel. Verified: golden positions for 10 settings, hand-computed (`repeater.test.ts`, 15 tests), and Chromium tests (`tests/e2e/repeater.spec.ts`): 5 copies at the right positions, rotation, scale and fade steps drawn, the export carries the copies and the steps and none of the editor's marks, one undo step. The Done-when is met. **Copies follow the layer's animation in the editor** (the stage writes the layer's animated style to each copy, up to 600 copies; verified in Chromium with an expression-driven rotation: the copies turn together, or each behind the last with a delay, and are as drawn again in Design). **Not done:** the static export has no clip or animation playback at all (Lane B's Phase 94), so exported copies are the design look, plus the drivers and effectors the page script runs on the layer itself; not for layers inside an auto-layout frame (the panel says so); Main 110's trim, offset and round stay in Main 110; the mesh-warped layer draws no copies.
 
 ### Phase D9 · Cloner: grid, radial, line, path, fill
-**Needs:** D8 · **Was:** Main 154 · **Lane:** A · **Status:** 📋
+**Needs:** D8 · **Was:** Main 154 · **Lane:** A · **Status:** 🚧
 - [ ] Rows × columns, a ring, a line, along a path, or **fill an area** (as many copies as fit at a spacing). Each copy knows its index, for links and expressions.
 - [ ] The export picks the cheapest form: a static dot grid becomes one CSS background line, a few copies become elements, thousands of animated copies become one canvas.
 
@@ -2487,7 +2488,7 @@ The Phase 49 export spec, text-on-path and icons-and-photos still pass.
 **Status check (2026-11-14), 🚧:** built: the `clone.*` properties, `src/core/render/cloner.ts` (pure: grid, ring with face-out, fill the parent's area tiled from the layer's own cell, each copy with its index, capped at 10,000), the renderer (shared with the repeater), and the **Clone** section (mode, columns and rows, gaps, count, radius, start angle, face out, and a live "N in all" for a fill). Verified: 10 unit tests with hand-computed positions, and Chromium tests (`tests/e2e/cloner.spec.ts`): a grid at the right pitch, a fill that covers the frame and says how many, a ring turned face-out, and **a 100 x 60 dot grid (5,999 copies) that exports with no script**. **The cheapest export form** (`src/core/export/site/dotGrid.ts`): a static grid of 50 or more identical plain dots is written as **one element with a repeating radial-gradient** instead of one node per dot, chosen only when the copies are proven identical from the drawn markup (same plain ellipse, pure translations, a complete lattice, no stroke, filter or gradient, no live effector); 7 unit tests including every case that must not collapse, and a Chromium test: **6,000 dots export as under 6 KB (one element, no script) against over 300 KB, and a screenshot of the collapsed page differs from the full one in under 2% of drawn pixels.** **Animated copies:** the pointer effector's live driver was made to work only on changed copies (cached wrappers and base styles). **Measured (this 8 GB development machine, under memory pressure, headless Chromium; not a mid-tier device):** in an **exported page, 4,999 pointer-animated copies: median frame 16.7 ms (60 fps), p95 33 ms, p99 50 ms**; in the **editor** with that many elements the median is 33 ms (30 fps) whether or not the effector is on (the cost is the 5,000 elements, not the effector; 600 copies hold 60 fps). **Not met / not done:** (1) the Done-when's "5,000 animated copies hold 60 fps on the mid tier": the exported page holds it at the median here, not at the 95th percentile, and there is no mid-tier device to certify on; the editor does not hold it; (2) thousands of animated copies as **one canvas** is not built; (3) path and line modes (a line is the Repeater); (4) copies know their index in the document model but links and expressions cannot read it yet; (5) the fill measures the parent's frame, not an arbitrary area.
 
 ### Phase D10 · Fields & effectors
-**Needs:** D9, D4 · **Was:** Main 157 · **Lane:** A · **Status:** 📋
+**Needs:** D9, D4 · **Was:** Main 157 · **Lane:** A · **Status:** 🚧
 - [ ] Vary copies by distance to the pointer, scroll progress, noise or index: scale, colour, offset, delay (stagger).
 
 **You'll see:** dots grow near the cursor and ripple as you scroll.
@@ -2498,7 +2499,7 @@ The Phase 49 export spec, text-on-path and icons-and-photos still pass.
 ## Wave 3 · Scroll & choreography
 
 ### Phase D11 · Scroll scenes: pin, scrub, snap
-**Needs:** D4 · **Was:** Main 81, 82 · **Lane:** A · **Status:** 📋
+**Needs:** D4 · **Was:** Main 81, 82 · **Lane:** A · **Status:** 🚧
 - [ ] Sections pin for a number of screens; animations scrub with scroll progress; snap points; the scroll simulator in the editor. Lane B's phases, **taken over by Lane A on 2026-11-14 by the project owner's decision** (no agreement needed).
 
 **You'll see:** a section that holds still while its animation plays with the scroll.
@@ -2509,7 +2510,7 @@ The Phase 49 export spec, text-on-path and icons-and-photos still pass.
 **Status check (2026-11-14, later), 🚧:** added: **scroll animations in the export** (`src/core/export/runtime/scrollClips.ts`: scrub, reveal and pin clips are sampled into tables at export time and a small script reads them with the same range maths as `core/scroll`; a scrubbed clip lands within 1.5 px of the kernel at 25 scroll positions, easing included; custom ranges, pin and reveal-once tested in a fake page), **snap points** (Snap and Page snap in the Scroll section write `scroll-snap-align` and `scroll-snap-type`; the export puts the type on `html`), and a **scroll simulator** (Preview the page and drag a slider that moves the previewed frame's own scroll, so it is the same path as the wheel). Tests: `src/core/export/runtime/__tests__/scrollClips.test.ts` (6). **Not done / not verified:** the new browser controls (simulator, snap) have no browser test yet (no browser could be launched on the machine when written); non-transform properties are not exported; the three-browser check; native CSS scroll timelines.
 
 ### Phase D12 · Split text & text motion
-**Needs:** D2 · **Was:** Main 83, 84 · **Lane:** A · **Status:** 📋
+**Needs:** D2 · **Was:** Main 83, 84 · **Lane:** A · **Status:** 🚧
 - [ ] Split text into characters, words or lines, accessibly, and animate them with stagger. Lane B's phases, **taken over by Lane A on 2026-11-14 by the project owner's decision**.
 
 **You'll see:** a headline whose words rise one after another.
@@ -2520,7 +2521,7 @@ The Phase 49 export spec, text-on-path and icons-and-photos still pass.
 **Status check (2026-11-14, later), 🚧:** added Phase 84 **text motion** (`src/core/text/textFx.ts`, pure): scramble (seeded, settles left to right), typewriter with caret, rotating words, count-up with `Intl.NumberFormat`, all a function of one `text.fxProgress` (animatable, drivable by scroll through **Play with scroll**), plus **gradient sheen** and **variable-font axis** animation. The text renderer draws the shown text hidden from assistive technology and the whole text once; the kernel adapter rewrites only the `data-fx` span; the export script carries the same function (parity tested at 21 progress values in 5 cases, with a count-up, grapheme-aware typewriter and Unicode scramble). **Re-detect lines:** a split group remembers its source (`split.source`); `text.redetectLines` puts the text back and splits again, on demand (button) and when fonts finish loading. Tests: `src/core/text/__tests__/textFx.test.ts` (8), `src/core/editing/__tests__/redetectLines.test.ts` (2). **Not done / not verified:** no browser test for the new section yet (no browser could be launched); styled-run texts still cannot split into words or lines; scramble/count-up were not compared with `evaluate()` in 3 browsers; Phase 153 Detach.
 
 ### Phase D13 · Scroll-scrubbed image sequences & video
-**Needs:** D11 · **Was:** Main 188 · **Lane:** A · **Status:** 📋
+**Needs:** D11 · **Was:** Main 188 · **Lane:** A · **Status:** 🚧
 - [ ] Apple-style frame sequences and video scrubbed by scroll on a sticky canvas, with preloading and a size budget.
 
 **You'll see:** a product turning frame by frame as you scroll.
@@ -2529,7 +2530,7 @@ The Phase 49 export spec, text-on-path and icons-and-photos still pass.
 **Status check (2026-11-14), 🚧:** built the **sprite-sheet** form of an image sequence: an image layer whose picture is a sheet of frames in a grid (`sequence.cols`, `sequence.rows`, `sequence.frames`, and `sequence.frame` to pick one). `src/core/render/sequence.ts` (pure: the grid, the frame to a `background-position`, the scrub driver); the image renderer draws one element with the sheet as its background (readable once by a screen reader, `role="img"` with the alt text); the kernel writes the position when the frame is animated or driven; an **Image sequence** section (Sheet columns and rows, Frames, Frame, and **Scrub with scroll**, a driver from the picture's section scrolling through the screen to frame 0..last). One file means one request and one size budget; no preloading logic is needed beyond the sheet. **Export:** the plain HTML export carries the grid (`data-seq`) and the driver script moves the frame (the sheet is the element's background; the other targets use the same CSS and the script in `public/`). Tests: `src/core/render/__tests__/sequence.test.ts` (8: every frame on its own cell, rounding and holds, the drawn markup, the kernel write, the scrub driver, the export), `tests/e2e/image-sequence.spec.ts` (2, Chromium: the Frame field shows each of six frames; **scrubbing with scroll shows the right frame at 20 scroll positions** and never goes backwards on the way down). **Not done (Main 188):** separate-frame sequences (one file per frame, with preloading per device tier and a poster) and video scrubbing (needs video layers, Main 99, D17), the pinned sticky canvas as one control (use Scroll's Pin for the picture), a frame budget warning, a check in Firefox and WebKit, memory on a mid-tier device. **Known:** scrubbing by the page frame itself, rather than a section inside it, shows a frame early (the page frame's measured top differs); put the picture in a section.
 
 ### Phase D14 · Smooth scroll & depth parallax
-**Needs:** D11, D4 · **Was:** Main 189, 190 · **Lane:** A · **Status:** 📋
+**Needs:** D11, D4 · **Was:** Main 189, 190 · **Lane:** A · **Status:** 🚧
 - [ ] Smooth scrolling with sane physics and an off switch; layers that move at their own depth by scroll and cursor.
 
 **You'll see:** a page whose layers drift at different depths.
@@ -2538,7 +2539,7 @@ The Phase 49 export spec, text-on-path and icons-and-photos still pass.
 **Status check (2026-11-14), 🚧:** built, in the editor and in the plain HTML export. **Depth parallax:** a **Parallax** preset in Driven by (a depth from -1 near to 1 far, and a cursor shift) that writes ordinary drivers, so it exports, honours reduced motion and works in Preview like any driver; a layer at depth 0.3 scrolls at 0.7 of the page's speed (hand-computed at five scroll positions), and moves with the cursor by depth. **Smooth scrolling:** a **Smooth** field in the Page panel (`scroll.smooth`, seconds to catch up with the wheel; 0 is the browser's own) and a standalone script in the export (`lazylayout-smooth.js`, no imports) that eases the **mouse wheel only**; keyboard scrolling, find in page, anchor links, the scrollbar, touch, pinch zoom and scrollers inside the page stay native, and any scroll it did not make moves its target so it never fights the browser; it is linked from the HTML, Vite and Next.js targets. **Verified:** 8 unit tests of the script on a faked page (easing arrives, settles in about tau at 30, 60 and 144 fps, wheel clicks add and stay inside the page, every native case left alone); in Chromium, on an **exported page**: a layer at depth 0.3 is at 0.3 x the scroll at four positions, the wheel eases (on its way after 60 ms, arrived after 1.5 s), End, an anchor-style jump and the next wheel all work, and **for a visitor who asked for reduced motion the parallax does nothing and the wheel scrolls natively**; and **scroll tape parity: three parallax layers over a recorded 14 s scroll tape, 840 frames, every value equal in the editor's runtime and the exported script to 1e-9.** The Done-when is met. **Not done:** (1) parallax by the **tilt of a phone** (the `device` signal is not built); (2) the **editor** previews parallax from a previewed frame's scroll, not a smoothed page (smooth scrolling is an export feature); (3) snapping per section (Phase 189's snap) is not built; (4) the one-click presets named in Phase 190 (dolly on scroll, look-around) are not built beyond Parallax; (5) the export targets other than plain HTML are written but not run in a Vite or Next build here.
 
 ### Phase D15 · States: hover, press, focus choreography
-**Needs:** D2 · **Was:** Main 78 · **Lane:** A · **Status:** 📋
+**Needs:** D2 · **Was:** Main 78 · **Lane:** A · **Status:** 🚧
 - [ ] Named states and transitions on any layer. Lane B's phase, **taken over by Lane A on 2026-11-14 by the project owner's decision**.
 
 **You'll see:** a button with Hover and Press states, previewed live.
@@ -2549,7 +2550,7 @@ The Phase 49 export spec, text-on-path and icons-and-photos still pass.
 ## Wave 4 · Tracking & speed
 
 ### Phase D16 · Corner pin & perspective placement
-**Needs:** D2 · **Was:** ROADMAP_3D 3D-204 · **Lane:** A · **Status:** 📋
+**Needs:** D2 · **Was:** ROADMAP_3D 3D-204 · **Lane:** A · **Status:** 🚧
 - [ ] Drag four points to place an image, text or video on a plane in a photo; exports as a CSS 3D transform.
 
 **You'll see:** a poster set onto a billboard in a photo in four drags.
@@ -2558,14 +2559,14 @@ The Phase 49 export spec, text-on-path and icons-and-photos still pass.
 **Status check (2026-11-14), 🚧:** the corner pin was already built (core maths `cornerPin.ts`, the **Pin corners** button in Position, four handles and a grid on the canvas, one undo step per drag). This round verified the Done-when: **a real handle drag moves a corner by exactly the drag to within 0.01 px** (Chromium), the CSS matrix sends the four corners onto the points within 0.01 px for 6 quads x 5 sizes from 1x1 to 4000x3000 (unit), and **an exported page draws five layers of five sizes onto their four points within 0.5 px** (Chromium, measured from the exported page's computed matrix). It applies to image, text, shape, container and button layers alike (unit), and a pin that would fold the layer is refused. **Not tested:** a video layer (Phase 99 is Lane B's, not built); the pin is not yet fed by the tracker (D17). Marked 🚧 until it is on `main`.
 
 ### Phase D17 · Tracking & parent to track
-**Needs:** D16, D5 · **Was:** ROADMAP_3D 3D-205, 3D-206 (needs Main 99, Lane B) · **Lane:** A · **Status:** 📋
+**Needs:** D16, D5 · **Was:** ROADMAP_3D 3D-205, 3D-206 (needs Main 99, Lane B) · **Lane:** A · **Status:** 🚧
 - [ ] Track one point, two points or a plane through a video; the track becomes a helper layer you can **parent anything to**; results are editable keys, baked small in the export. Needs video layers (Main 99, Lane B).
 
 **You'll see:** press Track, parent a label to the track, and it rides along with the car.
 **Done when:** on 10 clips the pin stays within 1.5 px for 95% of frames; a 10-second track exports under 4 KB.
 
 ### Phase D18 · Speed effects
-**Needs:** D4 · **Was:** Main 144 · **Lane:** A · **Status:** 📋
+**Needs:** D4 · **Was:** Main 144 · **Lane:** A · **Status:** 🚧
 - [ ] Motion blur by velocity, speed lines, trails, squash and stretch, driven by how fast a layer moves (uses the motion blur of Main 75).
 
 **You'll see:** a fast swipe leaves speed lines and a blur that fade as it stops.
@@ -2603,7 +2604,7 @@ The Phase 49 export spec, text-on-path and icons-and-photos still pass.
 These three things work in the core and in the legacy editor, but the new editor has no way to reach them. They are separate phases so D1 can close; they are independent of D3 – D21 and can be built at any time after D1.
 
 ### Phase D22 · Variables, tokens & styles manager in the new editor
-**Needs:** D1 · **Was:** Main 45, 47 (core exists; no panel) · **Lane:** A · **Status:** 📋
+**Needs:** D1 · **Was:** Main 45, 47 (core exists; no panel) · **Lane:** A · **Status:** 🚧
 - [ ] A panel to create, rename, group and delete variables (colour, number, text), modes, and colour and text styles; apply them from any control; show where each is used.
 
 **You'll see:** change a colour variable and every layer using it changes; switch the mode and the whole page switches.
@@ -2611,8 +2612,10 @@ These three things work in the core and in the legacy editor, but the new editor
 
 **Status check (2026-11-14), 🚧:** built: a **Variables & styles** section (`VariablesSection.tsx`) in the Design panel, shown with nothing selected and under a selected layer. It runs the existing `token.*` and `style.*` commands (so undo, the code view and the agent bridge see the same edit): **modes** (view, add as a copy, remove), **variables** of colour, number, text and on/off type with a value in the viewed mode, listed by their `group/name`, renamed in place, deleted, and **where each is used** ("2 used", counting layers and styles that follow it; a detached layer does not count), **Bind** a selected layer's property (Fill, Text colour, Border colour, Corner radius, Opacity, Gap, Padding, Font size, Width, Height, Text, Visible: only those legal for the layer and of the variable's type) with **Detach**, **Re-link** and **Unbind**, the row saying "follows" or "is detached from", and **styles** (text, effect and fill) made from the selected layer, applied, deleted. `tests/e2e/variables.spec.ts` (6, Chromium) is the Phase 45 gate ported: a mode switch restyles every bound layer while the detached one stays put and Light brings it back; changing a colour in the section updates the layers bound to it in the viewed mode only; Bind then Detach keeps the shown value and Re-link follows again; a hand edit detaches and the section says so; a text style restyles both texts; deleting a variable keeps the look and one undo brings it and its bindings back. **Not done:** collections with their own modes, aliases between variables, scopes, descriptions and code syntax, import and export of variable sets (the commands exist; no buttons in the new editor), a mode switch on a frame, a bind button inside each control (the Bind row is in the section), the check in Firefox and WebKit.
 
+**Checked 2026-12-08:** `variables.spec.ts` passes in Chromium (6 of 6) on a local production build. Stays 🚧: the "Not done" items above, and CI on `main`.
+
 ### Phase D23 · Variants & instances in the new editor
-**Needs:** D1 · **Was:** Main 46, 47 (core exists; authoring UI missing) · **Lane:** A · **Status:** 📋
+**Needs:** D1 · **Was:** Main 46, 47 (core exists; authoring UI missing) · **Lane:** A · **Status:** 🚧
 - [ ] Add and edit variants of a component, set component properties, override in an instance, detach an instance.
 
 **You'll see:** a button component with Primary and Secondary variants that you switch in an instance.
@@ -2623,7 +2626,7 @@ These three things work in the core and in the legacy editor, but the new editor
 
 
 ### Phase D24 · Open and save a project file from the new editor
-**Needs:** D1 · **Was:** Main 3, 36 (core exists; no UI) · **Lane:** A · **Status:** 📋
+**Needs:** D1 · **Was:** Main 3, 36 (core exists; no UI) · **Lane:** A · **Status:** 🚧
 - [ ] File menu: Save as a project file (pictures embedded), Open a project file, with a clear message when it is from a newer version.
 
 **You'll see:** save a project, open it in a fresh browser, and it is identical.
@@ -2638,6 +2641,8 @@ These three things work in the core and in the legacy editor, but the new editor
 > **Stage output:** anything can react to the **mouse, touch, scroll, keyboard, microphone, camera and gamepad**, and every layer knows where it is, how fast it moves and what is around it. One-step reactions ("Cursor → Bend"), one drag to connect any property to any input, and Pro binding graphs; magnet, tilt, follow and spotlight behaviours; squash and stretch; reactions that change layout inside fixed boxes; gestures (hold, swipe, fling, slingshot), constrained dragging, carousels and seamless loops; keyboard-driven motion and focus parity; Rive-style state machines. Kinetic composition from primitives: invisible helpers, follow pins, one-click Split, cloners, roles and selectors ("every button"), data-driven charts, fields and effectors, 2D physics with joints, ropes and soft bodies, and contact events. Interaction logic as Simple "When → Do" rules or Unreal-style Blueprint graphs, compiled to plain code; sound and haptics. GPU effects on a budgeted compositor: any layer as a texture, outline or distance field; effect layers, outline effects, liquid glass and 2D lights; shader graphs, particles, fluids and other simulations; deformation and fracture; image and text distortion, scroll-scrubbed sequences, smooth scrolling and depth parallax; custom cursors. Effects as data, bring-your-own code components, and production-hardened export with a small vendored runtime or an embed script.
 >
 > Order inside the stage: inputs and awareness (132–137) → bindings and connecting (138–142) → DOM reactions, gestures, dragging, keyboard and state machines (143–151) → kinetic composition, roles and data (152–158) → Blueprints, physics, joints, soft bodies and sound (159–171) → rasteriser and GPU effects (172–191) → effects as data and code components (192–196) → interactive export and accessibility (197–199) → budgets, the composition suite and the gate (200–202). The design is `INTERACTIVE_EFFECTS_ENGINE_SPECIFICATION.md` and grammar §13–§14; v4.1 added 26 phases to it.
+
+**Checked 2026-12-08:** `project-file.spec.ts` now has run, in Chromium on a local production build: save and reopen, and a junk file, pass; the newer-version case was being skipped when tests ran in parallel and now runs in series. Stays 🚧 until CI on `main` shows all three.
 
 ### Phase 132 · Input bus & coordinate spaces
 **Needs:** 55, 102 · **Was:** v3 59.1 · **Closes:** AUD-45 (input, partial) · **Status:** 🚧

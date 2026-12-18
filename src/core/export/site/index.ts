@@ -10,12 +10,15 @@ import { buildPlan, type SitePlan, type Styling } from "./plan";
 import { writeTarget, type AssetBytes, type SiteFile, type Target } from "./targets";
 import { cssText } from "./css";
 import { toHtml, toJsx } from "./serialize";
+import { markLayers, takeLayerLines, type LayerLines } from "./layerLines";
+import { toSvelteMarkup } from "./serializeSvelte";
+import { toVueTemplate } from "./serializeVue";
 import { buildDriversExport } from "../runtime/drivers";
 import { buildScrollClipsSource, exportableScrollClips } from "../runtime/scrollClips";
 import { buildSmoothScrollSource } from "../runtime/smoothScroll";
 import { exportedPages } from "./plan";
 
-export type { SiteFile, Styling, Target, SitePlan };
+export type { LayerLines, SiteFile, Styling, Target, SitePlan };
 export { buildPlan, exportedPages } from "./plan";
 
 export interface SiteExportOptions {
@@ -36,23 +39,37 @@ export interface SiteExport {
   pages: { route: string; title: string }[];
 }
 
-export async function buildSiteExport(doc: MotionDocument, options: SiteExportOptions): Promise<SiteExport> {
+export interface SiteExportSyncOptions extends Omit<SiteExportOptions, "readAsset"> {
+  /** Preloaded asset bytes keyed by asset SHA-256 id. */
+  assets?: ReadonlyMap<string, AssetBytes>;
+  /** Emit missing-asset warnings for unprovided asset ids (default true). */
+  warnMissingAssets?: boolean;
+  /** Also say where each layer is written (`layerLines`). The files are the same either way. */
+  layerLines?: boolean;
+}
+
+function prepareSiteExport(doc: MotionDocument, options: Omit<SiteExportOptions, "readAsset">) {
   const styling: Styling = options.target === "html" ? "css" : options.styling;
   const plan = buildPlan(doc, { dotGrids: options.dotGrids, styling: options.styling, hrefs: options.target === "html" ? "files" : "routes", components: options.target !== "html", loading: options.loading });
-  const assets = new Map<string, AssetBytes>();
   const warnings = [...plan.warnings];
   if (options.target !== "next" && (options.loading?.length ?? 0) > 0) warnings.push("Loading pages are written for the Next.js target only (as loading.tsx); this export leaves them out.");
   const loadingRoutes = plan.pages.filter((p) => p.kind === "loading").map((p) => p.route);
   const twice = loadingRoutes.filter((r, i) => loadingRoutes.indexOf(r) !== i);
   if (twice.length > 0) warnings.push(`More than one loading page leads to ${[...new Set(twice)].join(", ")}; only the last is written.`);
-  if (options.target === "html" && options.styling !== "css") warnings.push("Plain HTML is written with one stylesheet; Tailwind and CSS Modules are for the React targets.");
+  if (options.target === "html" && options.styling !== "css") warnings.push("Plain HTML is written with one stylesheet; Tailwind and CSS Modules are for component framework targets.");
   // Phase 130: what the design-depth features can't do exactly in an exported page
   for (const w of designDepthWarnings(doc)) if (!warnings.includes(w)) warnings.push(w);
-  for (const id of plan.assets) {
-    const bytes = options.readAsset ? await options.readAsset(id) : null;
-    if (bytes) assets.set(id, bytes);
-    else warnings.push(`A picture or font (${id.slice(0, 8)}) is missing from this browser's asset store and was left out.`);
-  }
+  return { styling, plan, warnings };
+}
+
+function finalizeSiteExport(
+  doc: MotionDocument,
+  options: Omit<SiteExportOptions, "readAsset">,
+  styling: Styling,
+  plan: SitePlan,
+  warnings: string[],
+  assets: Map<string, AssetBytes>,
+): SiteExport {
   const drivers = buildDriversExport(doc);
   const scroll = exportableScrollClips(doc);
   warnings.push(...drivers.warnings, ...scroll.warnings);
@@ -78,7 +95,7 @@ export async function buildSiteExport(doc: MotionDocument, options: SiteExportOp
       files.push({ path: "public/lazylayout-drivers.js", content: drivers.source });
       for (const f of files) {
         if (typeof f.content !== "string") continue;
-        if (options.target === "vite" && f.path === "index.html") f.content = f.content.replace("</body>", `    <script src="/lazylayout-drivers.js" defer></script>\n  </body>`);
+        if ((options.target === "vite" || options.target === "vue" || options.target === "svelte") && f.path === "index.html") f.content = f.content.replace("</body>", `    <script src="/lazylayout-drivers.js" defer></script>\n  </body>`);
         if (options.target === "next" && f.path === "app/layout.tsx") f.content = f.content.replace("<body>{children}</body>", `<body>\n        {children}\n        <script src="/lazylayout-drivers.js" defer />\n      </body>`);
       }
     }
@@ -93,7 +110,7 @@ export async function buildSiteExport(doc: MotionDocument, options: SiteExportOp
         const up = f.path === "index.html" ? "" : "../".repeat(f.path.split("/").length - 1);
         f.content = f.content.replace("</body>", `    <script src="${up}lazylayout-scroll.js" defer></script>\n  </body>`);
       }
-      if (options.target === "vite" && f.path === "index.html") f.content = f.content.replace("</body>", `    <script src="/lazylayout-scroll.js" defer></script>\n  </body>`);
+      if ((options.target === "vite" || options.target === "vue" || options.target === "svelte") && f.path === "index.html") f.content = f.content.replace("</body>", `    <script src="/lazylayout-scroll.js" defer></script>\n  </body>`);
       if (options.target === "next" && f.path === "app/layout.tsx") f.content = f.content.replace("</body>", `  <script src="/lazylayout-scroll.js" defer />\n      </body>`);
     }
   }
@@ -109,7 +126,7 @@ export async function buildSiteExport(doc: MotionDocument, options: SiteExportOp
         const up = f.path === "index.html" ? "" : "../".repeat(f.path.split("/").length - 1);
         f.content = f.content.replace("</body>", `    <script src="${up}lazylayout-smooth.js" defer></script>\n  </body>`);
       }
-      if (options.target === "vite" && f.path === "index.html") f.content = f.content.replace("</body>", `    <script src="${href}" defer></script>\n  </body>`);
+      if ((options.target === "vite" || options.target === "vue" || options.target === "svelte") && f.path === "index.html") f.content = f.content.replace("</body>", `    <script src="${href}" defer></script>\n  </body>`);
       if (options.target === "next" && f.path === "app/layout.tsx") f.content = f.content.replace("</body>", `  <script src="${href}" defer />\n      </body>`);
     }
   }
@@ -124,6 +141,35 @@ export async function buildSiteExport(doc: MotionDocument, options: SiteExportOp
   return { files, warnings, pages: plan.pages.filter((p) => p.kind !== "loading").map((p) => ({ route: p.route, title: p.title })) };
 }
 
+export async function buildSiteExport(doc: MotionDocument, options: SiteExportOptions): Promise<SiteExport> {
+  const { styling, plan, warnings } = prepareSiteExport(doc, options);
+  const assets = new Map<string, AssetBytes>();
+  for (const id of plan.assets) {
+    const bytes = options.readAsset ? await options.readAsset(id) : null;
+    if (bytes) assets.set(id, bytes);
+    else warnings.push(`A picture or font (${id.slice(0, 8)}) is missing from this browser's asset store and was left out.`);
+  }
+  return finalizeSiteExport(doc, options, styling, plan, warnings, assets);
+}
+
+/** Synchronous site export for live Code mode preview; resolves asset filenames from `doc.assets` metadata when raw bytes aren't preloaded. */
+export function buildSiteExportSync(doc: MotionDocument, options: SiteExportSyncOptions): SiteExport & { layerLines: Record<string, LayerLines> } {
+  const { styling, plan, warnings } = prepareSiteExport(doc, options);
+  if (options.layerLines) markLayers(plan);
+  const assets = new Map<string, AssetBytes>(options.assets);
+  for (const id of plan.assets) {
+    if (assets.has(id)) continue;
+    const entry = doc.assets?.[id];
+    if (entry) {
+      assets.set(id, { bytes: new Uint8Array(0), mime: entry.mime, name: entry.name });
+    } else if (options.warnMissingAssets !== false) {
+      warnings.push(`A picture or font (${id.slice(0, 8)}) is missing from this browser's asset store and was left out.`);
+    }
+  }
+  const site = finalizeSiteExport(doc, options, styling, plan, warnings, assets);
+  return { ...site, layerLines: options.layerLines ? takeLayerLines(site.files) : {} };
+}
+
 /** The files as text, for a viewer (binary files are named, not shown). */
 export const textOf = (f: SiteFile): string => (typeof f.content === "string" ? f.content : `(${f.content.byteLength} bytes)`);
 
@@ -131,6 +177,8 @@ export const textOf = (f: SiteFile): string => (typeof f.content === "string" ? 
 export interface LayerCode {
   html: string;
   jsx: string;
+  vue: string;
+  svelte: string;
   css: string;
   tailwind: string;
   warnings: string[];
@@ -146,6 +194,8 @@ export function exportLayerCode(doc: MotionDocument, layerId: string): LayerCode
   return {
     html: strip(toHtml(page.tree)),
     jsx: strip(toJsx(page.tree, { classExpr: (c) => `"${c}"`, classValue: (c) => `"${c}"` }, "  ")),
+    vue: strip(toVueTemplate(page.tree, "  ")),
+    svelte: strip(toSvelteMarkup(page.tree, "")),
     css: strip([cssText(page.blocks), plain.motionCss].filter(Boolean).join("\n")),
     tailwind: strip(toJsx(tw.pages[0].tree, { classExpr: (c) => `"${c}"`, classValue: (c) => `"${c}"` }, "  ")),
     warnings: plain.warnings,

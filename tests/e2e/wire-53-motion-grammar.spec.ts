@@ -44,7 +44,7 @@ test.describe("Phase 53 · Animation grammar: close schema gaps in editor", () =
     await fadeInBtn.click();
 
     // 4. Set Category to Exit
-    const categoryCombobox = page.getByRole("combobox", { name: "Category" });
+    const categoryCombobox = page.getByRole("combobox", { name: "Category", exact: true });
     await expect(categoryCombobox).toBeVisible({ timeout: 5_000 });
     await categoryCombobox.click();
 
@@ -87,7 +87,7 @@ test.describe("Phase 53 · Animation grammar: close schema gaps in editor", () =
     await buttonAfterReload.click();
     await page.getByRole("tab", { name: "Motion" }).click();
 
-    const reloadedCategory = page.getByRole("combobox", { name: "Category" });
+    const reloadedCategory = page.getByRole("combobox", { name: "Category", exact: true });
     const reloadedTrigger = page.getByRole("combobox", { name: "Trigger" });
     await expect(reloadedCategory).toBeVisible();
     await expect(reloadedCategory).toContainText("Exit");

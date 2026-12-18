@@ -22,11 +22,9 @@ import { projectSession } from "@/core/storage/ProjectSession";
 import { isUntouchedSeed, seedPrototypeDocument, upgradeSavedProject } from "./prototypeDocument";
 import { FontSync } from "@/legacy-editor/fonts/FontSync";
 import { insertCatalogItem } from "@/editor/shell/canvas-chrome/insertCommands";
-import { ExportDialog } from "@/legacy-editor/shell/ExportDialog";
-import { ExportDialog as RepoExportDialog } from "@/editor/shell/export-dialog";
+import { ExportDialog as RepoExportDialog, openExportDialog } from "@/editor/shell/export-dialog";
 import { sitePreflight } from "@/core/export/site/preflight";
 import { useProjectStore } from "@/core/store/useProjectStore";
-import { useExportUiStore } from "@/core/store/useExportUiStore";
 import { AgentDialog } from "@/legacy-editor/shell/AgentDialog";
 import {
   RecoveryPrompt,
@@ -425,7 +423,7 @@ export function EditorShell({
           onSelectPreset={actions.setViewportPreset}
           issues={shipIssues}
           onFixIssue={fixShipIssue}
-          onExport={() => useExportUiStore.getState().open()}
+          onExport={() => openExportDialog()}
           onPreviewExport={() => {
             const project = useProjectStore.getState();
             const page = project.activePageId ? project.pages[project.activePageId] : undefined;
@@ -437,7 +435,6 @@ export function EditorShell({
       </div>
 
       <FontSync />
-      <ExportDialog />
       <RepoExportDialog />
       <AgentDialog />
 

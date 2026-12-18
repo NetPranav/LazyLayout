@@ -10,13 +10,13 @@ Status: Open / Solved.
 | 1 | Selection (26) | The selection keeps ids of layers that no longer exist (after undo, redo, delete, a frame removed) | L | M | Open |
 | 2 | Commands (13) | The `selection.count` context key is declared but nothing ever updates it | L | L | Open |
 | 3 | Editing (29) | Delete, Cut, Duplicate, Nudge, Group act on locked layers if they are selected by command | L | M | Open |
-| 4 | Editing (29) | Editing shortcuts (Delete, nudge, duplicate, group, arrange) still run in Preview mode | L | H | Open |
+| 4 | Editing (29) | Editing shortcuts (Delete, nudge, duplicate, group, arrange) still run in Preview mode | L | H | Solved |
 | 5 | Tools (24) | A window blur or lost pointer mid-drag leaves `gesturing` on: Escape and the edit shortcuts stay dead | L | M | Open |
 | 6 | Tools (25) | Escape does not cancel a creation-tool drag (the shape is created on release) | L | L | Open |
-| 7 | Document (3) | Undo or redo while a drag transaction is open corrupts history and the document | L | H | Open |
+| 7 | Document (3) | Undo or redo while a drag transaction is open corrupts history and the document | L | H | Solved |
 | 8 | Document (3) | `jumpTo` loops forever if an undo makes no progress | L | M | Open |
 | 9 | Camera (20) | A saved camera's zoom is not clamped to 2%–6,400% on load | L | M | Open |
-| 10 | Camera (20) | NaN or Infinity can enter the camera (zoom anchor, setCamera) and blank the whole canvas | L | H | Open |
+| 10 | Camera (20) | NaN or Infinity can enter the camera (zoom anchor, setCamera) and blank the whole canvas | L | H | Solved |
 | 11 | Hit-testing (22) | With overlapping frames a click picks a child of the frame underneath, ignoring frame paint order | L | M | Open |
 | 12 | Frames (21) | `moveFrame` re-spaces every frame into one row and ignores `frame.y` | L | M | Open |
 | 13 | Frames (21) | Deleting a top-level frame can leave a page's `rootElementId` pointing at nothing | L | M | Open |
@@ -27,10 +27,10 @@ Status: Open / Solved.
 | 18 | Transform (27) | A pure move also writes `frame.width` and `frame.height`, turning hug-sized layers into fixed ones | L | M | Open |
 | 19 | Clipboard (29) | Copying more than 5,000 layers produces a clipboard that silently pastes nothing | L | M | Open |
 | 20 | Document (2) | `createId` is 32 bits: duplicate and paste of large documents can collide | L | M | Open |
-| 21 | Document (3) | `insertLayers` overwrites an existing layer that has the same id, without a check | L | H | Open |
+| 21 | Document (3) | `insertLayers` overwrites an existing layer that has the same id, without a check | L | H | Solved |
 | 22 | Clipboard (29) | Paste is allowed into a locked or hidden container | L | L | Open |
-| 23 | Clipboard (29) | Cut deletes even when no copy was stored (clipboard denied and localStorage full) | L | H | Open |
-| 24 | Time (54) | `seek`, `seekFrame` and `setWorkArea` with NaN set the playhead or work area to NaN | L | H | Open |
+| 23 | Clipboard (29) | Cut deletes even when no copy was stored (clipboard denied and localStorage full) | L | H | Solved |
+| 24 | Time (54) | `seek`, `seekFrame` and `setWorkArea` with NaN set the playhead or work area to NaN | L | H | Solved |
 | 25 | Time (54) | A composition with `fps: 0` is accepted (every frame calculation divides by zero) | L | M | Open |
 | 26 | Time (54) | `setComposition` keeps an inverted work area (start after end) | L | M | Open |
 | 27 | Time (54) | The timecode for a fractional frame rate prints `00:01:0.030000000000001137` | U | M | Open |
@@ -39,7 +39,7 @@ Status: Open / Solved.
 | 30 | Time (55) | A frame task that throws every frame logs 60 errors a second | P | L | Open |
 | 31 | Time (55) | `FrameScheduler.step` accepts a negative or NaN step | L | L | Open |
 | 32 | Persistence (3) | A failed autosave is never retried until the next edit | L | M | Open |
-| 33 | Import (3) | `.lazy.json` import has no size or layer cap (decision 0008 R7 promised limits) | L | H | Open |
+| 33 | Import (3) | `.lazy.json` import has no size or layer cap (decision 0008 R7 promised limits) | L | H | Solved |
 | 34 | Import (3) | `lazyFileName` allows reserved names (`CON`), control characters and unlimited length | L | L | Open |
 | 35 | Search (8) | Recent searches read from localStorage are not validated; a non-array crashes the search panel | L | M | Open |
 | 36 | Stage (18) | `performance.mark` runs on every render and never clears: a slow memory leak while editing | P | M | Open |

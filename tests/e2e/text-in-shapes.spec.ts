@@ -175,17 +175,19 @@ test("pour text into a shape; OpenType, stylistic set and an axis; styled ranges
   await expect.poll(async () => [(await props())["typography.fontWeight"], (await props())["typography.fontVariations"]]).toEqual(["900", "wght 1000"]);
 
   // styled ranges survive editing in place
+  await page.getByRole("switch", { name: "Font axes on canvas" }).click(); // its toolbar can cover the text
+  await expect(bar).toHaveCount(0);
   await page.getByRole("button", { name: "Take out of shape" }).click();
   await page.locator(`[data-stage=artboard] [data-element-id="${ids.text}"]`).last().dblclick({ force: true });
   const editor = page.getByTestId("stage-text-editor");
   await expect(editor).toBeVisible();
-  await page.keyboard.press("Control+a");
+  await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.type("Bold then plain");
-  await page.keyboard.press("Home");
+  await page.keyboard.press(process.platform === "darwin" ? "Meta+ArrowLeft" : "Home"); // Home does not move the caret on macOS
   await page.keyboard.down("Shift");
   for (let k = 0; k < 4; k++) await page.keyboard.press("ArrowRight");
   await page.keyboard.up("Shift");
-  await page.keyboard.press("Control+b");
+  await page.keyboard.press("ControlOrMeta+b");
   await page.keyboard.press("Escape");
   await expect.poll(async () => JSON.parse(String((await props())["content.runs"] ?? "[]"))).toEqual([{ t: "Bold", b: 1 }, { t: " then plain" }]); // (runs are stored compactly)
   expect((await props())["content.text"]).toBe("Bold then plain");

@@ -7,7 +7,11 @@
  */
 export function normalizeShortcut(input: KeyboardEvent | string): string {
   if (typeof input === "string") {
-    const parts = input.split("+").map((p) => p.trim());
+    // "+" is both the separator and a key: in "Ctrl++" or "Ctrl+Shift++" the last one is the key. Splitting blindly
+    // lost it and left a bare "Ctrl+Shift", which fired as soon as the two modifiers went down.
+    const plusKey = /(^|\+)\s*\+\s*$/.test(input);
+    const parts = (plusKey ? input.replace(/\+\s*$/, "") : input).split("+").map((p) => p.trim()).filter(Boolean);
+    if (plusKey) parts.push("+");
     let hasCtrl = false;
     let hasAlt = false;
     let hasShift = false;
