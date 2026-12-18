@@ -7,8 +7,8 @@ export interface DetailsInspectorProps {
   selectedElementId?: string | null;
   /** Header display name for selected element. */
   selectedElementName?: string;
-  /** Callback to open Blueprint editor for this element. */
-  onOpenBlueprint?: () => void;
+  /** Callback to open Blueprint editor for this element or a specific graph. */
+  onOpenBlueprint?: (graphId?: string) => void;
   /** Callback to clear selection. */
   onDeselect?: () => void;
   /** Optional extra classes. */
