@@ -18,6 +18,7 @@ A layer can go to another page when it is clicked. The move between the two page
 - 3D pages that turn and fade (a book, a flipping card) were drawn flat: in the exported site, and on the canvas while the timeline played.
 - Geist, Geist Mono and Cormorant Garamond were not loaded by the exported site. They are in the font list now, and the export says so when a font has no source.
 - Vue exports joined the lines of a text with line breaks. Svelte exports with a count-up did not build, nor did Next.js with Tailwind and a mask.
+- Picking from a dropdown and then double-clicking a text on the canvas closed the text editor again: the closing list took the focus back.
 
 #### Not done
 - A loading page is not shown between two pages in Preview.

@@ -102,7 +102,7 @@ test.describe("Speed effects (D18)", () => {
       const want = 300 * Math.sin(2 * (1 - 0.1 * i));
       await expect.poll(async () => Math.abs((await x(copy(i))) - want)).toBeLessThan(1.5);
     }
-    await page.getByText("Design", { exact: true }).first().click();
+    await openMotionInteractions(page); // the trail's controls are in Motion, on the Interactions tab
     await page.getByRole("button", { name: "Remove trail", exact: true }).click();
     await expect(page.locator("[data-repeat-copy]")).toHaveCount(0);
   });
