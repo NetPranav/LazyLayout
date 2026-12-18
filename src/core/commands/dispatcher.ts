@@ -20,13 +20,28 @@ import { getAllCommands } from "./registry";
 import { getContextKeys, setTextEditing } from "./contextKeys";
 import { isTextEditingTarget, normalizeShortcut } from "./normalize";
 
+export type KeyEventListener = (e: KeyboardEvent) => void;
+const keyListeners = new Set<KeyEventListener>();
+
+/** Subscribes to raw `keydown` events routed through the single command-bus dispatcher (e.g. Preview `GraphDriver`). */
+export function subscribeKeyEvents(listener: KeyEventListener): () => void {
+  keyListeners.add(listener);
+  return () => {
+    keyListeners.delete(listener);
+  };
+}
+
 function handleKeyDown(e: KeyboardEvent): void {
+  const editing = isTextEditingTarget(e.target);
+  setTextEditing(editing);
+  if (!editing && !e.defaultPrevented) {
+    for (const listener of keyListeners) listener(e);
+  }
   const normalized = normalizeShortcut(e);
   if (!normalized) return;
 
   // The key's own target is the truth about text editing. A text field removed while it had focus (a rename box
   // that closes on Enter) fires no `focusout` in some engines (WebKit), which left shortcuts dead for good.
-  setTextEditing(isTextEditingTarget(e.target));
   // A key a focused panel already handled (it called preventDefault) is not run again as a shortcut: the same key doing
   // two things at once is how Space toggled playback twice (no change) and an arrow stepped two frames.
   if (e.defaultPrevented) return;

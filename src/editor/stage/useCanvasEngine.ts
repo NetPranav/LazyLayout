@@ -9,7 +9,7 @@ import { useStateEditStore } from "@/core/states/stateEdit";
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { useStore } from "zustand";
 import { StageRenderer } from "@/core/render/StageRenderer";
-import { installStageEngine } from "@/core/engine/stage/StageEngine";
+import { getGraphDriverSnapshot, installStageEngine } from "@/core/engine/stage/StageEngine";
 import { installLiveLens } from "./liveLens";
 import { installHalftonePointer } from "./halftonePointer";
 import { evaluate } from "@/core/kernel/evaluate";
@@ -93,7 +93,74 @@ export function useCanvasEngine(pageRef: RefObject<HTMLElement | null>): void {
     // Phase 87: Motion is loaded the first time the engine starts; until then the kernel's spring does the same job
     void loadMotion().catch(() => undefined);
     const mover = stageMover(kernelMover);
-    const uninstall = installStageEngine(renderer, source ? { scroll: { host: pageScrollHost(page!, getDocument), active: () => Object.keys(useFramePreviewStore.getState().previewing).length > 0 }, bindings: { host: { getDocument, compositionId: () => getTransport().compositionId, source: source.input, reducedMotion: reducedMotionNow }, active: () => driversLive() }, states: { getDocument, source: source.input, held: () => usePlaygroundStore.getState().held, reducedMotion: reducedMotionNow, mover: () => mover, editing: () => { const e = useStateEditStore.getState(); return e.layerId && e.name ? { layerId: e.layerId, name: e.name } : null; }, live: () => useCanvasViewStore.getState().mode === "preview" || useStateEditStore.getState().live || usePlaygroundStore.getState().open || Object.keys(useFramePreviewStore.getState().previewing).length > 0 }, variants: { getDocument, source: source.input, reducedMotion: reducedMotionNow, live: () => useCanvasViewStore.getState().mode === "preview" || useStateEditStore.getState().live || usePlaygroundStore.getState().open || Object.keys(useFramePreviewStore.getState().previewing).length > 0, mover: () => mover }, breakpoint: () => useBreakpointStore.getState().activeId, reducedMotion: reducedMotionNow, layout: { reducedMotion: reducedMotionNow, live: () => useCanvasViewStore.getState().mode === "preview" || useStateEditStore.getState().live || usePlaygroundStore.getState().open || Object.keys(useFramePreviewStore.getState().previewing).length > 0, mover: () => mover } } : {});
+    const graphsLive = () =>
+      useCanvasViewStore.getState().mode === "preview" ||
+      usePlaygroundStore.getState().open ||
+      Object.keys(useFramePreviewStore.getState().previewing).length > 0;
+    const uninstall = installStageEngine(
+      renderer,
+      source
+        ? {
+            scroll: { host: pageScrollHost(page!, getDocument), active: () => Object.keys(useFramePreviewStore.getState().previewing).length > 0 },
+            bindings: { host: { getDocument, compositionId: () => getTransport().compositionId, source: source.input, reducedMotion: reducedMotionNow }, active: () => driversLive() },
+            states: {
+              getDocument,
+              source: source.input,
+              held: () => usePlaygroundStore.getState().held,
+              reducedMotion: reducedMotionNow,
+              mover: () => mover,
+              editing: () => {
+                const e = useStateEditStore.getState();
+                return e.layerId && e.name ? { layerId: e.layerId, name: e.name } : null;
+              },
+              live: () =>
+                useCanvasViewStore.getState().mode === "preview" ||
+                useStateEditStore.getState().live ||
+                usePlaygroundStore.getState().open ||
+                Object.keys(useFramePreviewStore.getState().previewing).length > 0,
+            },
+            variants: {
+              getDocument,
+              source: source.input,
+              reducedMotion: reducedMotionNow,
+              live: () =>
+                useCanvasViewStore.getState().mode === "preview" ||
+                useStateEditStore.getState().live ||
+                usePlaygroundStore.getState().open ||
+                Object.keys(useFramePreviewStore.getState().previewing).length > 0,
+              mover: () => mover,
+            },
+            graphs: {
+              getDocument,
+              source: source.input,
+              live: graphsLive,
+              reducedMotion: reducedMotionNow,
+              transport: {
+                play: () => transport.play(),
+                pause: () => transport.pause(),
+                resume: () => transport.play(),
+                reverse: () => {
+                  const r = getTransport().rate;
+                  transport.setRate(-Math.abs(r || 1));
+                  transport.play();
+                },
+                seek: (time: number) => transport.seek(time),
+              },
+            },
+            breakpoint: () => useBreakpointStore.getState().activeId,
+            reducedMotion: reducedMotionNow,
+            layout: {
+              reducedMotion: reducedMotionNow,
+              live: () =>
+                useCanvasViewStore.getState().mode === "preview" ||
+                useStateEditStore.getState().live ||
+                usePlaygroundStore.getState().open ||
+                Object.keys(useFramePreviewStore.getState().previewing).length > 0,
+              mover: () => mover,
+            },
+          }
+        : {},
+    );
     // Test seam: the kernel's answer for a layer and the transport, so a browser test can compare the canvas with it.
     const w = window as unknown as { __LL_TEST__?: boolean; __LL_ENGINE__?: unknown };
     if (w.__LL_TEST__) {
@@ -106,6 +173,7 @@ export function useCanvasEngine(pageRef: RefObject<HTMLElement | null>): void {
         loop: (on: boolean) => transport.setLoop(on ? "loop" : "off"),
         parity: () => parityStore.getState(),
         document: () => getDocument(),
+        graphSnapshot: () => getGraphDriverSnapshot(renderer),
         // Phase 87: whether Motion has loaded (the stage's transitions run on its generators from then on)
         motion: () => motionEngine() !== null,
         // D4: add a driver from its text form; layer names are looked up in the document

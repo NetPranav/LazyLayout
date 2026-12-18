@@ -29,12 +29,21 @@ export class StageAdapters implements EngineAdapter {
   private boundLayers: ReadonlySet<string> = new Set();
   /** Layers changing look (Phase 80): the kernel's while they move. */
   private mixLayers: ReadonlySet<string> = new Set();
+  /** Layers driven by InteractionGraph runtime actions (Phase 3.3): the kernel draws them. */
+  private graphLayers: ReadonlySet<string> = new Set();
 
   constructor(options: { waapi?: boolean } = {}) {
     // `__LL_KERNEL_ONLY__` is a test seam (set before load): everything on the kernel adapter, to compare it with Web Animations.
     const kernelOnly = typeof window !== "undefined" && (window as unknown as { __LL_KERNEL_ONLY__?: boolean }).__LL_KERNEL_ONLY__ === true;
     const useWaapi = options.waapi ?? (!kernelOnly && typeof Element !== "undefined" && typeof Element.prototype.animate === "function");
-    const onWaapi = (id: string, paths: ReadonlySet<string>) => useWaapi && this.playing && !this.scrollLayers.has(id) && !this.boundLayers.has(id) && !this.mixLayers.has(id) && canRunOnWaapi(paths);
+    const onWaapi = (id: string, paths: ReadonlySet<string>) =>
+      useWaapi &&
+      this.playing &&
+      !this.scrollLayers.has(id) &&
+      !this.boundLayers.has(id) &&
+      !this.mixLayers.has(id) &&
+      !this.graphLayers.has(id) &&
+      canRunOnWaapi(paths);
     this.waapi = new WaapiAdapter((id, paths) => onWaapi(id, paths));
     this.kernel = new KernelAdapter((id, paths) => !onWaapi(id, paths));
     this.all = [this.waapi, this.kernel];
@@ -89,6 +98,15 @@ export class StageAdapters implements EngineAdapter {
       this.waapi.invalidate(); // a layer that was a Web Animation hands over
     }
     this.kernel.setPropMix(frame);
+  }
+  /** Phase 3.3: InteractionGraph `Set`/`SpringTo` property overrides. */
+  setPropOverrides(frame: Parameters<KernelAdapter["setPropOverrides"]>[0]): void {
+    const layers: ReadonlySet<string> = new Set(frame?.layers.keys() ?? []);
+    if (layers.size !== this.graphLayers.size || Array.from(layers).some((id) => !this.graphLayers.has(id))) {
+      this.graphLayers = layers;
+      this.waapi.invalidate();
+    }
+    this.kernel.setPropOverrides(frame);
   }
   /** Phase 93: reduced motion on or off. */
   setReducedMotion(on: boolean): void {

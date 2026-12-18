@@ -42,6 +42,8 @@ export interface RenderContext {
   surfacesLive?: boolean;
   /** Phase 129: the camera of the 3D space this layer stands in, when it blurs by distance (depth of field). */
   parentCamera?: { focus: number; aperture: number };
+  /** Phase 3.3: ephemeral Preview visibility overrides (`Show` / `Hide` actions in `InteractionGraph`). */
+  visibilityOverrides?: Readonly<Record<string, boolean>>;
 }
 
 /** Every render definition has this shape: draw `layer` from its resolved props (Phase 17, Law 11). */
