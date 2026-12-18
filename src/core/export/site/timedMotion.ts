@@ -18,13 +18,21 @@ const POSITION_PATHS = new Map([["frame.x", "left"], ["frame.y", "top"]]);
 const SCROLL_TRIGGERS = new Set(["inView", "scrollProgress"]);
 const round = (value: number) => Math.round(value * 1e5) / 1e5;
 
-function declarations(props: Record<string, PropValue>, paths: Set<string>, baseFilter: string): string {
+/**
+ * A layer that keeps its children in 3D (`transform-style: preserve-3d`) is drawn flat by the browser for as long as an
+ * animation runs on its `opacity`, even where that opacity is 1. So there the animation runs on a number of its own, which
+ * `opacity` reads.
+ */
+const OPACITY_VAR = "--ll-opacity";
+const OPACITY_PROPERTY = `@property ${OPACITY_VAR} { syntax: "<number>"; inherits: false; initial-value: 1; }`;
+
+function declarations(props: Record<string, PropValue>, paths: Set<string>, baseFilter: string, opacity: string): string {
   const number = (path: string, fallback: number) => {
     const value = props[path];
     return typeof value === "number" && Number.isFinite(value) ? round(value) : fallback;
   };
   const out: string[] = [];
-  if (paths.has("appearance.opacity")) out.push(`opacity: ${Math.max(0, Math.min(1, number("appearance.opacity", 1)))}`);
+  if (paths.has("appearance.opacity")) out.push(`${opacity}: ${Math.max(0, Math.min(1, number("appearance.opacity", 1)))}`);
   if (paths.has("filter.blur")) out.push(`filter: ${baseFilter}blur(${Math.max(0, Math.min(200, number("filter.blur", 0)))}px)`);
   for (const [path, css] of SIZE_PATHS) {
     if (paths.has(path)) out.push(`${css}: ${Math.max(0, number(path, 0))}px`);
@@ -64,7 +72,7 @@ export function buildTimedMotion(doc: MotionDocument, roots: ENode[]): { source:
   const routedOut = new Map(planMotionExport(doc).skipped.map((entry) => [entry.clipId, entry.reason]));
   const warnings: string[] = [];
   const keyframes: string[] = [];
-  const animations = new Map<string, { names: string[]; properties: Set<string> }>();
+  const animations = new Map<string, { names: string[]; properties: Set<string>; opacity?: number }>();
   for (const clip of Object.values(doc.clips)) {
     const layer = doc.layers[clip.layerId];
     const targets = nodes.get(clip.layerId);
@@ -134,9 +142,10 @@ export function buildTimedMotion(doc: MotionDocument, roots: ENode[]): { source:
       const previous = track.keyframes[i - 1];
       if (previous?.hold && key.time > previous.time) times.add(key.time - Math.min((key.time - previous.time) / 2, clip.duration / 1e6));
     }
+    const through3d = paths.has("appearance.opacity") && targets.some((node) => node.keeps3d);
     const stops = [...times].sort((a, b) => a - b).map((time) => {
       const props = { ...own, ...sampleClip(clip, time, own) };
-      return { offset: round(time / clip.duration * 100), css: declarations(props, paths, baseFilter ? `${baseFilter} ` : "") };
+      return { offset: round(time / clip.duration * 100), css: declarations(props, paths, baseFilter ? `${baseFilter} ` : "", through3d ? OPACITY_VAR : "opacity") };
     });
     const compact = stops.filter((stop, i) => stop.css !== stops[i - 1]?.css || stop.css !== stops[i + 1]?.css);
     keyframes.push(`@keyframes ${name} {\n${compact.map(({ offset, css }) => `  ${offset}% { ${css}; }`).join("\n")}\n}`);
@@ -150,13 +159,14 @@ export function buildTimedMotion(doc: MotionDocument, roots: ENode[]): { source:
     // Release animation precedence when the final pose equals the base, so hover and focus can take over.
     layerAnimations.names.push(`${name} ${clip.duration}s linear ${delay}s ${clip.repeat === -1 ? "infinite" : (clip.repeat ?? 0) + 1} ${clip.direction ?? "normal"} ${returnsToRest ? "backwards" : "both"}`);
     for (const property of properties) layerAnimations.properties.add(property);
+    if (through3d) layerAnimations.opacity = typeof own["appearance.opacity"] === "number" ? own["appearance.opacity"] : 1;
     animations.set(layer.id, layerAnimations);
   }
   const rules: string[] = [];
   for (const [layerId, animation] of animations) {
     const id = String(rules.length + 1);
     for (const node of nodes.get(layerId)!) node.attrs["data-ll-motion"] = id;
-    rules.push(`  [data-ll-motion="${id}"] { animation: ${animation.names.join(", ")}; }`);
+    rules.push(`  [data-ll-motion="${id}"] { ${animation.opacity === undefined ? "" : `${OPACITY_VAR}: ${animation.opacity}; opacity: var(${OPACITY_VAR}); `}animation: ${animation.names.join(", ")}; }`);
   }
-  return { source: rules.length ? [...keyframes, `@media (prefers-reduced-motion: no-preference) {\n${rules.join("\n")}\n}`].join("\n\n") : "", warnings };
+  return { source: rules.length ? [...([...animations.values()].some((a) => a.opacity !== undefined) ? [OPACITY_PROPERTY] : []), ...keyframes, `@media (prefers-reduced-motion: no-preference) {\n${rules.join("\n")}\n}`].join("\n\n") : "", warnings };
 }

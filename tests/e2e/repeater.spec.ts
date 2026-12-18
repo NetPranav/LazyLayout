@@ -110,6 +110,7 @@ test.describe("Repeater (D8)", () => {
     await page.getByRole("tab", { name: "Design", exact: true }).click(); // Repeat is about how the layer looks
     await set(page, "Repeat count", 4);
     await set(page, "Repeat step X", 90);
+    await openMotionInteractions(page);
     await set(page, "Copy delay", 0.5);
     await expect(page.locator("[data-repeat-copy]")).toHaveCount(3);
 
@@ -131,7 +132,6 @@ test.describe("Repeater (D8)", () => {
     expect(await turn(copy(3))).toBe(20);
 
     // with no delay they all turn together
-    await page.getByText("Design", { exact: true }).first().click();
     await set(page, "Copy delay", 0);
     await page.getByText("Motion", { exact: true }).first().click();
     await page.waitForFunction(() => !!(window as unknown as { __LL_ENGINE__?: unknown }).__LL_ENGINE__);

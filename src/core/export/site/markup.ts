@@ -25,6 +25,8 @@ export interface ENode {
   expr?: string;
   /** The filter drawn at rest, used when exporting a timeline blur. */
   animationBaseFilter?: string;
+  /** The layer keeps its children in 3D, used when exporting a timeline fade. */
+  keeps3d?: boolean;
   /** Attributes written as JSX expressions (`{ src: 'props.image ?? "a.png"' }`): a component's picture property. */
   attrExprs?: Record<string, string>;
   /** The root of a component: its `className` joins the caller's (`props.className`). */

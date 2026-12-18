@@ -454,6 +454,7 @@ export function buildPlan(input: MotionDocument, options: PlanOptions & { compon
         if (cls) out.attrs.class = cls;
         if (layerId) {
           out.animationBaseFilter = n.style.find(([property]) => property === "filter")?.[1];
+          out.keeps3d = n.style.some(([property, value]) => property === "transform-style" && value === "preserve-3d");
           nodeOfLayer.set(layerId, out);
         }
         const layer: Layer | undefined = layerId ? layers[layerId] : undefined;

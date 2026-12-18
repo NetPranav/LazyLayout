@@ -105,7 +105,7 @@ test("Phase 87: a layout change travels on the layer's spring, and a second chan
   ({ ys } = await stop(page));
   expect(biggestStep(ys), "interrupted: the biggest move in one frame").toBeLessThan(40);
   // at rest the element is as React drew it
-  expect(await page.locator(SEL(id)).evaluate((e) => (e as HTMLElement).style.translate)).toBe("");
+  await expect.poll(() => page.locator(SEL(id)).evaluate((e) => (e as HTMLElement).style.translate)).toBe("");
 });
 
 test("Phase 87: a layer appears when the stage goes live, and leaves a copy that fades when it is deleted", async ({ page }) => {
@@ -118,8 +118,10 @@ test("Phase 87: a layer appears when the stage goes live, and leaves a copy that
   await set(page, "Transition time", 0.8);
   await set(page, "Transition bounce", 0);
 
+  // Motion shows the page live, so going from Design to Motion is the moment it goes live
+  await page.getByRole("tab", { name: "Design", exact: true }).click();
   await sample(page, id);
-  await page.getByLabel("Test interactions on the canvas").click();
+  await page.getByRole("tab", { name: "Motion", exact: true }).click();
   await page.waitForTimeout(1500);
   const { os, ys } = await stop(page);
   expect(Math.min(...os), "it began nearly invisible").toBeLessThan(0.5);

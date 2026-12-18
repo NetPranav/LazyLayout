@@ -34,7 +34,7 @@ function attrText(n: ENode): string {
       parts.push(` ${k}`);
       continue;
     }
-    parts.push(` ${k}="${escapeAttr(v)}"`);
+    parts.push(` ${k}="${staticSvelteText(escapeAttr(v))}"`);
   }
   if (n.attrExprs) {
     for (const [k, expr] of Object.entries(n.attrExprs)) {
@@ -48,12 +48,13 @@ function attrText(n: ENode): string {
 
 /** Static HTML/text carried safely inside a Svelte template without evaluating `{` or `}`. */
 function staticSvelteText(raw: string): string {
-  return raw.replace(/\{/g, "&#123;").replace(/\}/g, "&#125;");
+  // an asset's placeholder keeps its braces: the target swaps it for the file's path (`withAssetPaths`)
+  return raw.replace(/\{\{asset:[0-9a-f]{64}\}\}|[{}]/g, (m) => (m === "{" ? "&#123;" : m === "}" ? "&#125;" : m));
 }
 
 function propSvelte(name: string, val: string | number | boolean): string {
   if (typeof val === "string") {
-    if (!val.includes("\n")) return ` ${name}="${escapeAttr(val)}"`;
+    if (!val.includes("\n")) return ` ${name}="${staticSvelteText(escapeAttr(val))}"`;
     return ` ${name}={${JSON.stringify(val)}}`;
   }
   return ` ${name}={${JSON.stringify(val)}}`;
@@ -70,7 +71,7 @@ function inlineSvelte(n: ENode): string {
     return n.expr ? `{${n.expr}}` : staticSvelteText(n.text ?? "");
   }
   if (n.tag === "#component" && n.component) {
-    const cls = n.attrs.class ? ` class="${escapeAttr(n.attrs.class)}"` : "";
+    const cls = n.attrs.class ? ` class="${staticSvelteText(escapeAttr(n.attrs.class))}"` : "";
     const props = Object.entries(n.component.props)
       .map(([k, v]) => propSvelte(k, v))
       .join("");
@@ -87,7 +88,7 @@ function nodeSvelte(n: ENode, indent: string): string {
     return n.expr ? `{${n.expr}}` : staticSvelteText(n.text ?? "");
   }
   if (n.tag === "#component" && n.component) {
-    const cls = n.attrs.class ? ` class="${escapeAttr(n.attrs.class)}"` : "";
+    const cls = n.attrs.class ? ` class="${staticSvelteText(escapeAttr(n.attrs.class))}"` : "";
     const props = Object.entries(n.component.props)
       .map(([k, v]) => propSvelte(k, v))
       .join("");

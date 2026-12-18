@@ -96,4 +96,17 @@ describe("CSS patched into the original HTML source", () => {
     assert.equal(result.source, "");
     assert.match(result.warnings.join("\n"), /needs the site scroll runtime/);
   });
+
+  it("fades a layer that keeps 3D through a number of its own: an animation on opacity would draw it flat", async () => {
+    const doc = project(entrance);
+    const flat = await buildSiteExport(doc, { target: "html", styling: "css" });
+    assert.ok(!flat.files.some((file) => String(file.content).includes("--ll-opacity")));
+    const deep = { ...hero, properties: { ...hero.properties, "style.custom": "transform-style: preserve-3d" } };
+    const site = await buildSiteExport({ ...doc, layers: { ...doc.layers, [hero.id]: deep as Layer } }, { target: "html", styling: "css" });
+    const css = site.files.filter((file) => file.path.endsWith(".css")).map((file) => file.content).join("\n");
+    assert.match(css, /@property --ll-opacity \{ syntax: "<number>"/);
+    assert.match(css, /0% \{ --ll-opacity: 0; filter/);
+    assert.match(css, /\{ --ll-opacity: 1; opacity: var\(--ll-opacity\); animation: ll-motion-1 /);
+    assert.doesNotMatch(css, /% \{ opacity/);
+  });
 });

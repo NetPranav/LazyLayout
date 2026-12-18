@@ -53,4 +53,13 @@ describe("masks made of another layer, in the export", () => {
     assert.match(text("index.html"), /data-ll-mask="spot"/);
     assert.doesNotThrow(() => new Function(script), "the script parses");
   });
+
+  it("Tailwind classes hold no double quote, which a class in a .tsx file would have to escape", () => {
+    documentCommands.updateProps("card", { "matte.source": "spot", "matte.mode": "alpha" });
+    for (const target of ["next", "vite", "vue", "svelte"] as const) {
+      const all = buildSiteExportSync(getDocument(), { target, styling: "tailwind" }).files.map((f) => String(f.content)).join("\n");
+      assert.match(all, /\[mask-image:url\('data:image/, target);
+      assert.doesNotMatch(all, /mask-image:url\((\\"|&quot;)/, target);
+    }
+  });
 });

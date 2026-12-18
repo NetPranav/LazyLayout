@@ -10,7 +10,7 @@ import { addVariantProperty, exposeProperty } from "../../../components/variantO
 import { makePage } from "../../../pages/pageOps";
 import { buildSiteExport, exportLayerCode, type SiteFile } from "..";
 import { scopeSvelteCss, toSvelteMarkup } from "../serializeSvelte";
-import { parseMarkup } from "../markup";
+import { parseMarkup, type ENode } from "../markup";
 import { buildDesignDepthDocument } from "../../../../../tests/export-harness/design-depth-fixture";
 
 const frame = (id: string, name: string, x: number, children: string[] = []): Layer =>
@@ -203,5 +203,10 @@ describe("Item 2 Phase 2.2: Svelte 5 Runes serializer & target", () => {
     assert.ok(res.files.some((f) => f.path === "src/styles.css"));
     const pageComp = res.files.find((f) => f.path.startsWith("src/pages/") && f.path.endsWith(".svelte"));
     assert.ok(pageComp && String(pageComp.content).includes("<div"));
+  });
+
+  it("writes braces in an attribute as text, not as a Svelte expression", () => {
+    const out = toSvelteMarkup([{ tag: "div", attrs: { "data-x": '{"a":1}' }, children: [] } as unknown as ENode]);
+    assert.ok(out.includes("&#123;&quot;a&quot;:1&#125;"), out);
   });
 });
