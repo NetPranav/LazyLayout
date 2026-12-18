@@ -106,7 +106,7 @@ export function variantLook(doc: MotionDocument, rootId: string, values: Record<
 
 const same = (a: unknown, b: unknown): boolean => a === b || (typeof a === "object" && typeof b === "object" && JSON.stringify(a) === JSON.stringify(b));
 /** Where the instance sits is its own (a variant switch never moves it), and the trigger and transition are settings. */
-const SKIP = /^(frame\.(x|y)$|positioning$|variantTrigger\.|transition\.)/;
+export const VARIANT_OWN_PROPS = /^(frame\.(x|y)$|positioning$|variantTrigger\.|transition\.)/;
 
 /**
  * The properties that differ between two looks, per layer, as `from` and `to`. A property only one side sets is
@@ -123,7 +123,7 @@ export function lookDifference(from: Look, to: Look, rootId: string, base?: Look
     const own = base?.get(id);
     let entry: { from: Record<string, PropValue>; to: Record<string, PropValue> } | undefined;
     for (const path of new Set([...Object.keys(a), ...Object.keys(b)])) {
-      if (id === rootId && SKIP.test(path)) continue;
+      if (id === rootId && VARIANT_OWN_PROPS.test(path)) continue;
       if (same(a[path], b[path]) && (!own || same(b[path], own[path]))) continue;
       const fallback = getPropertyDefinition(path)?.default as PropValue | undefined;
       const x = a[path] ?? fallback;

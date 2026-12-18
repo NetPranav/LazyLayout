@@ -44,7 +44,7 @@ export const PageTransitionSection: React.FC<InspectorSectionProps> = ({ selecte
             <NumberField size="sm" aria-label="Page transition time" value={+spec.duration.toFixed(2)} min={0.05} max={10} step={0.05} suffix="s" onChange={(duration) => run("page.setTransition", { frame: selectedId, duration })} />
           </OptionRow>
         )}
-        <p className="ll:m-0 ll:text-micro ll:text-muted">How Preview moves to this page from another. Back plays it the other way.</p>
+        <p className="ll:m-0 ll:text-micro ll:text-muted">How Preview and the exported site move to this page from another. Back plays it the other way.</p>
         {message && <p role="alert" className="ll:m-0 ll:text-micro ll:text-primary">{message}</p>}
       </div>
     );

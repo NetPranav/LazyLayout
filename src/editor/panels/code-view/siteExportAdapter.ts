@@ -1,5 +1,6 @@
 "use client";
 
+import { withProjectPages } from "@/core/pages/sitePages";
 import { buildSiteExportSync, type LayerLines, type SiteFile, type Styling, type Target } from "@/core/export/site";
 import { exportCurrentSite } from "@/core/export/site/editorExport";
 import { ZipPacker } from "@/compiler/export/ZipPacker";
@@ -154,7 +155,7 @@ export function compileSitePreview(input: {
 }): CompiledSiteResult {
   const t0 = typeof performance !== "undefined" ? performance.now() : Date.now();
   const resolvedStyling = effectiveStyling(input.target, input.styling);
-  const site = buildSiteExportSync(input.doc, {
+  const site = buildSiteExportSync(withProjectPages(input.doc, input.pages), {
     target: input.target,
     styling: resolvedStyling,
     projectName: input.projectName || "LazyLayout site",

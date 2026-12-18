@@ -7,7 +7,7 @@
 import type { MotionDocument } from "../../document/schema";
 import { creditsHtml, creditsMarkdown, designDepthWarnings, photoCredits } from "./designDepth";
 import { buildPlan, type SitePlan, type Styling } from "./plan";
-import { writeTarget, type AssetBytes, type SiteFile, type Target } from "./targets";
+import { assetFileName, withAssetPaths, writeTarget, type AssetBytes, type SiteFile, type Target } from "./targets";
 import { cssText } from "./css";
 import { toHtml, toJsx } from "./serialize";
 import { markLayers, takeLayerLines, type LayerLines } from "./layerLines";
@@ -16,6 +16,9 @@ import { toVueTemplate } from "./serializeVue";
 import { buildDriversExport } from "../runtime/drivers";
 import { buildScrollClipsSource, exportableScrollClips } from "../runtime/scrollClips";
 import { buildSmoothScrollSource } from "../runtime/smoothScroll";
+import { buildVariantsSource } from "../runtime/variants";
+import { buildEffectsSource } from "../runtime/effects";
+import { pageTransitionsScript } from "../runtime/pageTransitions";
 import { exportedPages } from "./plan";
 
 export type { LayerLines, SiteFile, Styling, Target, SitePlan };
@@ -62,6 +65,22 @@ function prepareSiteExport(doc: MotionDocument, options: Omit<SiteExportOptions,
   return { styling, plan, warnings };
 }
 
+/** Adds a script to the site: beside the pages of a plain site, in `public/` for a framework app, and linked from the HTML. */
+function linkScript(files: SiteFile[], target: Target, name: string, source: string, inHead: boolean): void {
+  files.push({ path: target === "html" ? name : `public/${name}`, content: source });
+  for (const f of files) {
+    if (typeof f.content !== "string") continue;
+    if (target === "html" && f.path.endsWith("index.html")) {
+      const up = "../".repeat(f.path.split("/").length - 1);
+      f.content = inHead ? f.content.replace("</head>", `  <script src="${up}${name}"></script>\n  </head>`) : f.content.replace("</body>", `    <script src="${up}${name}" defer></script>\n  </body>`);
+    } else if (target === "next" && f.path === "app/layout.tsx") {
+      f.content = f.content.replace("<body>{children}</body>", "<body>\n        {children}\n      </body>").replace("</body>", `  <script src="/${name}" defer />\n      </body>`);
+    } else if (target !== "html" && target !== "next" && f.path === "index.html") {
+      f.content = f.content.replace("</body>", `    <script src="/${name}" defer></script>\n  </body>`);
+    }
+  }
+}
+
 function finalizeSiteExport(
   doc: MotionDocument,
   options: Omit<SiteExportOptions, "readAsset">,
@@ -80,56 +99,25 @@ function finalizeSiteExport(
     entries: doc.assets ?? {},
     assets,
   });
-  // Drivers (Design track D4): a standalone script for the plain HTML target, with only the operators the project uses.
-  if (drivers.source) {
-    if (options.target === "html") {
-      files.push({ path: "lazylayout-drivers.js", content: drivers.source });
-      for (const f of files) {
-        if (!f.path.endsWith("index.html") || typeof f.content !== "string") continue;
-        const up = f.path === "index.html" ? "" : "../".repeat(f.path.split("/").length - 1);
-        f.content = f.content.replace("</body>", `    <script src="${up}lazylayout-drivers.js" defer></script>\n  </body>`);
-      }
-    } else {
-      // The React targets serve the same standalone script from `public/`, linked from the app's HTML. The script finds its layers by
-      // `data-ll` each frame, so it also works for elements React draws after it has loaded. (Not run in a Vite or Next build here.)
-      files.push({ path: "public/lazylayout-drivers.js", content: drivers.source });
-      for (const f of files) {
-        if (typeof f.content !== "string") continue;
-        if ((options.target === "vite" || options.target === "vue" || options.target === "svelte") && f.path === "index.html") f.content = f.content.replace("</body>", `    <script src="/lazylayout-drivers.js" defer></script>\n  </body>`);
-        if (options.target === "next" && f.path === "app/layout.tsx") f.content = f.content.replace("<body>{children}</body>", `<body>\n        {children}\n        <script src="/lazylayout-drivers.js" defer />\n      </body>`);
-      }
-    }
-  }
+  const addScript = (name: string, source: string, inHead = false) => linkScript(files, options.target, name, source, inHead);
+  // Drivers (Design track D4): a standalone script with only the operators the project uses. It finds its layers by `data-ll`
+  // each frame, so it also works for elements a framework draws after it has loaded.
+  if (drivers.source) addScript("lazylayout-drivers.js", drivers.source);
   // Scroll animations (Design track D11): one script for the clips that scrub, reveal or pin
-  if (scroll.clips.length > 0) {
-    const place = options.target === "html" ? "" : "public/";
-    files.push({ path: `${place}lazylayout-scroll.js`, content: buildScrollClipsSource(scroll.clips) });
-    for (const f of files) {
-      if (typeof f.content !== "string") continue;
-      if (options.target === "html" && f.path.endsWith("index.html")) {
-        const up = f.path === "index.html" ? "" : "../".repeat(f.path.split("/").length - 1);
-        f.content = f.content.replace("</body>", `    <script src="${up}lazylayout-scroll.js" defer></script>\n  </body>`);
-      }
-      if ((options.target === "vite" || options.target === "vue" || options.target === "svelte") && f.path === "index.html") f.content = f.content.replace("</body>", `    <script src="/lazylayout-scroll.js" defer></script>\n  </body>`);
-      if (options.target === "next" && f.path === "app/layout.tsx") f.content = f.content.replace("</body>", `  <script src="/lazylayout-scroll.js" defer />\n      </body>`);
-    }
-  }
+  if (scroll.clips.length > 0) addScript("lazylayout-scroll.js", buildScrollClipsSource(scroll.clips));
   // Smooth scrolling (Design track D14): one small script for the site, when a page frame asks for it
   const tau = Math.max(0, ...exportedPages(doc).map((p) => { const v = doc.layers[p.id]?.properties["scroll.smooth"]; return typeof v === "number" && Number.isFinite(v) ? v : 0; }));
-  if (tau > 0) {
-    const place = options.target === "html" ? "" : "public/";
-    const href = options.target === "html" ? null : "/lazylayout-smooth.js";
-    files.push({ path: `${place}lazylayout-smooth.js`, content: buildSmoothScrollSource({ tau }) });
-    for (const f of files) {
-      if (typeof f.content !== "string") continue;
-      if (options.target === "html" && f.path.endsWith("index.html")) {
-        const up = f.path === "index.html" ? "" : "../".repeat(f.path.split("/").length - 1);
-        f.content = f.content.replace("</body>", `    <script src="${up}lazylayout-smooth.js" defer></script>\n  </body>`);
-      }
-      if ((options.target === "vite" || options.target === "vue" || options.target === "svelte") && f.path === "index.html") f.content = f.content.replace("</body>", `    <script src="${href}" defer></script>\n  </body>`);
-      if (options.target === "next" && f.path === "app/layout.tsx") f.content = f.content.replace("</body>", `  <script src="${href}" defer />\n      </body>`);
-    }
+  if (tau > 0) addScript("lazylayout-smooth.js", buildSmoothScrollSource({ tau }));
+  // Components that switch on click, hover or press
+  if (plan.variantSwaps) {
+    const source = withAssetPaths(buildVariantsSource(plan.variantSwaps), "assets/", new Map([...assets].map(([id, a]) => [id, assetFileName(id, a.mime)])));
+    addScript("lazylayout-variants.js", source);
   }
+  // The pointer halftone and lenses
+  const effects = buildEffectsSource(plan.effects);
+  if (effects) addScript("lazylayout-effects.js", effects);
+  // Page transitions: a framework app has them in its own code (`targets.ts`), a plain site in a script of the head
+  if (options.target === "html" && plan.transitions) addScript("lazylayout-pages.js", pageTransitionsScript(plan.transitions), true);
   // Phase 130: stock photos' credits, as their licences ask (Phase 126 kept them with each photo)
   const credits = photoCredits(doc, plan.assets);
   if (credits.length > 0) {

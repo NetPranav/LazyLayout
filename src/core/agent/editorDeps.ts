@@ -3,6 +3,7 @@
  * (ROADMAP Phase 50). The browser client and the tests both build their host from this.
  */
 
+import { getSiteDocument } from "../pages/sitePages";
 import { z } from "zod";
 import { getAllCommands, isCommandAvailable, tryRunCommand } from "../commands";
 import { transaction } from "../editing/editOps";
@@ -38,7 +39,7 @@ export function editorHostDeps(): HostDeps {
     getSelection: () => [...useSelectionStore.getState().selectedIds],
     undoStep: transaction,
     exportSite: async ({ target, styling }) => {
-      const out = await buildSiteExport(getDocument(), { target, styling });
+      const out = await buildSiteExport(getSiteDocument(), { target, styling });
       return { files: out.files.map((f) => ({ path: f.path, text: textOf(f) })), warnings: out.warnings };
     },
     toJsonSchema,

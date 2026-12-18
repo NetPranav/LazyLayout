@@ -30,6 +30,7 @@ async function setup(page: Page) {
     return d.commands.addLayer({ archetype: "container", parentId: hero.id, name: "Card", properties: { positioning: "absolute", "frame.x": 40, "frame.y": 40, "frame.width": 120, "frame.height": 60, "layout.padding": 0, "appearance.background.color": "#2563eb" } });
   });
   await page.evaluate((i) => (window as unknown as Win).__LL_SELECT__(i), id);
+  await openMotionInteractions(page);
   await page.locator('[data-section="transition"]').scrollIntoViewIfNeeded();
   return id;
 }

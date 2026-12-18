@@ -525,8 +525,10 @@ const GLUE = `/* The page: the pointer, the scroll and the clock in, CSS out. */
   };
   var els = {}, copyEls = {}, wrote = {};
   function scaleRatio(result) { return !result ? 1 : result.base !== 0 ? result.value / result.base : result.value; }
-  function find(id) { return els[id] || (els[id] = document.querySelector('[data-ll="' + id + '"]')); }
+  function find(id) { return els[id] && els[id].isConnected !== false ? els[id] : (els[id] = document.querySelector('[data-ll="' + id + '"]')); }
   function copy(layer, i) {
+    /* in an app the pages come and go: copies that have left are looked for again */
+    if (copyEls[layer] && copyEls[layer][i] && copyEls[layer][i].isConnected === false) { copyEls[layer] = null; wrote = {}; }
     if (!copyEls[layer]) { copyEls[layer] = {}; Array.prototype.forEach.call(document.querySelectorAll('[data-ll-copy^="' + layer + ':"]'), function (e) { copyEls[layer][e.getAttribute("data-ll-copy").split(":").pop()] = e; }); }
     return copyEls[layer][i];
   }

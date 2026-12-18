@@ -46,6 +46,7 @@ import { EffectStackSection } from "./sections/EffectStackSection";
 import { MorphDrawSection } from "./sections/MorphDrawSection";
 import { FollowPathSection } from "./sections/FollowPathSection";
 import { TransitionSection } from "./sections/TransitionSection";
+import { LinkSection } from "./sections/LinkSection";
 import { PageTransitionSection } from "./sections/PageTransitionSection";
 import { MotionSafetySection } from "./sections/MotionSafetySection";
 import { MotionLibrarySection } from "./sections/MotionLibrarySection";
@@ -508,6 +509,8 @@ function getInspectorSections(
       title: "Transition",
       children: <TransitionSection {...sectionProps} />,
     },
+    // a page itself goes nowhere when it is clicked: a link is set on what is in it
+    ...(inspector.primaryLayer?.parentId ? [{ id: "link", title: "Link", children: <LinkSection {...sectionProps} /> }] : []),
     {
       id: "page-transition",
       title: "Page transition",
@@ -539,6 +542,7 @@ function getInspectorSections(
  * the same sections (same fields, same document), shown in those modes instead of in Design.
  */
 const MOTION_SECTION_TITLES = new Map([
+  ["link", "Link to a page"],
   ["interaction-presets", "Add interaction"],
   ["layer-states", "Hover, press & focus"],
   ["states", "Button states"],
@@ -559,7 +563,7 @@ const MOTION_SECTION_TITLES = new Map([
 ]);
 
 export function getInspectorDesignSections(inspector: ReturnType<typeof useSelectionInspector>, onOpenBlueprint?: () => void) {
-  return getInspectorSections(inspector, onOpenBlueprint).filter(({ id }) => !MOTION_SECTION_TITLES.has(id));
+  return getInspectorSections(inspector, onOpenBlueprint).filter(({ id }) => id === "link" || !MOTION_SECTION_TITLES.has(id));
 }
 
 export function getInspectorInteractionSections(inspector: ReturnType<typeof useSelectionInspector>) {

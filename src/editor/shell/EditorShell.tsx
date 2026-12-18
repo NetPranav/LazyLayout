@@ -1,5 +1,7 @@
 "use client";
 
+import { bindTransportToDocument } from "@/core/time/transportBinding";
+import { usePreviewNavigation } from "@/editor/stage/previewNavigation";
 import React, { useEffect, useLayoutEffect } from "react";
 import { TopBar } from "@/editor/components";
 import { SiteOutputPreview } from "@/editor/components/SiteOutputPreview";
@@ -210,6 +212,11 @@ export function EditorShell({
   // Project persistence, locking and shell commands
   const files = useProjectFiles();
   useProjectLock();
+
+  // The clock plays the project's own length, frame rate and work area (without this it stays at its 5 s start value)
+  useEffect(() => bindTransportToDocument(), []);
+  // In Preview a click on a linked layer goes to its page, the way that page is entered
+  usePreviewNavigation(actions.mode === "design");
 
   // Single centralized synchronization boundary between MDM v5 documentStore and Motion UI
   useEffect(() => installDocumentMotionSync(), []);

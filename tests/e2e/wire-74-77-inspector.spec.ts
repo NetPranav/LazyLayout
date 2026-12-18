@@ -7,7 +7,7 @@
  * Every control calls the command the engine phase registered, so the checks read the document and the drawn layer.
  */
 import { test, expect, type Page } from "@playwright/test";
-import { chooseOption, openEditor, pickShape } from "./support/editor";
+import { chooseOption, openEditor, pickShape, openMotionInteractions } from "./support/editor";
 
 type L = { id: string; name: string; motionBlur?: boolean; properties: Record<string, unknown> };
 type Doc = { layers: Record<string, L>; clips: Record<string, { layerId: string; tracks: Array<{ property: string; keyframes: unknown[] }> }> };
@@ -151,6 +151,7 @@ test("Phase 75 in the inspector: the effect stack is built, edited, reordered an
 test("Phase 77 in the inspector: an expression is converted to keyframes", async ({ page }) => {
   const { a } = await two(page);
   await select(page, a.id);
+  await openMotionInteractions(page);
   await page.getByLabel("Expression text", { exact: true }).fill("time * 40");
   await page.getByRole("button", { name: "Set expression", exact: true }).click();
   await expect(page.locator("[data-expression-slot]")).toContainText("time * 40");

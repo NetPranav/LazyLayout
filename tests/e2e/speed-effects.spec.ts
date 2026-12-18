@@ -3,7 +3,7 @@
  * echo trail; at rest it is left alone.
  */
 import { test, expect, type Page } from "@playwright/test";
-import { openEditor, pickShape } from "./support/editor";
+import { openEditor, pickShape, openMotionInteractions } from "./support/editor";
 
 type L = { id: string; properties: Record<string, unknown> };
 const layers = (page: Page) =>
@@ -30,6 +30,7 @@ async function swinging(page: Page) {
   await page.mouse.up();
   const id = Object.values(await layers(page)).find((l) => !before.has(l.id))!.id;
   // it swings: x = 300 sin(2t), so its speed is 600 cos(2t)
+  await openMotionInteractions(page);
   await page.getByLabel("Expression property", { exact: true }).first().click();
   await page.waitForTimeout(400);
   await page.getByRole("option", { name: /^Position X/ }).first().click();

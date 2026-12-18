@@ -4,7 +4,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { chooseOption, openEditor, pickShape } from "./support/editor";
+import { chooseOption, openEditor, pickShape, openMotionInteractions } from "./support/editor";
 
 type L = { id: string; name: string; archetype: string; properties: Record<string, unknown> };
 const layers = (page: Page) =>
@@ -32,6 +32,7 @@ async function two(page: Page) {
     await page.mouse.up();
     made.push(Object.values(await layers(page)).find((l) => !before.has(l.id))!);
   }
+  await openMotionInteractions(page);
   return { a: made[0], b: made[1] };
 }
 const select = (page: Page, id: string) => page.locator(`[data-testid="stage-element"][data-element-id="${id}"]`).click();

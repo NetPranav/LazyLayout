@@ -2,7 +2,7 @@
  * Design track D8: the Repeater. A layer repeated N times with steps; the copies are drawn, not selectable, and shipped.
  */
 import { test, expect, type Page } from "@playwright/test";
-import { openEditor, pickShape } from "./support/editor";
+import { openEditor, pickShape, openMotionInteractions } from "./support/editor";
 
 type L = { id: string; properties: Record<string, unknown> };
 const layers = (page: Page) =>
@@ -103,9 +103,11 @@ test.describe("Repeater (D8)", () => {
   test("copies follow the layer's animation, each a little behind the one before (D8, D10)", async ({ page }) => {
     const r = await setup(page);
     // the layer turns with time: an expression on its rotation (turns 40 degrees a second)
+    await openMotionInteractions(page);
     await page.getByLabel("Expression text", { exact: true }).fill("time * 40");
     await page.getByRole("button", { name: "Set expression", exact: true }).click();
     await expect(page.locator("[data-expression-slot]")).toContainText("time * 40");
+    await page.getByRole("tab", { name: "Design", exact: true }).click(); // Repeat is about how the layer looks
     await set(page, "Repeat count", 4);
     await set(page, "Repeat step X", 90);
     await set(page, "Copy delay", 0.5);

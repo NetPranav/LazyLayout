@@ -11,6 +11,7 @@
  * ============================================================================
  */
 
+import { variantTriggerOf } from "../../components/variantMotion";
 import { resolveNamePath, subtreeIds } from "../../components/instances";
 import type { Layer, MotionDocument } from "../../document/schema";
 import { decodeText } from "./markup";
@@ -45,6 +46,8 @@ export function isPlainInstance(doc: MotionDocument, rootId: string): boolean {
   const root = doc.layers[rootId];
   const comp = root?.instance ? doc.designComponents?.[root.instance.component] : undefined;
   if (!root?.instance?.root || !comp) return false;
+  // one that switches variants on a click is written in full: its variants are rules of the style sheet (`variants.ts`)
+  if (variantTriggerOf(doc, rootId)) return false;
   // the layers an exposed property sets, and the property key each one may override
   const allowed = new Map<string, Set<string>>();
   for (const p of comp.properties ?? []) {

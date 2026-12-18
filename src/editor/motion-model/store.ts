@@ -512,6 +512,16 @@ export const motionActions = {
         duration: durSec,
         workArea: current.workArea,
       });
+      // saved with the project, in one undo step; the clock follows the project from then on
+      documentCommands.mutate("Change timeline length", (d) => {
+        const comp = d.compositions[current.compositionId];
+        if (!comp) return;
+        const whole = comp.workArea.start === 0 && comp.workArea.end === comp.duration;
+        comp.fps = fps;
+        comp.duration = durSec;
+        const start = Math.min(comp.workArea.start, durSec);
+        comp.workArea = whole || comp.workArea.end <= start || start >= durSec ? { start: 0, end: durSec } : { start, end: Math.min(comp.workArea.end, durSec) };
+      });
     }
   },
   setClip(layerId: string, index: number, s: number, e: number): void {

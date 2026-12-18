@@ -3,7 +3,7 @@
  * right frame at 20 scroll positions; at rest it shows the frame that is set.
  */
 import { test, expect, type Page } from "@playwright/test";
-import { chooseOption, openEditor } from "./support/editor";
+import { chooseOption, openEditor, openMotionInteractions } from "./support/editor";
 
 type Win = { __LL_DOC__: { get: () => { layers: Record<string, { id: string; archetype: string; parentId: string | null; properties: Record<string, unknown> }> }; commands: { addLayer: (a: unknown) => string } } };
 test.use({ viewport: { width: 1600, height: 1000 } });
@@ -58,6 +58,7 @@ test.describe("Image sequence (D13)", () => {
   test("the Frame field shows that frame, one cell of the sheet", async ({ page }) => {
     const ids = await setup(page);
     await selectRow(page, ids.img);
+    await openMotionInteractions(page);
     await expect(page.getByTestId("sequence-section")).toBeVisible();
     for (const f of [0, 1, 4, 5, 11, 17]) {
       const field = page.getByLabel("Sequence frame", { exact: true });
@@ -73,6 +74,7 @@ test.describe("Image sequence (D13)", () => {
   test("scrubbing with scroll shows the right frame at 20 scroll positions, and never goes backwards on the way down", async ({ page }) => {
     const ids = await setup(page);
     await selectRow(page, ids.img);
+    await openMotionInteractions(page);
     await page.getByRole("button", { name: "Scrub with scroll", exact: true }).click();
     await expect(page.getByRole("button", { name: "Stop scrubbing with scroll", exact: true })).toBeVisible();
 
