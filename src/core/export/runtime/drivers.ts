@@ -18,6 +18,7 @@ import { defaultBlend } from "../../document/signals";
 import type { MotionDocument } from "../../document/schema";
 import { resolveSpringConfig } from "../../kernel/springs";
 import { getLayerGeometry } from "../../document/properties";
+import { getLayerParentRef } from "../../geometry/parentTransforms";
 import { resolveProps } from "../../render/resolve";
 import { baseCopies, hasLiveEffector } from "../../render/copies";
 import { readEffector } from "../../render/effector";
@@ -195,7 +196,35 @@ export function exportableProps(doc: MotionDocument): { props: PropJson[]; warni
     if (!byKey.has(key) && base !== null) byKey.set(key, { key, layer: dr.layer, prop: dr.prop as PropJson["prop"], base });
   }
   const props = [...byKey.values()];
-  return { props, warnings: [...d.warnings, ...g.warnings], graph: g.graph, drivers: d.drivers, layerIds: new Set([...props.map((p) => p.layer), ...d.drivers.filter((x) => x.prop.startsWith("--")).map((x) => x.layer)]) };
+  const moved = new Set([...props.map((p) => p.layer), ...d.drivers.filter((x) => x.prop.startsWith("--")).map((x) => x.layer)]);
+  // a layer that follows a moved layer's transform (the pick whip) is moved by the page script too, so it is marked as well
+  for (const p of exportableParented(doc, moved)) for (const id of [p.child, ...p.chain]) moved.add(id);
+  return { props, warnings: [...d.warnings, ...g.warnings], graph: g.graph, drivers: d.drivers, layerIds: moved };
+}
+
+/** One layer that follows another layer's transform (Phase 73), with its transform parents nearest first. */
+export interface ParentedJson {
+  child: string;
+  chain: string[];
+}
+
+/**
+ * The layers with a transform parent that the page moves at run time (a driver, link or expression moves the parent or one
+ * of its parents). The export draws each where its parent is designed; the page script then puts the parents' live
+ * movement on it each frame, as the editor's kernel does.
+ */
+export function exportableParented(doc: MotionDocument, moved: ReadonlySet<string>): ParentedJson[] {
+  const out: ParentedJson[] = [];
+  for (const layer of Object.values(doc.layers)) {
+    const chain: string[] = [];
+    let at = getLayerParentRef(layer);
+    while (at && doc.layers[at] && !chain.includes(at) && at !== layer.id && chain.length < 32) {
+      chain.push(at);
+      at = getLayerParentRef(doc.layers[at]);
+    }
+    if (chain.some((id) => moved.has(id))) out.push({ child: layer.id, chain });
+  }
+  return out;
 }
 
 /** The layers a driver reads the position of (`view`, `pointer.inside`, `hover`, `press`, `proximity`): the page script finds them by `data-ll-view`. */
@@ -504,7 +533,16 @@ const GLUE = `/* The page: the pointer, the scroll and the clock in, CSS out. */
   if (typeof window === "undefined") return;
   var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (reduce) return; /* a visitor who asked for less motion gets the page as designed */
-  var root = document.body.firstElementChild || document.body;
+  /* the page: the first element of the body that is drawn (a framework may put its scripts first, and those sit at the
+     top of the window however far the page is scrolled), looked for again if the app replaces it */
+  var rootEl = null;
+  function pageRoot() {
+    if (rootEl && rootEl.isConnected) return rootEl;
+    var kids = document.body.children;
+    for (var i = 0; i < kids.length; i++) if (!/^(SCRIPT|STYLE|LINK|NOSCRIPT|TEMPLATE|NEXT-ROUTE-ANNOUNCER)$/.test(kids[i].tagName)) return (rootEl = kids[i]);
+    return document.body;
+  }
+  var root = { getBoundingClientRect: function () { return pageRoot().getBoundingClientRect(); } };
   var pointer = null;
   function onMove(e) { var r = root.getBoundingClientRect(); pointer = { x: e.clientX - r.left, y: e.clientY - r.top, down: e.buttons !== 0, coarse: e.pointerType === "touch", pressure: e.pressure, type: e.pointerType === "pen" ? "pen" : e.pointerType === "touch" ? "touch" : "mouse" }; }
   window.addEventListener("pointermove", onMove, { passive: true });
@@ -531,6 +569,40 @@ const GLUE = `/* The page: the pointer, the scroll and the clock in, CSS out. */
     if (copyEls[layer] && copyEls[layer][i] && copyEls[layer][i].isConnected === false) { copyEls[layer] = null; wrote = {}; }
     if (!copyEls[layer]) { copyEls[layer] = {}; Array.prototype.forEach.call(document.querySelectorAll('[data-ll-copy^="' + layer + ':"]'), function (e) { copyEls[layer][e.getAttribute("data-ll-copy").split(":").pop()] = e; }); }
     return copyEls[layer][i];
+  }
+  /* Layers that follow another layer's transform (the pick whip): each is drawn where its parent is designed, and the
+     parents' live translate, rotate and scale are put on it too, about each parent's own origin, as the editor does. */
+  var parentedRest = {};
+  function layoutAt(el) {
+    var x = 0, y = 0;
+    for (var e = el, pe; e && e !== document.body; ) {
+      /* a shape drawn as its own <svg> has no offsets: it sits at its CSS left and top inside its parent */
+      if (e.offsetParent === undefined) { var cs = getComputedStyle(e); pe = e.parentElement; x += (parseFloat(cs.left) || 0) + (pe ? pe.clientLeft : 0); y += (parseFloat(cs.top) || 0) + (pe ? pe.clientTop : 0); e = pe; }
+      else { x += e.offsetLeft; y += e.offsetTop; e = e.offsetParent; }
+    }
+    return [x, y];
+  }
+  function originOf(el) { var o = getComputedStyle(el).transformOrigin.split(" ").map(parseFloat), at = layoutAt(el); return [at[0] + (o[0] || 0), at[1] + (o[1] || 0)]; }
+  function liveMove(el) {
+    var s = el.style;
+    if (!s.translate && !s.rotate && !s.scale) return null;
+    var o = originOf(el), t = s.translate ? s.translate.split(" ").map(parseFloat) : [0, 0], z = s.scale ? s.scale.split(" ").map(Number) : [1];
+    var m = new DOMMatrix().translateSelf(o[0] + (t[0] || 0), o[1] + (t[1] || 0));
+    if (s.rotate) m.rotateSelf(parseFloat(s.rotate));
+    m.scaleSelf(z[0], z.length > 1 ? z[1] : z[0]);
+    return m.translateSelf(-o[0], -o[1]);
+  }
+  function followParents() {
+    PARENTED.forEach(function (p) {
+      var el = find(p.child); if (!el) return;
+      if (!(p.child in parentedRest)) { var rest = getComputedStyle(el).transform; parentedRest[p.child] = rest === "none" ? new DOMMatrix() : new DOMMatrix(rest); }
+      var d = new DOMMatrix(), moved = false;
+      for (var i = p.chain.length - 1; i >= 0; i--) { var a = find(p.chain[i]), m = a && liveMove(a); if (m) { d = d.multiply(m); moved = true; } }
+      if (!moved) return;
+      var c = originOf(el);
+      var x = new DOMMatrix().translateSelf(-c[0], -c[1]).multiply(d).translateSelf(c[0], c[1]).multiply(parentedRest[p.child]);
+      el.style.transform = "matrix(" + [x.a, x.b, x.c, x.d, x.e, x.f].map(function (n) { return Math.round(n * 1e4) / 1e4; }).join(", ") + ")";
+    });
   }
   var live = (CONFIG.length || GRAPH) ? createLive({ drivers: CONFIG, graph: GRAPH, props: PROPS }) : null, effectors = EFFECTORS.length ? createEffectors(EFFECTORS) : null;
   var bus = newBus(), t0 = performance.now(), last = t0, lastKey = "";
@@ -560,6 +632,7 @@ const GLUE = `/* The page: the pointer, the scroll and the clock in, CSS out. */
         if (fr) { var sq = (el.getAttribute("data-seq") || "").split(","); if (sq.length === 3) { var c = +sq[0], r = +sq[1], n = +sq[2], k = Math.min(n - 1, Math.max(0, Math.round(fr.value))); el.style.backgroundPosition = (c > 1 ? (k % c) / (c - 1) * 100 : 0) + "% " + (r > 1 ? Math.floor(k / c) / (r - 1) * 100 : 0) + "%"; } }
       });
     }
+    if (PARENTED.length) followParents();
     if (effectors) {
       var sc2 = source.scroll(), p2 = source.pointer();
       var key = (p2 ? Math.round(p2.x * 10) + "," + Math.round(p2.y * 10) : "") + "|" + (sc2.max > 0 ? Math.round(Math.min(1, Math.max(0, sc2.y / sc2.max)) * 1000) : "");
@@ -596,7 +669,8 @@ export function buildDriversExport(doc: MotionDocument): DriversExport {
     `var CONFIG = ${JSON.stringify(drivers, null, 2)};`,
     `var GRAPH = ${JSON.stringify(graph)};`,
     `var PROPS = ${JSON.stringify(props)};`,
-    `var EFFECTORS = ${JSON.stringify(effectors)};`, "", GLUE, "",
+    `var EFFECTORS = ${JSON.stringify(effectors)};`,
+    `var PARENTED = ${JSON.stringify(exportableParented(doc, layerIds))};`, "", GLUE, "",
   ].join("\n");
   return { source, layerIds: new Set(drivers.map((d) => d.layer)), propLayerIds: layerIds, effectorLayerIds: new Set(effectors.map((e) => e.layer)), warnings };
 }
