@@ -265,15 +265,22 @@ export function alphaThresholdSpec(id: string, e: FxEffect): FxFilterSpec {
 /**
  * Edge only: keeps a band `width` px wide along the inside of the layer's edge and clears the middle, so a filled shape
  * becomes its own outline in its own colours. After Blur and Alpha threshold it outlines the joined shape, necks and all.
+ *
+ * The shape is shrunk by blurring its alpha (σ = width / 2) and keeping only what stays nearly solid: along a straight
+ * edge the blurred alpha reaches 0.977 two σ in, so the kept part is the shape eroded by `width`. An feMorphology erode
+ * gives the same band but browsers draw it on the CPU, about one frame in three over a page-wide layer; a blur is cheap.
  */
+export const EDGE_ONLY_KEEP = 0.977;
 export function edgeOnlySpec(id: string, e: FxEffect): FxFilterSpec {
   const width = clamp(num(e, "width", 8), 0.5, 200);
   const soft = clamp(num(e, "feather", 4), 0, 100);
+  const k = 20;
   return {
     id,
     region: 0,
     primitives: [
-      { tag: "feMorphology", attrs: { in: "SourceAlpha", operator: "erode", radius: round(width), result: "inner" } },
+      { tag: "feGaussianBlur", attrs: { in: "SourceAlpha", stdDeviation: round(width / 2), result: "spread" } },
+      { tag: "feColorMatrix", attrs: { in: "spread", type: "matrix", values: `0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 ${k} ${round(-(EDGE_ONLY_KEEP * k - 0.5))}`, result: "inner" } },
       ...(soft > 0 ? [{ tag: "feGaussianBlur" as const, attrs: { in: "inner", stdDeviation: round(soft), result: "inner" } }] : []),
       { tag: "feComposite", attrs: { in: "SourceGraphic", in2: "inner", operator: "out" } },
     ],
@@ -316,8 +323,8 @@ export function shineSpec(id: string, e: FxEffect): FxFilterSpec {
 }
 
 /**
- * Refract: bends what the layer shows near its edges, as a curved glass or a drop of water does: the slope of its own
- * (blurred) shape pushes each pixel's sample towards the middle, so content swells towards the rim. `width` is how far in
+ * Refract: bends what the layer shows near its edges, as a curved glass or a drop of water does: how deep a pixel is inside
+ * its own (blurred) shape sets how far its sample is pushed, so content swells towards the rim. `width` is how far in
  * from the edge the bend reaches; `strength` how far it pushes, in px (below 0 it pinches instead of swelling).
  */
 export function refractSpec(id: string, e: FxEffect): FxFilterSpec {
@@ -328,12 +335,10 @@ export function refractSpec(id: string, e: FxEffect): FxFilterSpec {
     region: 0,
     primitives: [
       { tag: "feGaussianBlur", attrs: { in: "SourceAlpha", stdDeviation: round(width), result: "h" } },
-      // the slope across (red) and down (green) of the blurred shape, 0.5 where it is flat
-      { tag: "feConvolveMatrix", attrs: { in: "h", order: 3, kernelMatrix: "-1 0 1 -2 0 2 -1 0 1", divisor: 1, bias: 0.5, preserveAlpha: "true", edgeMode: "duplicate", result: "gx" } },
-      { tag: "feConvolveMatrix", attrs: { in: "h", order: 3, kernelMatrix: "-1 -2 -1 0 0 0 1 2 1", divisor: 1, bias: 0.5, preserveAlpha: "true", edgeMode: "duplicate", result: "gy" } },
-      { tag: "feColorMatrix", attrs: { in: "gx", type: "matrix", values: "0 0 0 1 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0 1", result: "rx" } },
-      { tag: "feColorMatrix", attrs: { in: "gy", type: "matrix", values: "0 0 0 0 0  0 0 0 1 0  0 0 0 0 0  0 0 0 0 1", result: "gy2" } },
-      { tag: "feComposite", attrs: { in: "rx", in2: "gy2", operator: "arithmetic", k2: 1, k3: 1, result: "map" } },
+      // the map: the blurred shape's alpha in red and green, so a pixel's push grows from the rim inwards. (This was two
+      // feConvolveMatrix slopes, but those ran on SourceAlpha's colour channels, which are zero; only the alpha they kept
+      // reached the map. One colour matrix gives the same pixels, checked in Chromium, without the costly convolutions.)
+      { tag: "feColorMatrix", attrs: { in: "h", type: "matrix", values: "0 0 0 1 0  0 0 0 1 0  0 0 0 0 0  0 0 0 0 1", result: "map" } },
       { tag: "feDisplacementMap", attrs: { in: "SourceGraphic", in2: "map", scale: round(-strength), xChannelSelector: "R", yChannelSelector: "G", result: "bent" } },
       { tag: "feComposite", attrs: { in: "bent", in2: "SourceAlpha", operator: "in" } },
     ],

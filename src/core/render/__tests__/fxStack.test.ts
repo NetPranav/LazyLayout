@@ -335,15 +335,21 @@ describe("Edge only, Shine, Refract and Colour split (parts for liquid glass)", 
   const tags = (type: FxEffect["type"], params: FxEffect["params"] = {}) => fxFilterSpec("lay_1", effect(type, params))!.primitives.map((p) => p.tag);
   it("are SVG steps, each made of plain filter primitives", () => {
     for (const t of ["edgeOnly", "shine", "refract", "colorSplit"] as const) assert.equal(routeEffect(t).backend, "svg", t);
-    assert.deepEqual(tags("edgeOnly", { feather: 0 }), ["feMorphology", "feComposite"]);
-    assert.deepEqual(tags("edgeOnly"), ["feMorphology", "feGaussianBlur", "feComposite"]);
+    assert.deepEqual(tags("edgeOnly", { feather: 0 }), ["feGaussianBlur", "feColorMatrix", "feComposite"]);
+    assert.deepEqual(tags("edgeOnly"), ["feGaussianBlur", "feColorMatrix", "feGaussianBlur", "feComposite"]);
+    // no morphology: browsers draw it on the CPU, too slow for a page-wide layer every frame
+    assert.ok(!tags("edgeOnly").includes("feMorphology"));
     assert.ok(tags("refract").includes("feDisplacementMap"));
+    // no convolution: it cost a frame in three and changed no pixel
+    assert.deepEqual(tags("refract"), ["feGaussianBlur", "feColorMatrix", "feDisplacementMap", "feComposite"]);
     assert.deepEqual(tags("colorSplit").filter((t) => t === "feOffset").length, 2);
   });
   it("edge only keeps a band as wide as asked, outside the shrunk shape", () => {
     const spec = fxFilterSpec("lay_1", effect("edgeOnly", { width: 12, feather: 0 }))!;
-    assert.equal(spec.primitives[0].attrs.radius, 12);
-    assert.equal(spec.primitives[1].attrs.operator, "out");
+    // shrunk by blurring (σ = width / 2) and keeping what stays nearly solid: two σ in, the width asked for
+    assert.equal(spec.primitives[0].attrs.stdDeviation, 6);
+    assert.match(String(spec.primitives[1].attrs.values), / 20 -19\.04$/);
+    assert.equal(spec.primitives[2].attrs.operator, "out");
   });
   it("shine moves its light-side crescent away from the light, and light only leaves the layer out", () => {
     const spec = fxFilterSpec("lay_1", effect("shine", { size: 10, angle: 180 }))!;

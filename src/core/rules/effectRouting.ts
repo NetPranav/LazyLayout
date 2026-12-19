@@ -20,7 +20,7 @@ export const EFFECT_ROUTES = {
   displacement: { backend: "svg", reason: "CSS has no function that pushes pixels around, so displacement runs on the SVG backend: feTurbulence makes the noise and feDisplacementMap moves the pixels by it." },
   noise: { backend: "svg", reason: "CSS has no grain function, so noise runs on the SVG backend (feTurbulence over the layer's own pixels). A shader would draw it faster; that backend arrives in Stage 4." },
   halftone: { backend: "svg", reason: "CSS has no halftone, so it runs on the SVG backend: a tiled field of dots thresholded against a soft spot that the pointer moves, kept only on the layer's own pixels." },
-  edgeOnly: { backend: "svg", reason: "CSS has no inner outline, so it runs on the SVG backend: feMorphology shrinks the shape and feComposite keeps what is outside the shrunk copy." },
+  edgeOnly: { backend: "svg", reason: "CSS has no inner outline, so it runs on the SVG backend: a blur and an alpha threshold shrink the shape (cheaper than feMorphology) and feComposite keeps what is outside the shrunk copy." },
   shine: { backend: "svg", reason: "CSS has no lighting, so it runs on the SVG backend: the blurred shape is a height map that feSpecularLighting lights from one direction." },
   refract: { backend: "svg", reason: "CSS cannot bend pixels, so it runs on the SVG backend: the slope of the blurred shape (feConvolveMatrix) drives feDisplacementMap." },
   colorSplit: { backend: "svg", reason: "CSS cannot move one colour channel, so it runs on the SVG backend: feColorMatrix splits the channels and feOffset moves red and blue apart." },
