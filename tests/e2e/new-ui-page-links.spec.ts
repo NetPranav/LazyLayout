@@ -82,7 +82,9 @@ test("a layer links to a page, and Preview goes there with that page's transitio
   await expect(copies(page), "the copy is gone when it ends").toHaveCount(0);
   expect(await shownPage(page)).toBe(details);
 
-  await page.getByRole("button", { name: "Exit Preview" }).click();
+  // Esc leaves Preview, as its banner says, even with a layer selected (Select None used to take the key first)
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("status", { name: "Preview mode active" })).toHaveCount(0);
   await expect.poll(() => shownPage(page), "leaving Preview returns to the page it began on").toBe(home);
   expect(errors).toEqual([]);
 });
