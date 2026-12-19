@@ -68,9 +68,10 @@ jobs:
         run: npm run check:reachable
 
   # ROADMAP Phase 4.1 — the Phase 3 and Phase 4 browser gates, in CI, on
-  # every push/PR, on Chromium, Firefox and WebKit (playwright.config.ts).
-  # Run in parallel across browsers to reduce wall-clock execution time, and in
-  # four shards per browser: one job per browser no longer finished inside the
+  # every push/PR, on Chromium only (2026-12-19, by the project owner; it was
+  # Chromium, Firefox and WebKit). The other two still run locally:
+  # `npx playwright test --project=firefox` (or webkit). To bring one back, add
+  # it to `browser` below. Four shards: one job no longer finished inside the
   # 60-minute limit (627 tests on one worker, cancelled on main in November).
   e2e-matrix:
     name: Browser E2E (${{ matrix.browser }} ${{ matrix.shard }}/4)
@@ -81,8 +82,6 @@ jobs:
       matrix:
         browser:
           - chromium
-          - firefox
-          - webkit
         shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4

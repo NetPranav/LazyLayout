@@ -45,6 +45,7 @@ export const TRIGGER_TO_TRIGGER_TYPE: Record<Trigger, TriggerType> = {
   mount: "OnLoad",
   hover: "OnHoverEnter",
   press: "OnPress",
+  click: "OnClick",
   focus: "OnFocus",
   inView: "OnScrollEnter",
   scrollProgress: "OnScrollScrub",

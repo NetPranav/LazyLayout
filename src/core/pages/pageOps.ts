@@ -15,6 +15,7 @@ import { DEFAULT_STACK } from "../layout/stack";
 import { getDocument } from "../store/documentState";
 import { documentCommands } from "../store/useDocumentStore";
 import { useSelectionStore } from "../store/useSelectionStore";
+import { getSiteDocument } from "./sitePages";
 import { anchorName, anchorOf, normalizeRoute, pagesOf, resolveLink, safeUrl, sectionsOf, uniqueRoute, type Link } from "./pages";
 
 const num = (v: unknown, d = 0) => (typeof v === "number" && Number.isFinite(v) ? v : d);
@@ -233,7 +234,7 @@ export function setLink(ids: readonly string[], link: Link | null): number {
   if (link) {
     const target = link.kind === "url" ? safeUrl(link.target) : link.target;
     clean = target ? { kind: link.kind, target } : null;
-    if (!clean || !resolveLink(doc, clean)) return 0;
+    if (!clean || !resolveLink(getSiteDocument(), clean)) return 0;
   }
   const targets = ids.filter((id) => doc.layers[id] && doc.layers[id].locked !== true);
   if (targets.length === 0) return 0;

@@ -122,6 +122,7 @@ export type TriggerType =
   | "OnHoverEnter"
   | "OnHoverExit"
   | "OnPress"
+  | "OnClick"
   | "OnRelease"
   | "OnFocus"
   | "OnBlur"

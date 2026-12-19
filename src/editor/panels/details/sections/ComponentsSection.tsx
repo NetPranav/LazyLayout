@@ -39,7 +39,7 @@ function mainAround(layers: Record<string, Layer>, id: string): Layer | undefine
   return undefined;
 }
 
-export const ComponentsSection: React.FC<InspectorSectionProps> = ({ selectedId, isMulti }) => {
+export const ComponentsSection: React.FC<InspectorSectionProps & { variantTriggersOnly?: boolean }> = ({ selectedId, isMulti, variantTriggersOnly = false }) => {
   const layers = useDocument((d) => d.layers);
   const comps = useDocument((d) => d.designComponents);
   const [propName, setPropName] = useState("");
@@ -52,6 +52,7 @@ export const ComponentsSection: React.FC<InspectorSectionProps> = ({ selectedId,
     setNote(!out.ok ? (out.message ?? "That did not work.") : r && (r.ok === false || r.changed === 0 || r.id === null) ? "That did not work: check the name, or that the layer is the right kind." : "");
   };
 
+  if (variantTriggersOnly && (!selectedId || isMulti)) return null;
   if (isMulti) {
     return (
       <div className="ll:flex ll:flex-col ll:gap-2" data-testid="components-section">
@@ -77,10 +78,32 @@ export const ComponentsSection: React.FC<InspectorSectionProps> = ({ selectedId,
     const chosen = rootLayer.instance.variant ?? {};
     const props = comp?.properties ?? [];
     const overridden = rootLayer.instance.overridden?.length ?? 0;
-    const rp = rootLayer.properties;
-    const triggerOn = typeof rp["variantTrigger.on"] === "string" && TRIGGERS.some((t) => t.value === rp["variantTrigger.on"]) ? (rp["variantTrigger.on"] as string) : "none";
-    const triggerProp = variantProps.find((p) => p.name === rp["variantTrigger.property"]) ?? variantProps[0];
-    const triggerValue = typeof rp["variantTrigger.value"] === "string" && triggerProp?.values.includes(rp["variantTrigger.value"] as string) ? (rp["variantTrigger.value"] as string) : "";
+    if (variantTriggersOnly) {
+      const rp = rootLayer.properties;
+      const triggerOn = typeof rp["variantTrigger.on"] === "string" && TRIGGERS.some((t) => t.value === rp["variantTrigger.on"]) ? (rp["variantTrigger.on"] as string) : "none";
+      const triggerProp = variantProps.find((p) => p.name === rp["variantTrigger.property"]) ?? variantProps[0];
+      const triggerValue = typeof rp["variantTrigger.value"] === "string" && triggerProp?.values.includes(rp["variantTrigger.value"] as string) ? (rp["variantTrigger.value"] as string) : "";
+      if (variantProps.length === 0 || (comp?.variants?.length ?? 0) < 2) return null;
+      return (
+        <div className="ll:flex ll:flex-col ll:gap-2">
+          <OptionRow label="Switches on">
+            <Select size="sm" aria-label="Variant switches on" width="100%" options={TRIGGERS} value={triggerOn} onChange={(v) => run("component.setVariantTrigger", { id: rootLayer.id, on: v })} />
+          </OptionRow>
+          {triggerOn !== "none" && variantProps.length > 1 && (
+            <OptionRow label="Changes">
+              <Select size="sm" aria-label="Variant trigger property" width="100%" options={variantProps.map((p) => ({ value: p.name, label: p.name }))} value={triggerProp.name} onChange={(v) => run("component.setVariantTrigger", { id: rootLayer.id, property: v, value: "" })} />
+            </OptionRow>
+          )}
+          {triggerOn !== "none" && (
+            <OptionRow label="Goes to">
+              <Select size="sm" aria-label="Variant trigger value" width="100%" options={[{ value: NEXT, label: "The next one" }, ...triggerProp.values.map((v) => ({ value: v, label: v }))]} value={triggerValue === "" ? NEXT : triggerValue} onChange={(v) => run("component.setVariantTrigger", { id: rootLayer.id, value: v === NEXT ? "" : v })} />
+            </OptionRow>
+          )}
+          <p className="ll:m-0 ll:text-micro ll:text-muted">Set the easing in State &amp; layout transitions. {triggerOn !== "none" ? "Try it in Preview, or with Test on canvas enabled." : ""}</p>
+          {note && <p role="alert" className="ll:m-0 ll:text-micro ll:text-primary">{note}</p>}
+        </div>
+      );
+    }
     return (
       <div className="ll:flex ll:flex-col ll:gap-2" data-testid="components-section">
         <p className="ll:m-0 ll:text-micro ll:text-primary" role="status">
@@ -91,24 +114,6 @@ export const ComponentsSection: React.FC<InspectorSectionProps> = ({ selectedId,
             <Select size="sm" aria-label={`Variant ${p.name}`} width="100%" options={p.values.map((v) => ({ value: v, label: v }))} value={chosen[p.name] ?? p.values[0]} onChange={(v) => run("component.setVariant", { values: { [p.name]: v }, ids: [rootLayer.id] })} />
           </OptionRow>
         ))}
-        {variantProps.length > 0 && (comp?.variants?.length ?? 0) > 1 && (
-          <>
-            <OptionRow label="Switches on">
-              <Select size="sm" aria-label="Variant switches on" width="100%" options={TRIGGERS} value={triggerOn} onChange={(v) => run("component.setVariantTrigger", { id: rootLayer.id, on: v })} />
-            </OptionRow>
-            {triggerOn !== "none" && variantProps.length > 1 && (
-              <OptionRow label="Changes">
-                <Select size="sm" aria-label="Variant trigger property" width="100%" options={variantProps.map((p) => ({ value: p.name, label: p.name }))} value={triggerProp.name} onChange={(v) => run("component.setVariantTrigger", { id: rootLayer.id, property: v, value: "" })} />
-              </OptionRow>
-            )}
-            {triggerOn !== "none" && (
-              <OptionRow label="Goes to">
-                <Select size="sm" aria-label="Variant trigger value" width="100%" options={[{ value: NEXT, label: "The next one" }, ...triggerProp.values.map((v) => ({ value: v, label: v }))]} value={triggerValue === "" ? NEXT : triggerValue} onChange={(v) => run("component.setVariantTrigger", { id: rootLayer.id, value: v === NEXT ? "" : v })} />
-              </OptionRow>
-            )}
-            <p className="ll:m-0 ll:text-micro ll:text-muted">A change of variant moves on this instance&apos;s Transition (below States). {triggerOn !== "none" ? "Try it in Preview, or with the States switch on." : ""}</p>
-          </>
-        )}
         {props.map((p) => {
           const v = readProperty(rootLayer.id, p.id);
           return (
@@ -136,6 +141,8 @@ export const ComponentsSection: React.FC<InspectorSectionProps> = ({ selectedId,
       </div>
     );
   }
+
+  if (variantTriggersOnly) return null;
 
   // a main component, or a layer inside one
   if (main?.componentMain) {

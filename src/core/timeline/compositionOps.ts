@@ -3,6 +3,7 @@ import { documentCommands } from "../store/useDocumentStore";
 import { useTimelineUiStore } from "../store/useTimelineUiStore";
 import { getTransport, transport } from "../time/transport";
 import { breadcrumbs, trailAfterOpening } from "./tabs";
+import { createId } from "../ids";
 
 /**
  * Opening and closing compositions in the timeline (ROADMAP Phase 65). The transport's composition is what the
@@ -75,4 +76,24 @@ export function closeComposition(compositionId: string): boolean {
 /** Makes a precomp in the composition showing and returns its ids. It isn't opened; double-click its bar to do that. */
 export function addPrecomp(name?: string, duration?: number, parentId = getTransport().compositionId) {
   return documentCommands.addPrecomp(parentId, { name, duration });
+}
+
+/** Open the layer's existing interaction timeline or create an empty one for it. */
+export function openLayerInteraction(layerId: string, trigger: "hover" | "click"): string | null {
+  const doc = getDocument();
+  const layer = doc.layers[layerId];
+  if (!layer || layer.locked) return null;
+  const existing = Object.values(doc.compositions).find((comp) => comp.trigger?.on === trigger && comp.trigger.layerId === layerId);
+  const name = trigger === "hover" ? "On hover" : "On click";
+  const compositionId = existing?.id ?? `comp_${documentCommands.addClip(layerId, {
+    id: createId("clip"),
+    name,
+    type: trigger === "hover" ? "hover" : "tap",
+    trigger,
+    duration: 1,
+    easing: "power2.out",
+    enabled: true,
+    tracks: [],
+  }, `Add ${name.toLowerCase()} timeline`)}`;
+  return openComposition(compositionId).opened ? compositionId : null;
 }

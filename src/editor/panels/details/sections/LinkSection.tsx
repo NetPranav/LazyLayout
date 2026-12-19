@@ -1,189 +1,120 @@
 "use client";
 
-import React, { useState } from "react";
-import { Link2, ExternalLink, ArrowRight, Trash2 } from "lucide-react";
-import { invokeCommand } from "@/core/commands";
-import { pagesOf, anchorOf, resolveLink, type LinkKind } from "@/core/pages/pages";
-import { useLayers } from "@/core/store/useDocumentStore";
-import { useDocument } from "@/core/store/useDocumentStore";
-import { useSelectionStore } from "@/core/store/useSelectionStore";
+import React, { useMemo, useState } from "react";
+import { useStore } from "zustand";
+import { ArrowRight, ExternalLink } from "lucide-react";
+import { tryRunCommand } from "@/core/commands";
+import { anchorOf, resolveLink, sectionsOf, type LinkKind } from "@/core/pages/pages";
+import { sitePagesOf, withProjectPages } from "@/core/pages/sitePages";
+import { documentStore } from "@/core/store/documentState";
+import { useProjectStore } from "@/core/store/useProjectStore";
+import { Button } from "@/editor/components/Button";
 import { Icon } from "@/editor/components/Icon";
 import { Select } from "@/editor/components/Select";
+import { selectPage } from "@/editor/shell/pages-manager/pagesModel";
+import { OptionRow } from "../options/OptionRow";
+import type { InspectorSectionProps } from "../types";
+import { PageTransitionSection } from "./PageTransitionSection";
 
-export interface LinkSectionProps {
-  selectedId?: string | null;
-  className?: string;
-}
+/**
+ * Where a click on the layer goes, in Preview and in the exported site: a page of the project, a section of one, or a web
+ * address. For a page it also shows how that page is entered, so the link and its transition are set in one place.
+ */
+export const LinkSection: React.FC<InspectorSectionProps> = ({ selectedId, isMulti, className = "" }) => {
+  const doc = useStore(documentStore, (s) => s.document);
+  const projectPages = useProjectStore((s) => s.pages);
+  const [choosing, setChoosing] = useState<{ id: string; kind: LinkKind } | null>(null);
+  const [message, setMessage] = useState("");
+  const site = useMemo(() => withProjectPages(doc, projectPages), [doc, projectPages]);
+  const pages = useMemo(() => sitePagesOf(doc, projectPages), [doc, projectPages]);
+  const sections = useMemo(() => pages.flatMap((page) => sectionsOf(site.layers, page.id).map((s) => ({ id: s.id, label: `${page.name}: ${s.name}`, anchor: anchorOf(s) }))), [pages, site]);
 
-const LINK_KIND_OPTIONS = [
-  { value: "none", label: "None" },
-  { value: "page", label: "Page" },
-  { value: "anchor", label: "Section Anchor" },
-  { value: "url", label: "External Web URL" },
-];
-
-export const LinkSection: React.FC<LinkSectionProps> = ({
-  selectedId: propSelectedId,
-  className = "",
-}) => {
-  const selectedIds = useSelectionStore((s) => s.selectedIds);
-  const selectedId = propSelectedId ?? selectedIds[0] ?? null;
-  const layers = useLayers();
-  const doc = useDocument((d) => d);
-
-  const [customUrl, setCustomUrl] = useState("");
-
-  if (!selectedId || !layers[selectedId]) {
-    return (
-      <div className={`ll:p-3 ll:text-micro ll:text-muted ll:text-center ${className}`}>
-        Select a layer to configure links
-      </div>
-    );
-  }
-
-  const layer = layers[selectedId];
+  const layer = selectedId && !isMulti ? doc.layers[selectedId] : undefined;
+  if (!layer || !selectedId) return null;
   const link = layer.link;
-  const currentKind: string = link ? link.kind : "none";
+  const kind = choosing?.id === selectedId ? choosing.kind : (link?.kind ?? "none");
+  const dest = link ? resolveLink(site, link) : null;
+  const shown = link?.kind === kind ? link : undefined;
 
-  const pages = pagesOf(doc);
-  const sections = pages.flatMap((p) =>
-    Object.values(doc.layers)
-      .filter((l) => l.section && l.parentId === p.id)
-      .map((s) => ({ s, page: p }))
-  );
-
-  const handleKindChange = (kind: string) => {
-    if (kind === "none") {
-      void invokeCommand("link.clear", { ids: [layer.id] });
-      return;
-    }
-    if (kind === "page" && pages.length > 0) {
-      void invokeCommand("link.set", { kind: "page", target: pages[0].id, ids: [layer.id] });
-    } else if (kind === "anchor" && sections.length > 0) {
-      void invokeCommand("link.set", { kind: "anchor", target: sections[0].s.id, ids: [layer.id] });
-    } else if (kind === "url") {
-      void invokeCommand("link.set", { kind: "url", target: customUrl || "https://", ids: [layer.id] });
-    }
-  };
-
-  const handlePageSelect = (pageId: string) => {
-    void invokeCommand("link.set", { kind: "page", target: pageId, ids: [layer.id] });
-  };
-
-  const handleAnchorSelect = (sectionId: string) => {
-    void invokeCommand("link.set", { kind: "anchor", target: sectionId, ids: [layer.id] });
-  };
-
-  const handleUrlSubmit = () => {
-    if (!customUrl.trim()) return;
-    void invokeCommand("link.set", { kind: "url", target: customUrl.trim(), ids: [layer.id] });
-  };
-
-  const handleTestLink = () => {
-    if (!link) return;
-    if (link.kind === "url" && typeof window !== "undefined") {
-      window.open(link.target, "_blank", "noopener,noreferrer");
-    } else if (link.kind === "page") {
-      void invokeCommand("page.switch", { id: link.target });
-    } else if (link.kind === "anchor") {
-      void invokeCommand("frame.focus", { frameId: link.target, camera: true });
-    }
+  const set = (next: LinkKind | null, target?: string) => {
+    const out = tryRunCommand("link.set", { kind: next, target, ids: [selectedId] });
+    const changed = out.ok && (out.result as { changed?: number } | undefined)?.changed;
+    setMessage(changed ? "" : next === "url" ? "That is not a web address. It starts with https://, mailto: or tel:." : layer.locked ? "This layer is locked." : "That link could not be set.");
+    if (changed) setChoosing(null);
   };
 
   return (
-    <div className={`ll:flex ll:flex-col ll:gap-2.5 ll:p-3 ll:rounded-md ll:border ll:border-line-subtle ll:bg-surface-panel/40 ${className}`}>
-      {/* Header */}
-      <div className="ll:flex ll:items-center ll:justify-between">
-        <span className="ll:flex ll:items-center ll:gap-1.5 ll:text-small ll:font-medium ll:text-primary">
-          <Icon icon={Link2} size={14} className="ll:text-accent-foreground" />
-          <span>Interactive Link</span>
-        </span>
-        {link && (
-          <button
-            type="button"
-            aria-label="Remove link"
-            title="Remove link"
-            onClick={() => void invokeCommand("link.clear", { ids: [layer.id] })}
-            className="ll:p-1 ll:rounded ll:text-muted ll:hover:text-danger ll:transition-colors ll:cursor-pointer"
-          >
-            <Icon icon={Trash2} size={12} />
-          </button>
-        )}
-      </div>
-
-      {/* Target Type Selector */}
-      <Select
-        size="sm"
-        label="Link To"
-        value={currentKind}
-        options={LINK_KIND_OPTIONS}
-        onChange={handleKindChange}
-      />
-
-      {/* Page Target */}
-      {currentKind === "page" && (
-        <div className="ll:flex ll:flex-col ll:gap-1">
-          <Select
-            size="sm"
-            label="Destination Page"
-            value={link?.target ?? pages[0]?.id ?? ""}
-            options={pages.map((p) => ({
-              value: p.id,
-              label: `${p.name} (${p.route})`,
-            }))}
-            onChange={handlePageSelect}
-          />
-        </div>
+    <div className={`ll-dbody ll:flex ll:flex-col ll:gap-1.5 ll:-mx-1 ${className}`} data-section="link">
+      <OptionRow label="On click">
+        <Select
+          aria-label="What a click does"
+          size="sm"
+          width="100%"
+          value={kind}
+          options={[
+            { value: "none", label: "Nothing" },
+            { value: "page", label: "Go to a page" },
+            { value: "anchor", label: "Go to a section" },
+            { value: "url", label: "Open a web address" },
+          ]}
+          onChange={(v) => {
+            setMessage("");
+            if (v === "none") {
+              setChoosing(null);
+              if (link) set(null);
+            } else setChoosing({ id: selectedId, kind: v as LinkKind });
+          }}
+        />
+      </OptionRow>
+      {kind === "page" && pages.length > 0 && (
+        <OptionRow label="Page">
+          <Select aria-label="Page to go to" size="sm" width="100%" value={shown?.target ?? ""} placeholder="Choose a page" options={pages.map((p) => ({ value: p.id, label: `${p.name} (${p.route})` }))} onChange={(id) => set("page", id)} />
+        </OptionRow>
       )}
-
-      {/* Anchor Target */}
-      {currentKind === "anchor" && (
-        <div className="ll:flex ll:flex-col ll:gap-1">
-          <Select
-            size="sm"
-            label="Section Anchor"
-            value={link?.target ?? sections[0]?.s.id ?? ""}
-            options={
-              sections.length > 0
-                ? sections.map(({ s, page }) => ({
-                    value: s.id,
-                    label: `${page.route}#${anchorOf(s)}`,
-                  }))
-                : [{ value: "", label: "No sections defined yet" }]
-            }
-            onChange={handleAnchorSelect}
-          />
-        </div>
+      {kind === "page" && pages.length === 0 && <p className="ll:m-0 ll:text-micro ll:text-muted">This project has one page. Add another in the Pages panel to link to it.</p>}
+      {kind === "anchor" && sections.length > 0 && (
+        <OptionRow label="Section">
+          <Select aria-label="Section to go to" size="sm" width="100%" value={shown?.target ?? ""} placeholder="Choose a section" options={sections.map((s) => ({ value: s.id, label: s.label }))} onChange={(id) => set("anchor", id)} />
+        </OptionRow>
       )}
-
-      {/* External URL Target */}
-      {currentKind === "url" && (
-        <div className="ll:flex ll:flex-col ll:gap-1.5">
-          <label className="ll:text-micro ll:font-medium ll:text-muted">Web Address (URL)</label>
-          <div className="ll:flex ll:gap-1.5">
-            <input
-              type="url"
-              placeholder="https://example.com"
-              value={customUrl || link?.target || ""}
-              onChange={(e) => setCustomUrl(e.target.value)}
-              onBlur={handleUrlSubmit}
-              onKeyDown={(e) => e.key === "Enter" && handleUrlSubmit()}
-              className="ll:flex-1 ll:h-7 ll:px-2 ll:rounded ll:bg-surface ll:border ll:border-line-subtle ll:text-micro ll:text-primary ll:outline-none ll:focus:border-primary"
-            />
+      {kind === "anchor" && sections.length === 0 && <p className="ll:m-0 ll:text-micro ll:text-muted">No page has a section yet.</p>}
+      {kind === "url" && (
+        <OptionRow label="Address">
+          <input
+            type="url"
+            aria-label="Web address"
+            key={`${selectedId}-${shown?.target ?? ""}`}
+            defaultValue={shown?.target ?? ""}
+            placeholder="https://example.com"
+            className="ll:w-full ll:rounded ll:border ll:border-default ll:bg-transparent ll:px-1.5 ll:py-1 ll:text-micro"
+            onBlur={(e) => e.target.value.trim() !== (shown?.target ?? "") && e.target.value.trim() !== "" && set("url", e.target.value.trim())}
+            onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+          />
+        </OptionRow>
+      )}
+      {link && !dest && <p role="alert" className="ll:m-0 ll:text-micro ll:text-primary">This link leads to something that is no longer in the project.</p>}
+      {message && <p role="alert" className="ll:m-0 ll:text-micro ll:text-primary">{message}</p>}
+      {shown?.kind === "page" && dest?.kind === "page" && (
+        <>
+          <div className="ll:mx-1">
+            <PageTransitionSection selectedId={dest.pageId} isMulti={false} />
           </div>
-        </div>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => {
+              const page = Object.values(projectPages).find((p) => p.rootElementId === dest.pageId);
+              if (page) selectPage(page.id);
+            }}
+          >
+            <Icon icon={ArrowRight} size={12} /> Open this page
+          </Button>
+        </>
       )}
-
-      {/* Test Link Action Button */}
-      {link && currentKind !== "none" && (
-        <button
-          type="button"
-          onClick={handleTestLink}
-          className="ll:flex ll:items-center ll:justify-center ll:gap-1.5 ll:w-full ll:py-1.5 ll:px-3 ll:mt-1 ll:rounded ll:bg-accent/15 ll:text-accent-foreground ll:border ll:border-accent/25 ll:text-micro ll:font-medium ll:hover:bg-accent/25 ll:transition-colors ll:cursor-pointer"
-        >
-          <Icon icon={link.kind === "url" ? ExternalLink : ArrowRight} size={12} />
-          <span>Test Navigation ({link.kind})</span>
-        </button>
+      {shown?.kind === "url" && dest?.kind === "url" && (
+        <Button size="sm" variant="secondary" onClick={() => window.open(dest.url, "_blank", "noopener,noreferrer")}>
+          <Icon icon={ExternalLink} size={12} /> Open the address
+        </Button>
       )}
     </div>
   );

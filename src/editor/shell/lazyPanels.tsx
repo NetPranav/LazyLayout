@@ -62,6 +62,10 @@ export const LazyTimelinePanel = preloadablePanel("timeline", () =>
   import("@/editor/panels/timeline/TimelinePanel").then((m) => m.TimelinePanel),
 );
 
+export const LazyCodeFilesPanel = preloadablePanel("code-files", () =>
+  import("@/editor/panels/code-view/CodeFilesLeftPanel").then((m) => m.CodeFilesLeftPanel),
+);
+
 export const LazyCodePanel = preloadablePanel("code", () => import("@/editor/panels/code-view/CodePanel").then((m) => m.CodePanel));
 
 export const LazyProperties3d = preloadablePanel("properties3d", () =>

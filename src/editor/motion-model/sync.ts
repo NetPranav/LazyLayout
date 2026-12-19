@@ -17,6 +17,7 @@ export const CANONICAL_TO_UI_TRIGGER: Record<CanonicalTrigger, UiTrigger> = {
   mount: "On load",
   hover: "On hover",
   press: "On press",
+  click: "On click",
   focus: "On focus",
   inView: "On scroll into view",
   scrollProgress: "While scrolling",
@@ -33,7 +34,7 @@ export const UI_TO_CANONICAL_TRIGGER: Record<UiTrigger, CanonicalTrigger> = {
   "On load": "mount",
   "On hover": "hover",
   "On press": "press",
-  "On click": "press", // legacy UI alias mapped to press
+  "On click": "click",
   "On focus": "focus",
   "On scroll into view": "inView",
   "While scrolling": "scrollProgress",
@@ -244,9 +245,9 @@ export function isEligibleMotionLayer(layer: Layer): boolean {
 export function syncDocumentToMotion(doc: MotionDocument, prevComp: Composition, compositionId: string = MAIN_COMPOSITION_ID): Composition {
   const fps = prevComp.fps || 60;
   const dur = prevComp.dur || 300;
-  // Phase 65: Main lists every clip (an interaction clip is still shown on its layer there, as before); an interaction
-  // composition or an opened precomp lists only the clips placed in it, at their placement's offset.
-  const shown = compositionId !== MAIN_COMPOSITION_ID ? doc.compositions?.[compositionId] : undefined;
+  // Only show tracks placed in the active timeline. The main composition also lists layers with no animation.
+  const shown = doc.compositions?.[compositionId];
+  const isNested = Boolean(shown && shown.kind !== "main");
   const placementOffset = shown ? new Map(shown.clips.map((p) => [p.clipId, p.offset])) : null;
   const existingLayerMap = new Map(prevComp.layers.map((l) => [l.id, l]));
 
@@ -258,12 +259,13 @@ export function syncDocumentToMotion(doc: MotionDocument, prevComp: Composition,
     const prevLayer = existingLayerMap.get(docLayer.id);
 
     // Look for canonical clips in doc.clips for this layer
-    const layerClips = Object.values(doc.clips)
-      .filter((c) => c.layerId === docLayer.id && c.enabled && (!placementOffset || placementOffset.has(c.id)))
+    const allClips = Object.values(doc.clips).filter((c) => c.layerId === docLayer.id && c.enabled);
+    const layerClips = allClips
+      .filter((c) => !placementOffset || placementOffset.has(c.id))
       .map((c) => (placementOffset ? { ...c, delay: (placementOffset.get(c.id) ?? 0) + (c.delay ?? 0) } : c));
 
     // an interaction composition or a precomp lists only the layers animated in it
-    if (placementOffset && layerClips.length === 0) continue;
+    if (isNested && layerClips.length === 0) continue;
     let clips = (placementOffset ? undefined : prevLayer?.clips) ?? [{ s: 0, e: dur }];
     const trMap = new Map<PropId, Keyframe[]>();
 
@@ -301,13 +303,13 @@ export function syncDocumentToMotion(doc: MotionDocument, prevComp: Composition,
       keys: keys.sort((a, b) => a.t - b.t),
     }));
 
-    const primaryClip = layerClips[0];
+    const primaryClip = layerClips[0] ?? (isNested ? undefined : allClips[0]);
     const category: ClipCategory = primaryClip
       ? canonicalClipTypeToUi(primaryClip.type)
       : (prevLayer?.category ?? "Entrance");
     const trig: UiTrigger = primaryClip
       ? canonicalTriggerToUi(primaryClip.trigger)
-      : (prevLayer?.trig ? (prevLayer.trig === "On click" ? "On press" : prevLayer.trig) : "On load");
+      : (placementOffset ? "On load" : prevLayer?.trig ?? "On load");
 
     const motionLayer: MotionLayer = {
       id: docLayer.id,

@@ -2,7 +2,7 @@
  * Design track D8: the Repeater. A layer repeated N times with steps; the copies are drawn, not selectable, and shipped.
  */
 import { test, expect, type Page } from "@playwright/test";
-import { openEditor, pickShape } from "./support/editor";
+import { openEditor, pickShape, openMotionInteractions } from "./support/editor";
 
 type L = { id: string; properties: Record<string, unknown> };
 const layers = (page: Page) =>
@@ -14,6 +14,8 @@ async function setup(page: Page) {
   await openEditor(page);
   await expect(page.locator("[data-stage=artboard]")).toBeVisible();
   for (const name of ["Hero", "Features", "Footer", "Other elements"]) {
+    // the starter page holds only Hero now; the others are there in older projects
+    if (name !== "Hero" && !(await page.getByText(name, { exact: true }).first().isVisible())) continue;
     await page.getByText(name, { exact: true }).first().click();
     await page.keyboard.press("Delete");
   }
@@ -101,11 +103,14 @@ test.describe("Repeater (D8)", () => {
   test("copies follow the layer's animation, each a little behind the one before (D8, D10)", async ({ page }) => {
     const r = await setup(page);
     // the layer turns with time: an expression on its rotation (turns 40 degrees a second)
+    await openMotionInteractions(page);
     await page.getByLabel("Expression text", { exact: true }).fill("time * 40");
     await page.getByRole("button", { name: "Set expression", exact: true }).click();
     await expect(page.locator("[data-expression-slot]")).toContainText("time * 40");
+    await page.getByRole("tab", { name: "Design", exact: true }).click(); // Repeat is about how the layer looks
     await set(page, "Repeat count", 4);
     await set(page, "Repeat step X", 90);
+    await openMotionInteractions(page);
     await set(page, "Copy delay", 0.5);
     await expect(page.locator("[data-repeat-copy]")).toHaveCount(3);
 
@@ -127,7 +132,6 @@ test.describe("Repeater (D8)", () => {
     expect(await turn(copy(3))).toBe(20);
 
     // with no delay they all turn together
-    await page.getByText("Design", { exact: true }).first().click();
     await set(page, "Copy delay", 0);
     await page.getByText("Motion", { exact: true }).first().click();
     await page.waitForFunction(() => !!(window as unknown as { __LL_ENGINE__?: unknown }).__LL_ENGINE__);

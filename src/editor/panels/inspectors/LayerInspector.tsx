@@ -13,6 +13,7 @@ import {
   Diamond,
 } from "lucide-react";
 import { Icon } from "@/editor/components/Icon";
+import { openLayerInteraction } from "@/core/timeline/compositionOps";
 import { Select } from "@/editor/components/Select";
 import { SegmentedControl } from "@/editor/components/SegmentedControl";
 import { Slider } from "./Slider";
@@ -54,6 +55,7 @@ export const TRIGGER_OPTIONS: { value: Trigger; label: string }[] = [
   { value: "On load", label: "On load" },
   { value: "On hover", label: "On hover" },
   { value: "On press", label: "On press" },
+  { value: "On click", label: "On click" },
   { value: "On focus", label: "On focus" },
   { value: "On scroll into view", label: "On scroll into view" },
   { value: "While scrolling", label: "While scrolling" },
@@ -131,13 +133,6 @@ export const LayerInspector: React.FC<LayerInspectorProps> = ({ layer, className
   const handleTriggerChange = (val: string) => {
     motionActions.setClipTrigger(layer.id, val as Trigger);
   };
-
-  const triggerOptions = React.useMemo(() => {
-    if (layer.trig === "On click") {
-      return [...TRIGGER_OPTIONS, { value: "On click" as Trigger, label: "On click" }];
-    }
-    return TRIGGER_OPTIONS;
-  }, [layer.trig]);
 
   const handleClipDelayBlur = (e: React.FocusEvent<HTMLInputElement>) => {
     const f = parseTime(e.target.value, comp.fps);
@@ -292,9 +287,30 @@ export const LayerInspector: React.FC<LayerInspectorProps> = ({ layer, className
                 aria-label="Trigger"
                 value={layer.trig}
                 onChange={handleTriggerChange}
-                options={triggerOptions}
+                options={TRIGGER_OPTIONS}
               />
             </div>
+          </div>
+
+          <div className="ll-dtrow ll:flex ll:items-center ll:gap-2">
+            <span className="ll-dlbl ll:w-20 ll:shrink-0 ll:text-micro ll:font-medium ll:text-muted">
+              Timeline
+            </span>
+            <Select
+              size="sm"
+              width="100%"
+              className="ll:flex-1 ll:min-w-0"
+              aria-label="Open interaction timeline"
+              placeholder="Open or create…"
+              disabled={layer.lock}
+              options={[
+                { value: "hover", label: "On hover" },
+                { value: "click", label: "On click" },
+              ]}
+              onChange={(trigger) => {
+                if (trigger === "hover" || trigger === "click") openLayerInteraction(layer.id, trigger);
+              }}
+            />
           </div>
 
           {/* Scroll options if trigger is scroll-based */}

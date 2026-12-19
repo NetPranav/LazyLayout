@@ -27,6 +27,7 @@ export interface ProjectSettings {
   language?: string;
   template?: string;
   scope?: string;
+  htmlMotionTargets?: Record<string, string>;
 }
 
 export interface StoredProjectRecord {

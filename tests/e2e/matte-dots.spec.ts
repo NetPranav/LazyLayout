@@ -4,7 +4,7 @@
  * a layer shows through the dots, only inside a circle that follows the mouse.
  */
 import { test, expect, type Page } from "@playwright/test";
-import { openEditor } from "./support/editor";
+import { openEditor, openMotionInteractions } from "./support/editor";
 
 type L = { id: string; name: string; archetype: string; parentId: string | null; children: string[]; properties: Record<string, unknown> };
 type W = { __LL_DOC__: { get: () => { layers: Record<string, L> }; commands: { addLayer: (o: unknown) => string; removeLayer: (id: string) => void } }; __LL_COMMANDS__: { all: () => { id: string; run: (a?: unknown) => unknown }[] } };
@@ -50,9 +50,8 @@ const maskPath = (page: Page, id: string) =>
 test("one cloned dot is a dotted matte, and a circle following the pointer limits it", async ({ page }) => {
   const ids = await build(page);
   // the circle follows the pointer (the inspector's button)
-  await page.getByRole("button", { name: "Follow the pointer" }).scrollIntoViewIfNeeded();
-  await page.getByRole("button", { name: "Follow the pointer" }).click();
-  await page.getByRole("tab", { name: "Motion" }).click();
+  await openMotionInteractions(page);
+  await page.getByTestId("right-panel").getByRole("button", { name: "Follow the pointer" }).click();
 
   // the card's matte is every dot: 25 across by 19 down at a 16 px pitch over 400 x 300
   await expect.poll(async () => ((await maskPath(page, ids.card)).match(/M/g) ?? []).length).toBeGreaterThanOrEqual(25 * 18);

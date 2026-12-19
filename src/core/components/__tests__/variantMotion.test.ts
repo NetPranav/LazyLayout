@@ -203,6 +203,43 @@ describe("Phase 80: a variant switch animates", () => {
 });
 
 describe("Phase 80: an instance's own interaction", () => {
+  it("between two variants that agree on a value, the layer keeps it instead of falling back to the document's", () => {
+    // Three values, the knob at opacity 1 in Off and 0.5 in both On and Half: only its place moves from On to Half.
+    setDocument(
+      createDocumentFromLayers([
+        createLayer({ id: "pg", archetype: "container", parentId: null, name: "Page", children: ["toggle"], properties: { "frame.width": 2000, "frame.height": 1600 } }) as Layer,
+        frame("toggle", "pg", {}, ["knob"]),
+        frame("knob", "toggle", { "transform.x": 0 }),
+      ])
+    );
+    const three = createComponent(["toggle"])!;
+    addVariantProperty(three, "On", ["Off", "On", "Half"]);
+    const main = (value: string) => getDocument().designComponents![three].variants!.find((v) => v.values.On === value)!.mainId;
+    documentCommands.updateProps(part(main("On"), "knob").id, { "transform.x": 28, "appearance.opacity": 0.5 });
+    documentCommands.updateProps(part(main("Half"), "knob").id, { "transform.x": 14, "appearance.opacity": 0.5 });
+    inst = insertInstance(three, { parentId: "pg", at: { x: 400, y: 400 } })!;
+    knob = part(inst, "knob").id;
+    assert.equal(run("component.setVariantTrigger", { id: inst, on: "click" }).ok, true);
+    const { driver, point } = makeDriver({ live: true });
+    const at = () => evaluate(getDocument(), comp(), knob, 0, { propMix: driver.update(DT)?.propMix });
+    const click = () => {
+      point({ x: 410, y: 410, down: true });
+      at();
+      point({ x: 410, y: 410, down: false });
+    };
+    point({ x: 410, y: 410, down: false });
+    at();
+    click();
+    for (let i = 0; i < 200; i++) at();
+    assert.equal(at()["appearance.opacity"], 0.5, "On");
+    click();
+    for (let i = 0; i < 200; i++) assert.equal(at()["appearance.opacity"], 0.5, `On to Half, frame ${i}`);
+    assert.equal(at()["transform.x"], 14);
+    click();
+    for (let i = 0; i < 400; i++) at();
+    assert.equal(at()["appearance.opacity"] ?? 1, 1, "back on Off: the document's own");
+    assert.equal(at()["transform.x"], 0);
+  });
   it("component.setVariantTrigger writes it on the instance, in one undo step, and refuses what the component doesn't have", () => {
     assert.equal(variantTriggerOf(getDocument(), inst), null);
     assert.equal(run("component.setVariantTrigger", { id: knob, on: "click", value: "On" }).ok, true, "any layer of the instance will do");

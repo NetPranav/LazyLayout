@@ -1,13 +1,11 @@
 "use client";
 
-import { buildSiteExportSync, type SiteFile, type Styling, type Target } from "@/core/export/site";
+import { withProjectPages } from "@/core/pages/sitePages";
+import { buildSiteExportSync, type LayerLines, type SiteFile, type Styling, type Target } from "@/core/export/site";
 import { exportCurrentSite } from "@/core/export/site/editorExport";
-import { GSAPAnimationEmitter } from "@/compiler/emitters/GSAPAnimationEmitter";
-import { samplesFromClips } from "@/core/animation/clipSamples";
 import { ZipPacker } from "@/compiler/export/ZipPacker";
 import type { MotionDocument } from "@/core/document/schema";
 import type { PageDefinition } from "@/core/store/useProjectStore";
-import type { AnimationSample } from "@/core/types/animations";
 import type { EmittedFile } from "@/core/types/compiler";
 import { effectiveStyling } from "./codeExportConfigStore";
 
@@ -35,6 +33,8 @@ export interface CompiledSiteResult {
   durationMs: number;
   target: Target;
   styling: Styling;
+  /** Where each layer is written in `files`. */
+  layerLines: Record<string, LayerLines>;
 }
 
 const encoder = typeof TextEncoder !== "undefined" ? new TextEncoder() : null;
@@ -152,31 +152,19 @@ export function compileSitePreview(input: {
   styling: Styling;
   projectName?: string;
   pages?: Record<string, PageDefinition>;
-  animationSamples?: Record<string, AnimationSample>;
 }): CompiledSiteResult {
   const t0 = typeof performance !== "undefined" ? performance.now() : Date.now();
   const resolvedStyling = effectiveStyling(input.target, input.styling);
-  const site = buildSiteExportSync(input.doc, {
+  const site = buildSiteExportSync(withProjectPages(input.doc, input.pages), {
     target: input.target,
     styling: resolvedStyling,
     projectName: input.projectName || "LazyLayout site",
     loading: loadingSpecsOf(input.pages),
     warnMissingAssets: false,
+    layerLines: true,
   });
-  const siteFiles: SiteFile[] = [...site.files];
-  if (input.target === "next" || input.target === "vite") {
-    const samples = input.animationSamples ?? samplesFromClips({ clips: input.doc.clips, layers: input.doc.layers });
-    const existing = new Set(siteFiles.map((f) => f.path));
-    for (const sample of Object.values(samples)) {
-      const emitted = GSAPAnimationEmitter.emitHook(sample);
-      if (!existing.has(emitted.path)) {
-        existing.add(emitted.path);
-        siteFiles.push({ path: emitted.path, content: emitted.content });
-      }
-    }
-  }
-  const { files, totalBytes } = toCompiledFiles(siteFiles);
-  const deps = extractPackageDeps(siteFiles);
+  const { files, totalBytes } = toCompiledFiles(site.files);
+  const deps = extractPackageDeps(site.files);
   const now = typeof performance !== "undefined" ? performance.now() : Date.now();
 
   return {
@@ -187,6 +175,7 @@ export function compileSitePreview(input: {
     durationMs: Math.max(1, Math.round(now - t0)),
     target: input.target,
     styling: resolvedStyling,
+    layerLines: site.layerLines,
   };
 }
 

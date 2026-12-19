@@ -31,7 +31,7 @@ import { EXPRESSION_RUNTIME_SOURCE } from "./expressionRuntimeSource";
 import { TEXT_FX_SOURCE } from "./textFxSource";
 
 /** The properties a driver may drive in an export, and the CSS each becomes. */
-const EXPORTABLE = ["transform.x", "transform.y", "transform.rotate", "transform.scale", "appearance.opacity", "sequence.frame", "text.fxProgress"] as const;
+const EXPORTABLE = ["transform.x", "transform.y", "transform.rotate", "transform.scale", "transform.scaleX", "transform.scaleY", "appearance.opacity", "sequence.frame", "text.fxProgress"] as const;
 
 /** One driver, resolved to what the script needs: numbers only, spring terms already physical. */
 interface DriverJson {
@@ -57,7 +57,7 @@ export interface DriversExport {
 }
 
 const SERVED_SIGNALS = new Set(["pointer", "pointerIn", "pointerInside", "layerState", "proximity", "scroll", "view", "time", "frameDt", "seed", "constant"]);
-const SUPPORTED_OPS = new Set(["smooth", "spring", "remap", "clamp", "add", "mul", "min", "max", "abs", "component", "quantize", "deadzone", "falloff", "length", "lookAt"]);
+const SUPPORTED_OPS = new Set(["smooth", "slew", "spring", "remap", "clamp", "add", "mul", "min", "max", "abs", "component", "quantize", "deadzone", "falloff", "length", "lookAt"]);
 
 function opsOf(expr: SignalExpr): { ops: Record<string, unknown>[]; problem: string | null } {
   const ops: Record<string, unknown>[] = [];
@@ -200,7 +200,7 @@ export function exportableProps(doc: MotionDocument): { props: PropJson[]; warni
 
 /** The layers a driver reads the position of (`view`, `pointer.inside`, `hover`, `press`, `proximity`): the page script finds them by `data-ll-view`. */
 export const viewLayerIdsOf = (drivers: readonly { signal: Signal }[]): Set<string> =>
-  new Set(drivers.flatMap((d) => (d.signal.kind === "view" || d.signal.kind === "pointerInside" || d.signal.kind === "layerState" || d.signal.kind === "proximity" ? [d.signal.layer] : [])));
+  new Set(drivers.flatMap((d) => (d.signal.kind === "view" || d.signal.kind === "pointerInside" || d.signal.kind === "layerState" || d.signal.kind === "proximity" ? [d.signal.layer, ...(d.signal.kind === "proximity" && d.signal.from ? [d.signal.from] : [])] : [])));
 
 /** One live effector, resolved to what the script needs: the copies as made (their centres, transforms, opacities) and the settings. */
 interface EffectorJson {
@@ -241,6 +241,16 @@ export function exportableEffectors(doc: MotionDocument): EffectorJson[] {
 
 /** Operator source, one factory each, mirroring `core/bindings/evaluate.ts`. Only the used ones are written out. */
 const OPERATORS: Record<string, string> = {
+  slew: `  slew: function (o) {
+    var y = null;
+    function toward(a, b, d) { return Math.abs(b - a) <= d ? b : a + Math.sign(b - a) * d; }
+    return function (x, f) {
+      if (y === null || isVec(x) !== isVec(y)) return (y = x);
+      var d = Math.max(0, o.rate) * Math.min(f.dt, MAX_DT);
+      y = isVec(x) ? [toward(y[0], x[0], d), toward(y[1], x[1], d)] : toward(y, num(x), d);
+      return y;
+    };
+  },`,
   smooth: `  smooth: function (o) {
     var y = null;
     return function (x, f) {
@@ -374,7 +384,11 @@ function busFrame(src, st, time, dt) {
       st.smooth[key] = cur;
       return cur.value;
     }
-    if (s.kind === "proximity") { var rp = src.layerRect ? src.layerRect(s.layer) : null; return p && rp ? distanceToRect(rp, x, y, s.measure || "edge") : 0; }
+    if (s.kind === "proximity") {
+      var rp = src.layerRect ? src.layerRect(s.layer) : null;
+      if (s.from) { var ro = src.layerRect ? src.layerRect(s.from) : null; return rp && ro ? Math.hypot(ro.x + ro.width / 2 - (rp.x + rp.width / 2), ro.y + ro.height / 2 - (rp.y + rp.height / 2)) : 0; }
+      return p && rp ? distanceToRect(rp, x, y, s.measure || "edge") : 0;
+    }
     if (s.kind === "view") {
       var b = src.layerBox ? src.layerBox(s.layer) : null;
       if (!b) return 0;
@@ -510,8 +524,11 @@ const GLUE = `/* The page: the pointer, the scroll and the clock in, CSS out. */
     }
   };
   var els = {}, copyEls = {}, wrote = {};
-  function find(id) { return els[id] || (els[id] = document.querySelector('[data-ll="' + id + '"]')); }
+  function scaleRatio(result) { return !result ? 1 : result.base !== 0 ? result.value / result.base : result.value; }
+  function find(id) { return els[id] && els[id].isConnected !== false ? els[id] : (els[id] = document.querySelector('[data-ll="' + id + '"]')); }
   function copy(layer, i) {
+    /* in an app the pages come and go: copies that have left are looked for again */
+    if (copyEls[layer] && copyEls[layer][i] && copyEls[layer][i].isConnected === false) { copyEls[layer] = null; wrote = {}; }
     if (!copyEls[layer]) { copyEls[layer] = {}; Array.prototype.forEach.call(document.querySelectorAll('[data-ll-copy^="' + layer + ':"]'), function (e) { copyEls[layer][e.getAttribute("data-ll-copy").split(":").pop()] = e; }); }
     return copyEls[layer][i];
   }
@@ -526,11 +543,14 @@ const GLUE = `/* The page: the pointer, the scroll and the clock in, CSS out. */
       live.vars.forEach(function (v) { var el = find(v.layer); if (el) el.style.setProperty(v.name, String(v.value)); });
       Object.keys(per).forEach(function (id) {
         var el = find(id); if (!el) return;
-        var p = per[id], tx = p["transform.x"], ty = p["transform.y"], rot = p["transform.rotate"], sc = p["transform.scale"], op = p["appearance.opacity"];
+        var p = per[id], tx = p["transform.x"], ty = p["transform.y"], rot = p["transform.rotate"], sc = p["transform.scale"], sx = p["transform.scaleX"], sy = p["transform.scaleY"], op = p["appearance.opacity"];
         /* The layer's own value is already in its CSS, so position and rotation go on top as the difference, and scale as a ratio. */
         if (tx || ty) el.style.translate = (tx ? tx.value - tx.base : 0) + "px " + (ty ? ty.value - ty.base : 0) + "px";
         if (rot) el.style.rotate = rot.value - rot.base + "deg";
-        if (sc) el.style.scale = String(sc.base !== 0 ? sc.value / sc.base : sc.value);
+        if (sc || sx || sy) {
+          var ratio = scaleRatio(sc);
+          el.style.scale = sx || sy ? (ratio * scaleRatio(sx)) + " " + (ratio * scaleRatio(sy)) : String(ratio);
+        }
         if (op) el.style.opacity = String(Math.min(1, Math.max(0, op.value)));
         /* Text motion: scramble, typewriter, rotating words, count-up; the config is on the element (data-ll-fx). */
         var fp = p["text.fxProgress"];

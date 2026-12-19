@@ -36,8 +36,10 @@ export interface ShipPopoverProps {
   ready?: boolean;
   onFixIssue?: (id: string) => void;
   onPreview?: () => void;
+  onPreviewExport?: () => void;
   onShare?: () => void;
   onPublish?: () => void;
+  onExport?: () => void;
   className?: string;
   disabled?: boolean;
   dataState?: "hover" | "focus";
@@ -48,8 +50,10 @@ export const ShipPopover: React.FC<ShipPopoverProps> = ({
   ready,
   onFixIssue,
   onPreview,
+  onPreviewExport,
   onShare,
   onPublish,
+  onExport,
   className = "",
   disabled = false,
   dataState,
@@ -302,8 +306,21 @@ export const ShipPopover: React.FC<ShipPopoverProps> = ({
                 }}
                 className={`ll:flex ll:items-center ll:w-full ll:h-8 ll:px-3 ll:text-body ll:text-left ll:outline-none ${onPreview ? "ll:text-secondary ll:hover:text-primary ll:hover:bg-surface-hover ll:cursor-pointer" : "ll:text-muted ll:opacity-disabled ll:cursor-not-allowed"} ll:border-0 ll:bg-transparent ll:focus-visible:bg-surface-hover`}
               >
-                Preview link
+                Preview
               </button>
+              {onPreviewExport && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="ll:flex ll:h-8 ll:w-full ll:items-center ll:border-0 ll:bg-transparent ll:px-3 ll:text-left ll:text-body ll:text-secondary ll:hover:bg-surface-hover ll:focus-visible:bg-surface-hover"
+                  onClick={() => {
+                    onPreviewExport();
+                    closePopover();
+                  }}
+                >
+                  Preview HTML export
+                </button>
+              )}
               <button
                 type="button"
                 role="menuitem"
@@ -320,14 +337,14 @@ export const ShipPopover: React.FC<ShipPopoverProps> = ({
               <div className="pubrow ll-pubrow ll:px-3 ll:pt-2 ll:pb-3">
                 <button
                   type="button"
-                  disabled={issues.length > 0}
+                  disabled={!onExport && (!onPublish || issues.length > 0)}
                   onClick={() => {
-                    onPublish?.();
+                    (onExport ?? onPublish)?.();
                     closePopover();
                   }}
                   className="btn strong wfull ll-btn ll-strong ll-wfull ll:w-full ll:h-8 ll:flex ll:items-center ll:justify-center ll:rounded-md ll:border ll:border-primary ll:bg-control-primary ll:text-control-primary-fg ll:text-body ll:font-medium ll:cursor-pointer ll:disabled:cursor-not-allowed ll:disabled:opacity-40 ll:disabled:border-border ll:disabled:bg-surface-canvas ll:disabled:text-muted ll:outline-none ll:focus-visible:ring-2 ll:focus-visible:ring-primary"
                 >
-                  Publish
+                  {onExport ? "Export site" : "Publish"}
                 </button>
               </div>
             </div>

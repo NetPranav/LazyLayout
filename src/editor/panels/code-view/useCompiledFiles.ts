@@ -7,7 +7,6 @@ import { useDocument } from "@/core/store/useDocumentStore";
 import type { FileItem } from "@/editor/shell/left-panel/types";
 import { useCodeExportConfigStore } from "./codeExportConfigStore";
 import { compileSitePreview, type CompiledFile, type CompiledLang, type CompiledSiteResult } from "./siteExportAdapter";
-import { useExportSamples } from "./useExportSamples";
 
 export type { CompiledFile, CompiledLang, CompiledSiteResult };
 
@@ -18,11 +17,10 @@ export function useCompiledFiles(): CompiledSiteResult {
   const projectName = useProjectMetaStore((s) => s.projectName);
   const target = useCodeExportConfigStore((s) => s.target);
   const styling = useCodeExportConfigStore((s) => s.styling);
-  const animationSamples = useExportSamples();
 
   return useMemo(
-    () => compileSitePreview({ doc, target, styling, projectName, pages, animationSamples }),
-    [doc, target, styling, projectName, pages, animationSamples],
+    () => compileSitePreview({ doc, target, styling, projectName, pages }),
+    [doc, target, styling, projectName, pages],
   );
 }
 

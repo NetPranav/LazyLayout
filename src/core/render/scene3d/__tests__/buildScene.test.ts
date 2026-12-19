@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULT_DOCUMENT } from "../../../store/documentState";
 import * as THREE from "three";
-import { buildScene, applyEvaluated } from "../buildScene";
+import { buildScene, applyEvaluated, refreshSceneGeometry, sceneTopologyChanged } from "../buildScene";
 import type { MotionDocument, Scene3d, Object3d, Mesh3d, Material3d, Light3d, Camera3d, World3d } from "../../../document/schema";
 import type { Evaluated3DState } from "../../../3d/diff";
 
@@ -187,6 +187,44 @@ describe("Phase 3D-012: buildScene & applyEvaluated", () => {
     assertApprox(lightObj.intensity, 15);
     assert.equal(lightObj.castShadow, true);
 
+    built.dispose();
+  });
+
+  it("rebuilds after adding or undoing an object, but keeps geometry for a transform edit", () => {
+    const { doc, sceneId, meshObjId } = makeTestDoc();
+    const moved = structuredClone(doc);
+    // Simulate the immutable document store. Geometry is unchanged.
+    moved.meshes = doc.meshes;
+    moved.objects![meshObjId].transform.location = [3, 4, 5];
+    assert.equal(sceneTopologyChanged(doc, moved, sceneId), false);
+
+    const added = {
+      ...moved,
+      scenes: { ...moved.scenes, [sceneId]: { ...moved.scenes![sceneId], objects: [...moved.scenes![sceneId].objects, "sphere"] } },
+      objects: { ...moved.objects, sphere: { ...moved.objects![meshObjId], id: "sphere" } },
+    };
+    assert.equal(sceneTopologyChanged(moved, added, sceneId), true);
+    assert.equal(sceneTopologyChanged(added, moved, sceneId), true);
+    const built = buildScene(added, sceneId);
+    assert.ok(built.objectsById.has("sphere"));
+    built.dispose();
+  });
+
+  it("refreshes a changed primitive mesh in place during a parameter drag", () => {
+    const { doc, sceneId, meshObjId, lightObjId } = makeTestDoc();
+    const built = buildScene(doc, sceneId);
+    const mesh = built.objectsById.get(meshObjId) as THREE.Mesh;
+    const oldGeometry = mesh.geometry;
+    const light = built.objectsById.get(lightObjId);
+    const dataId = doc.objects![meshObjId].dataId!;
+    const original = doc.meshes![dataId];
+    const next = { ...doc, meshes: { ...doc.meshes, [dataId]: { ...original, positions: original.positions!.map((value) => value * 2) } } };
+    assert.equal(sceneTopologyChanged(doc, next, sceneId), false);
+    refreshSceneGeometry(built, doc, next);
+    assert.equal(built.objectsById.get(meshObjId), mesh);
+    assert.equal(built.objectsById.get(lightObjId), light);
+    assert.notEqual(mesh.geometry, oldGeometry);
+    assert.equal(mesh.geometry.getAttribute("position").getX(0), -1);
     built.dispose();
   });
 

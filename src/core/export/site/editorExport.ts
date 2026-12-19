@@ -10,6 +10,7 @@ import { getAssetStore } from "../../assets/AssetStore";
 import { getDocument } from "../../store/documentState";
 import { useProjectMetaStore } from "../../store/useProjectMetaStore";
 import { useProjectStore } from "../../store/useProjectStore";
+import { withProjectPages } from "../../pages/sitePages";
 import { buildSiteExport, type SiteExport, type SiteExportOptions } from "./index";
 import type { SiteFile } from "./targets";
 
@@ -19,7 +20,7 @@ export async function exportCurrentSite(options: Omit<SiteExportOptions, "readAs
   const loading = Object.values(pages)
     .filter((p) => p.kind === "loading")
     .map((p) => ({ rootId: p.rootElementId, toRootId: (p.transition?.to ? pages[p.transition.to]?.rootElementId : undefined) ?? null }));
-  return buildSiteExport(getDocument(), {
+  return buildSiteExport(withProjectPages(getDocument(), pages), {
     ...options,
     loading: options.loading ?? loading,
     projectName: options.projectName ?? useProjectMetaStore.getState().projectName,

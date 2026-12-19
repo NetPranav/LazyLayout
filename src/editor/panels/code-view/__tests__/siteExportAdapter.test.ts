@@ -1,11 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { MAIN_COMPOSITION_ID, createMainComposition } from "@/core/document/compositions";
 import { createDocumentFromLayers, createLayer } from "@/core/document/factories";
 import type { Layer } from "@/core/document/schema";
 import { cxDiff } from "../codeDiff";
 import { effectiveStyling, useCodeExportConfigStore } from "../codeExportConfigStore";
 import { compileSitePreview, primaryEntryFile } from "../siteExportAdapter";
 import { compileNow, npmInstallCommand, repoFiles, repoSummary } from "../codeExport";
+import { buildSiteExport } from "@/core/export/site";
 import { setDocument } from "@/core/store/documentState";
 import { useProjectMetaStore } from "@/core/store/useProjectMetaStore";
 
@@ -276,7 +278,7 @@ test("codeExport helpers (compileNow, repoSummary, repoFiles, npmInstallCommand)
   useCodeExportConfigStore.getState().reset();
 });
 
-test("compileSitePreview emits GSAP hook files for document timeline clips in React targets and omits them in HTML", () => {
+test("compileSitePreview lists exactly what the export writes, with a timeline clip as CSS in every target", async () => {
   const doc = buildGlassborderStyleDocument();
   doc.clips["clip_export_test"] = {
     id: "clip_export_test",
@@ -299,36 +301,14 @@ test("compileSitePreview emits GSAP hook files for document timeline clips in Re
     ],
   };
 
-  const nextRes = compileSitePreview({ doc, target: "next", styling: "css", projectName: "Glass Border" });
-  const hook = nextRes.files.find((f) => f.content.includes("usePayExportedAnimation"));
-  assert.ok(hook, "Next.js preview should include the generated GSAP hook for the document clip");
-
-  const viteRes = compileSitePreview({ doc, target: "vite", styling: "css", projectName: "Glass Border" });
-  assert.ok(
-    viteRes.files.some((f) => f.content.includes("usePayExportedAnimation")),
-    "Vite preview should include the generated GSAP hook for the document clip",
-  );
-
-  const htmlRes = compileSitePreview({ doc, target: "html", styling: "css", projectName: "Glass Border" });
-  assert.equal(
-    htmlRes.files.some((f) => f.content.includes("usePayExportedAnimation")),
-    false,
-    "HTML target should not emit React GSAP hook files",
-  );
-
-  const vueWithClip = compileSitePreview({ doc, target: "vue", styling: "css", projectName: "Glass Border" });
-  assert.equal(
-    vueWithClip.files.some((f) => f.content.includes("usePayExportedAnimation")),
-    false,
-    "Vue target should not receive React GSAP hook files",
-  );
-
-  const svelteWithClip = compileSitePreview({ doc, target: "svelte", styling: "css", projectName: "Glass Border" });
-  assert.equal(
-    svelteWithClip.files.some((f) => f.content.includes("usePayExportedAnimation")),
-    false,
-    "Svelte target should not receive React GSAP hook files",
-  );
+  doc.compositions[MAIN_COMPOSITION_ID] = { ...createMainComposition(), clips: [{ clipId: "clip_export_test", offset: 0 }] };
+  for (const target of ["next", "vite", "html", "vue", "svelte"] as const) {
+    const options = { target, styling: "css" as const, projectName: "Glass Border" };
+    const shown = compileSitePreview({ doc, ...options });
+    const exported = await buildSiteExport(doc, options);
+    assert.deepEqual(shown.files.map((f) => f.path), exported.files.map((f) => f.path), target);
+    assert.ok(shown.files.some((f) => f.lang === "css" && /@keyframes [\s\S]*translate3d\(120px/.test(f.content)), `${target}: the clip is in the stylesheet`);
+  }
 });
 
 test("compileSitePreview supports Vue 3 and Svelte 5 targets and primaryEntryFile picks generated page files", () => {

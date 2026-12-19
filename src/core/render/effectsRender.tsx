@@ -11,9 +11,10 @@ import React from "react";
 import type { Layer } from "../document/schema";
 import { useDocumentAt } from "../store/useDocumentStore";
 import { blurBands, blurOf, effectFilter, needsFilter, parseEffects, type Blur, type FilterPrimitive } from "../paint/effects";
+import { fxStyle, type FxFilterSpec } from "./fxStack";
 
 /** React's names for the SVG attributes the filters use. */
-const ATTR: Record<string, string> = { "flood-color": "floodColor" };
+const ATTR: Record<string, string> = { "flood-color": "floodColor", "flood-opacity": "floodOpacity", "lighting-color": "lightingColor" };
 
 function primitive(p: FilterPrimitive, key: React.Key): React.ReactElement {
   const props: Record<string, string | number> = {};
@@ -31,6 +32,35 @@ export function EffectFilter({ layerId, effects }: { layerId: string; effects: s
     <filter id={f.id} x={`-${pad}%`} y={`-${pad}%`} width={`${100 + 2 * pad}%`} height={`${100 + 2 * pad}%`} colorInterpolationFilters="sRGB">
       {f.primitives.map((p, i) => primitive(p, i))}
     </filter>
+  );
+}
+
+/**
+ * The effect stack's SVG filters (Phase 75: displacement, noise, halftone, alpha threshold, edge only, shine, refract, colour
+ * split) of the layers under a frame, for the export: the stage's animation engine keeps these in the frame as it plays, so
+ * a static page must carry them itself. Built from the same specs (`fxStack.ts`), with the engine's region padding.
+ */
+export function FxStackDefs({ layers, ids }: { layers: Record<string, Layer>; ids: Iterable<string> }) {
+  const specs: FxFilterSpec[] = [];
+  for (const id of ids) {
+    const props = layers[id]?.properties;
+    if (!props || !Object.keys(props).some((k) => k.startsWith("fx."))) continue;
+    specs.push(...fxStyle(id, (path) => props[path], { svg: true }).filters);
+  }
+  if (specs.length === 0) return null;
+  return (
+    <svg aria-hidden="true" data-fx-defs="" width={0} height={0} style={DEFS_STYLE}>
+      <defs>
+        {specs.map((s) => {
+          const pad = Math.min(400, 10 + s.region);
+          return (
+            <filter key={s.id} id={s.id} x={`-${pad}%`} y={`-${pad}%`} width={`${100 + 2 * pad}%`} height={`${100 + 2 * pad}%`} colorInterpolationFilters="sRGB">
+              {s.primitives.map((p, i) => primitive(p, i))}
+            </filter>
+          );
+        })}
+      </defs>
+    </svg>
   );
 }
 

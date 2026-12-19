@@ -7,7 +7,7 @@
  *     that fades and is removed.
  */
 import { test, expect, type Page } from "@playwright/test";
-import { chooseOption, openEditor } from "./support/editor";
+import { openMotionInteractions, chooseOption, openEditor } from "./support/editor";
 
 type L = { id: string; name: string; properties: Record<string, unknown> };
 type Win = {
@@ -30,6 +30,7 @@ async function setup(page: Page) {
     return d.commands.addLayer({ archetype: "container", parentId: hero.id, name: "Card", properties: { positioning: "absolute", "frame.x": 40, "frame.y": 40, "frame.width": 120, "frame.height": 60, "layout.padding": 0, "appearance.background.color": "#2563eb" } });
   });
   await page.evaluate((i) => (window as unknown as Win).__LL_SELECT__(i), id);
+  await openMotionInteractions(page);
   await page.locator('[data-section="transition"]').scrollIntoViewIfNeeded();
   return id;
 }
@@ -74,13 +75,14 @@ const set = async (page: Page, label: string, v: number) => {
 
 test("Phase 87: a layout change travels on the layer's spring, and a second change on the way never snaps", async ({ page }) => {
   const id = await setup(page);
+  await openMotionInteractions(page);
   await page.getByLabel("Animate layout changes", { exact: true }).click();
   await expect.poll(async () => (await props(page, id))?.["layoutMotion.on"]).toBe(true);
   await set(page, "Transition time", 0.8);
   await set(page, "Transition bounce", 0);
   await expect.poll(async () => (await props(page, id))?.["transition.duration"]).toBe(0.8);
 
-  await page.getByLabel("Show states live on the canvas").click();
+  await page.getByLabel("Test interactions on the canvas").click();
   // Motion is loaded once the engine runs, as a chunk of its own
   await expect.poll(() => page.evaluate(() => (window as unknown as Win).__LL_ENGINE__?.motion() ?? false), { timeout: 10_000 }).toBe(true);
   const start = await drawnY(page, id);
@@ -103,11 +105,12 @@ test("Phase 87: a layout change travels on the layer's spring, and a second chan
   ({ ys } = await stop(page));
   expect(biggestStep(ys), "interrupted: the biggest move in one frame").toBeLessThan(40);
   // at rest the element is as React drew it
-  expect(await page.locator(SEL(id)).evaluate((e) => (e as HTMLElement).style.translate)).toBe("");
+  await expect.poll(() => page.locator(SEL(id)).evaluate((e) => (e as HTMLElement).style.translate)).toBe("");
 });
 
 test("Phase 87: a layer appears when the stage goes live, and leaves a copy that fades when it is deleted", async ({ page }) => {
   const id = await setup(page);
+  await openMotionInteractions(page);
   await chooseOption(page, "How the layer appears", "Fades and rises");
   await expect.poll(async () => (await props(page, id))?.["presence.enter"]).toBe("rise");
   await chooseOption(page, "How the layer disappears", "Fades");
@@ -115,8 +118,10 @@ test("Phase 87: a layer appears when the stage goes live, and leaves a copy that
   await set(page, "Transition time", 0.8);
   await set(page, "Transition bounce", 0);
 
+  // Motion shows the page live, so going from Design to Motion is the moment it goes live
+  await page.getByRole("tab", { name: "Design", exact: true }).click();
   await sample(page, id);
-  await page.getByLabel("Show states live on the canvas").click();
+  await page.getByRole("tab", { name: "Motion", exact: true }).click();
   await page.waitForTimeout(1500);
   const { os, ys } = await stop(page);
   expect(Math.min(...os), "it began nearly invisible").toBeLessThan(0.5);

@@ -15,6 +15,7 @@ const TRIGGER_WORDS: Record<string, string> = {
   mount: "On load",
   time: "On time",
   hover: "Hover",
+  click: "Click",
   press: "Press",
   focus: "Focus",
   inView: "In view",

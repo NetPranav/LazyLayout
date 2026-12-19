@@ -30,6 +30,8 @@ export const EXPECTED_QUIET: Record<string, string> = {
   "Colour token group": "names the tokens the Save buttons make",
   "Harmony rule": "picks the rule the Save harmony button uses",
   "Contrast target": "picks the target the Fix contrast button uses; the report shows it",
+  // shows the field that sets the link: a page, a section or an address (new-ui-page-links.spec drives it)
+  "What a click does": "picks which destination field is shown; choosing the destination writes the link",
   // Phase 128: settings for the Arrange button (arrange-3d.spec drives it)
   "3D arrangement": "picks the arrangement the Arrange button makes",
   "Arrangement radius": "sets the radius the Arrange button uses",
@@ -46,6 +48,8 @@ async function ready(page: Page) {
   await openEditor(page);
   await expect(page.locator("[data-stage=artboard]")).toBeVisible();
   for (const name of ["Hero", "Features", "Footer", "Other elements"]) {
+    // the starter page holds only Hero now; the others are there in older projects
+    if (name !== "Hero" && !(await page.getByText(name, { exact: true }).first().isVisible())) continue;
     await page.getByText(name, { exact: true }).first().click();
     await page.keyboard.press("Delete");
   }

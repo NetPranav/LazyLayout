@@ -265,6 +265,11 @@ export function busFrame(source: InputSource, state: BusState, time: number, dt:
         return state.lastKeyHash ?? 0;
       case "proximity": {
         const r = source.layerRect?.(s.layer);
+        if (s.from) {
+          // from another layer: centre to centre, so a layer that grows or shrinks does not change it
+          const o = source.layerRect?.(s.from);
+          return r && o ? Math.hypot(o.x + o.width / 2 - (r.x + r.width / 2), o.y + o.height / 2 - (r.y + r.height / 2)) : 0;
+        }
         return p && r ? distanceToRect(r, x, y, s.measure ?? "edge") : 0;
       }
       case "view": {

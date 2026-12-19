@@ -8,6 +8,7 @@
  * ============================================================================
  */
 
+import { NEXT_PAGE_TRANSITIONS, pageTransitionsModule } from "../runtime/pageTransitions";
 import { assetFamily } from "../../fonts/families";
 import type { AssetEntry } from "../../document/schema";
 import { cssText } from "./css";
@@ -114,7 +115,7 @@ function htmlTarget(input: TargetInput): SiteFile[] {
       content: `<!doctype html>\n<html lang="en"${modes}>\n  <head>\n    <meta charset="utf-8" />\n    <meta name="viewport" content="width=device-width, initial-scale=1" />\n    <title>${p.title.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</title>\n${fontLinks(plan)}    <link rel="stylesheet" href="${up || "./"}styles.css" />\n  </head>\n  <body>\n${body}  </body>\n</html>\n`,
     });
   }
-  const css = [`/* Exported from LazyLayout. One class for each layer; narrower screens and other modes are the @media and [data-mode] rules. */`, fontFaceRules(plan, input, (id) => `assets/${names.get(id)}`), RESET, ...plan.pages.map((p) => `/* ${p.name} (${p.route}) */\n${pageCss(p)}`)].filter(Boolean).join("\n");
+  const css = [`/* Exported from LazyLayout. One class for each layer; narrower screens and other modes are the @media and [data-mode] rules. */`, fontFaceRules(plan, input, (id) => `assets/${names.get(id)}`), RESET, ...plan.pages.map((p) => `/* ${p.name} (${p.route}) */\n${pageCss(p)}`), plan.motionCss].filter(Boolean).join("\n");
   out.push({ path: "styles.css", content: withAssetPaths(css, "assets/", names) });
   out.push(...assetOut.map((f) => ({ ...f, path: f.path.replace("__ASSETS__", "assets") })));
   return out;
@@ -135,6 +136,7 @@ function globalCss(input: TargetInput, names: Map<string, string>): string {
     parts.push(...plan.components.map((c) => `/* ${c.name} */\n${componentCss(c, names)}`));
     parts.push(...plan.pages.map((p) => `/* ${p.name} (${p.route}) */\n${pageCss(p)}`));
   }
+  if (plan.motionCss) parts.push(plan.motionCss);
   return withAssetPaths(parts.filter(Boolean).join("\n"), "/assets/", names);
 }
 
@@ -191,9 +193,10 @@ function componentCss(c: ComponentPlan, names: Map<string, string>): string {
   return withAssetPaths(c.variants.map((v) => cssText(v.blocks)).join("\n"), "/assets/", names);
 }
 
-const TAILWIND_FILES = (): SiteFile[] => [
-  { path: "tailwind.config.js", content: `/** @type {import('tailwindcss').Config} */\nmodule.exports = {\n  content: ["./index.html", "./src/**/*.{ts,tsx,vue,svelte}", "./app/**/*.{ts,tsx}", "./components/**/*.{ts,tsx}"],\n  theme: { extend: {} },\n  plugins: [],\n};\n` },
-  { path: "postcss.config.js", content: `module.exports = {\n  plugins: { tailwindcss: {}, autoprefixer: {} },\n};\n` },
+/** The Vite projects are ES modules (`"type": "module"`), where `module.exports` is an error; the Next project is not. */
+const TAILWIND_FILES = (esm: boolean): SiteFile[] => [
+  { path: "tailwind.config.js", content: `/** @type {import('tailwindcss').Config} */\n${esm ? "export default" : "module.exports ="} {\n  content: ["./index.html", "./src/**/*.{ts,tsx,vue,svelte}", "./app/**/*.{ts,tsx}", "./components/**/*.{ts,tsx}"],\n  theme: { extend: {} },\n  plugins: [],\n};\n` },
+  { path: "postcss.config.js", content: `${esm ? "export default" : "module.exports ="} {\n  plugins: { tailwindcss: {}, autoprefixer: {} },\n};\n` },
 ];
 
 // --- Vite + React -----------------------------------------------------------------------------
@@ -202,6 +205,8 @@ function viteTarget(input: TargetInput): SiteFile[] {
   const { plan, styling } = input;
   const { names, files: assetOut } = assetFiles(input);
   const out: SiteFile[] = [];
+  const t = plan.transitions;
+  if (t) out.push({ path: "src/pageTransitions.ts", content: pageTransitionsModule(t) });
   const pages: ReactPage[] = plan.pages.map((p) => ({ plan: p, component: pascal(p.name), file: `src/pages/${pascal(p.name)}.tsx` }));
   const seen = new Set<string>();
   for (const p of pages) {
@@ -232,11 +237,11 @@ function viteTarget(input: TargetInput): SiteFile[] {
   out.push({ path: "tsconfig.json", content: JSON.stringify({ compilerOptions: { target: "ES2022", lib: ["ES2022", "DOM", "DOM.Iterable"], module: "ESNext", moduleResolution: "bundler", jsx: "react-jsx", strict: true, skipLibCheck: true, noEmit: true, isolatedModules: true, allowImportingTsExtensions: true, types: ["vite/client"] }, include: ["src", "vite.config.ts"] }, null, 2) + "\n" });
   out.push({ path: "src/main.tsx", content: `import { StrictMode } from "react";\nimport { createRoot } from "react-dom/client";\nimport App from "./App";\nimport "./styles.css";\n\ncreateRoot(document.getElementById("root")!).render(\n  <StrictMode>\n    <App />\n  </StrictMode>,\n);\n` });
   out.push({ path: "src/styles.css", content: (styling === "tailwind" ? "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n\n" : "") + globalCss(input, names) });
-  if (styling === "tailwind") out.push(...TAILWIND_FILES());
+  if (styling === "tailwind") out.push(...TAILWIND_FILES(true));
   const routes = pages.map((p) => `  { path: ${JSON.stringify(p.plan.route)}, title: ${JSON.stringify(p.plan.title)}, element: <${p.component} /> },`).join("\n");
   out.push({
     path: "src/App.tsx",
-    content: `import { useEffect, useState } from "react";\n${pages.map((p) => `import ${p.component} from "./pages/${p.component}";`).join("\n")}\n\nconst routes = [\n${routes}\n];\n\n/** The route for a path: a trailing slash doesn't matter. */\nfunction match(path: string) {\n  const clean = path.length > 1 ? path.replace(/\\/+$/, "") : path;\n  return routes.find((r) => r.path === clean) ?? routes[0];\n}\n\nexport default function App() {\n  const [path, setPath] = useState(window.location.pathname);\n\n  useEffect(() => {\n    const onPop = () => setPath(window.location.pathname);\n    // links between pages are plain anchors: take them without a page load\n    const onClick = (e: MouseEvent) => {\n      const a = (e.target as Element).closest("a");\n      const href = a?.getAttribute("href");\n      if (!a || !href || !href.startsWith("/") || a.target === "_blank" || e.metaKey || e.ctrlKey || e.shiftKey) return;\n      e.preventDefault();\n      window.history.pushState({}, "", href);\n      setPath(window.location.pathname);\n      const hash = href.split("#")[1];\n      requestAnimationFrame(() => (hash ? document.getElementById(hash)?.scrollIntoView() : window.scrollTo(0, 0)));\n    };\n    window.addEventListener("popstate", onPop);\n    document.addEventListener("click", onClick);\n    return () => {\n      window.removeEventListener("popstate", onPop);\n      document.removeEventListener("click", onClick);\n    };\n  }, []);\n\n  const route = match(path);\n  useEffect(() => {\n    document.title = route.title;\n  }, [route]);\n  return route.element;\n}\n`,
+    content: `import { useEffect, useState } from "react";\n${t ? `import { flushSync } from "react-dom";\nimport { changePage, popDirection, pushPage } from "./pageTransitions";\n` : ""}${pages.map((p) => `import ${p.component} from "./pages/${p.component}";`).join("\n")}\n\nconst routes = [\n${routes}\n];\n\n/** The route for a path: a trailing slash doesn't matter. */\nfunction match(path: string) {\n  const clean = path.length > 1 ? path.replace(/\\/+$/, "") : path;\n  return routes.find((r) => r.path === clean) ?? routes[0];\n}\n\nexport default function App() {\n  const [path, setPath] = useState(window.location.pathname);\n\n  useEffect(() => {\n    const onPop = () => ${t ? `void changePage(window.location.pathname, popDirection(), () => flushSync(() => setPath(window.location.pathname)))` : `setPath(window.location.pathname)`};\n    // links between pages are plain anchors: take them without a page load\n    const onClick = (e: MouseEvent) => {\n      const a = (e.target as Element).closest("a");\n      const href = a?.getAttribute("href");\n      if (!a || !href || !href.startsWith("/") || a.target === "_blank" || e.metaKey || e.ctrlKey || e.shiftKey) return;\n      e.preventDefault();\n${t ? `      pushPage(href);\n      void changePage(window.location.pathname, "forward", () => {\n        flushSync(() => setPath(window.location.pathname));\n        const hash = href.split("#")[1];\n        if (hash) document.getElementById(hash)?.scrollIntoView();\n        else window.scrollTo(0, 0);\n      });` : `      window.history.pushState({}, "", href);\n      setPath(window.location.pathname);\n      const hash = href.split("#")[1];\n      requestAnimationFrame(() => (hash ? document.getElementById(hash)?.scrollIntoView() : window.scrollTo(0, 0)));`}\n    };\n    window.addEventListener("popstate", onPop);\n    document.addEventListener("click", onClick);\n    return () => {\n      window.removeEventListener("popstate", onPop);\n      document.removeEventListener("click", onClick);\n    };\n  }, []);\n\n  const route = match(path);\n  useEffect(() => {\n    document.title = route.title;\n  }, [route]);\n  return route.element;\n}\n`,
   });
   for (const p of pages) {
     const used = componentsUsed(p.plan).map((n) => `import ${n} from "../components/${n}";\n`).join("");
@@ -258,6 +263,8 @@ function nextTarget(input: TargetInput): SiteFile[] {
   const { plan, styling } = input;
   const { names, files: assetOut } = assetFiles(input);
   const out: SiteFile[] = [];
+  const t = plan.transitions;
+  if (t) out.push({ path: "components/pageTransitions.ts", content: pageTransitionsModule(t) }, { path: "components/LinkTransitions.tsx", content: NEXT_PAGE_TRANSITIONS });
   out.push({
     path: "package.json",
     content: JSON.stringify(
@@ -275,12 +282,12 @@ function nextTarget(input: TargetInput): SiteFile[] {
   });
   out.push({ path: "tsconfig.json", content: JSON.stringify({ compilerOptions: { target: "ES2022", lib: ["dom", "dom.iterable", "esnext"], allowJs: false, skipLibCheck: true, strict: true, noEmit: true, esModuleInterop: true, module: "esnext", moduleResolution: "bundler", resolveJsonModule: true, isolatedModules: true, jsx: "react-jsx", incremental: true, plugins: [{ name: "next" }] }, include: ["next-env.d.ts", "**/*.ts", "**/*.tsx", ".next/types/**/*.ts"], exclude: ["node_modules"] }, null, 2) + "\n" });
   out.push({ path: "next.config.ts", content: `import type { NextConfig } from "next";\n\nconst nextConfig: NextConfig = {};\n\nexport default nextConfig;\n` });
-  if (styling === "tailwind") out.push(...TAILWIND_FILES());
+  if (styling === "tailwind") out.push(...TAILWIND_FILES(false));
   out.push({ path: "app/globals.css", content: (styling === "tailwind" ? "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n\n" : "") + globalCss(input, names) });
   const fonts = plan.fonts.googleUrl;
   out.push({
     path: "app/layout.tsx",
-    content: `import type { ReactNode } from "react";\nimport "./globals.css";\n\nexport const metadata = { title: ${JSON.stringify(input.projectName)} };\n\nexport default function RootLayout({ children }: { children: ReactNode }) {\n  return (\n    <html lang="en"${plan.extraModes.length > 0 ? ' data-mode="light"' : ""}>\n      <head>${fonts ? `\n        <link rel="preconnect" href="https://fonts.googleapis.com" />\n        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />\n        <link rel="stylesheet" href=${JSON.stringify(fonts)} />\n      ` : ""}</head>\n      <body>{children}</body>\n    </html>\n  );\n}\n`,
+    content: `import type { ReactNode } from "react";\n${t ? `import LinkTransitions from "../components/LinkTransitions";\n` : ""}import "./globals.css";\n\nexport const metadata = { title: ${JSON.stringify(input.projectName)} };\n\nexport default function RootLayout({ children }: { children: ReactNode }) {\n  return (\n    <html lang="en"${plan.extraModes.length > 0 ? ' data-mode="light"' : ""}>\n      <head>${fonts ? `\n        <link rel="preconnect" href="https://fonts.googleapis.com" />\n        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />\n        <link rel="stylesheet" href=${JSON.stringify(fonts)} />\n      ` : ""}</head>\n      ${t ? "<body>\n        {children}\n        <LinkTransitions />\n      </body>" : "<body>{children}</body>"}\n    </html>\n  );\n}\n`,
   });
   const used = new Set<string>();
   for (const p of plan.pages) {
@@ -369,6 +376,8 @@ function svelteTarget(input: TargetInput): SiteFile[] {
   const { plan, styling } = input;
   const { names, files: assetOut } = assetFiles(input);
   const out: SiteFile[] = [];
+  const t = plan.transitions;
+  if (t) out.push({ path: "src/pageTransitions.ts", content: pageTransitionsModule(t) });
   const pages: ReactPage[] = plan.pages.map((p) => ({ plan: p, component: pascal(p.name), file: `src/pages/${pascal(p.name)}.svelte` }));
   const seen = new Set<string>();
   for (const p of pages) {
@@ -396,7 +405,7 @@ function svelteTarget(input: TargetInput): SiteFile[] {
           },
           dependencies: { svelte: "^5.0.0" },
           devDependencies: {
-            "@sveltejs/vite-plugin-svelte": "^5.0.0",
+            "@sveltejs/vite-plugin-svelte": "^6.0.0",
             "svelte-check": "^4.0.0",
             typescript: "^5.6.0",
             vite: "^7.0.0",
@@ -454,14 +463,14 @@ function svelteTarget(input: TargetInput): SiteFile[] {
     path: "src/styles.css",
     content: (styling === "tailwind" ? "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n\n" : "") + globalCss(input, names),
   });
-  if (styling === "tailwind") out.push(...TAILWIND_FILES());
+  if (styling === "tailwind") out.push(...TAILWIND_FILES(true));
 
   const routes = pages
     .map((p) => `  { path: ${JSON.stringify(p.plan.route)}, title: ${JSON.stringify(p.plan.title)}, component: ${p.component} },`)
     .join("\n");
   out.push({
     path: "src/App.svelte",
-    content: `<script lang="ts">\n  import type { Component } from "svelte";\n${pages.map((p) => `  import ${p.component} from "./pages/${p.component}.svelte";`).join("\n")}\n\n  interface RouteEntry {\n    path: string;\n    title: string;\n    component: Component;\n  }\n\n  const routes: RouteEntry[] = [\n${routes}\n  ];\n\n  function match(p: string): RouteEntry | undefined {\n    const clean = p.length > 1 ? p.replace(/\\/+$/, "") : p;\n    return routes.find((r) => r.path === clean) ?? routes[0];\n  }\n\n  let path = $state(window.location.pathname);\n  const route = $derived(match(path));\n\n  $effect(() => {\n    if (route) document.title = route.title;\n  });\n\n  $effect(() => {\n    const onPop = () => {\n      path = window.location.pathname;\n    };\n    const onClick = (e: MouseEvent) => {\n      const a = (e.target as Element | null)?.closest("a");\n      const href = a?.getAttribute("href");\n      if (!a || !href || !href.startsWith("/") || a.target === "_blank" || e.metaKey || e.ctrlKey || e.shiftKey) return;\n      e.preventDefault();\n      window.history.pushState({}, "", href);\n      path = window.location.pathname;\n      const hash = href.split("#")[1];\n      requestAnimationFrame(() => (hash ? document.getElementById(hash)?.scrollIntoView() : window.scrollTo(0, 0)));\n    };\n    window.addEventListener("popstate", onPop);\n    document.addEventListener("click", onClick);\n    return () => {\n      window.removeEventListener("popstate", onPop);\n      document.removeEventListener("click", onClick);\n    };\n  });\n</script>\n\n{#if route}\n  {@const CurrentPage = route.component}\n  <CurrentPage />\n{/if}\n`,
+    content: `<script lang="ts">\n  ${t ? `import { tick, type Component } from "svelte";\n  import { changePage, popDirection, pushPage } from "./pageTransitions";` : `import type { Component } from "svelte";`}\n${pages.map((p) => `  import ${p.component} from "./pages/${p.component}.svelte";`).join("\n")}\n\n  interface RouteEntry {\n    path: string;\n    title: string;\n    component: Component;\n  }\n\n  const routes: RouteEntry[] = [\n${routes}\n  ];\n\n  function match(p: string): RouteEntry | undefined {\n    const clean = p.length > 1 ? p.replace(/\\/+$/, "") : p;\n    return routes.find((r) => r.path === clean) ?? routes[0];\n  }\n\n  let path = $state(window.location.pathname);\n  const route = $derived(match(path));\n\n  $effect(() => {\n    if (route) document.title = route.title;\n  });\n\n  $effect(() => {\n    const onPop = () => {\n${t ? `      void changePage(window.location.pathname, popDirection(), () => {\n        path = window.location.pathname;\n        return tick();\n      });` : `      path = window.location.pathname;`}\n    };\n    const onClick = (e: MouseEvent) => {\n      const a = (e.target as Element | null)?.closest("a");\n      const href = a?.getAttribute("href");\n      if (!a || !href || !href.startsWith("/") || a.target === "_blank" || e.metaKey || e.ctrlKey || e.shiftKey) return;\n      e.preventDefault();\n${t ? `      pushPage(href);\n      void changePage(window.location.pathname, "forward", async () => {\n        path = window.location.pathname;\n        await tick();\n        const hash = href.split("#")[1];\n        if (hash) document.getElementById(hash)?.scrollIntoView();\n        else window.scrollTo(0, 0);\n      });\n` : `      window.history.pushState({}, "", href);\n      path = window.location.pathname;\n      const hash = href.split("#")[1];\n      requestAnimationFrame(() => (hash ? document.getElementById(hash)?.scrollIntoView() : window.scrollTo(0, 0)));\n`}    };\n    window.addEventListener("popstate", onPop);\n    document.addEventListener("click", onClick);\n    return () => {\n      window.removeEventListener("popstate", onPop);\n      document.removeEventListener("click", onClick);\n    };\n  });\n</script>\n\n{#if route}\n  {@const CurrentPage = route.component}\n  <CurrentPage />\n{/if}\n`,
   });
 
   for (const p of pages) {
@@ -530,6 +539,8 @@ function vueTarget(input: TargetInput): SiteFile[] {
   const { plan, styling } = input;
   const { names, files: assetOut } = assetFiles(input);
   const out: SiteFile[] = [];
+  const t = plan.transitions;
+  if (t) out.push({ path: "src/pageTransitions.ts", content: pageTransitionsModule(t) });
   const pages: ReactPage[] = plan.pages.map((p) => ({ plan: p, component: pascal(p.name), file: `src/pages/${pascal(p.name)}.vue` }));
   const seen = new Set<string>();
   for (const p of pages) {
@@ -607,14 +618,14 @@ function vueTarget(input: TargetInput): SiteFile[] {
     path: "src/styles.css",
     content: (styling === "tailwind" ? "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n\n" : "") + globalCss(input, names),
   });
-  if (styling === "tailwind") out.push(...TAILWIND_FILES());
+  if (styling === "tailwind") out.push(...TAILWIND_FILES(true));
 
   const routes = pages
     .map((p) => `  { path: ${JSON.stringify(p.plan.route)}, title: ${JSON.stringify(p.plan.title)}, component: ${p.component} },`)
     .join("\n");
   out.push({
     path: "src/App.vue",
-    content: `<script setup lang="ts">\nimport { computed, onBeforeUnmount, onMounted, ref, watchEffect, type Component } from "vue";\n${pages.map((p) => `import ${p.component} from "./pages/${p.component}.vue";`).join("\n")}\n\ninterface RouteEntry {\n  path: string;\n  title: string;\n  component: Component;\n}\n\nconst routes: RouteEntry[] = [\n${routes}\n];\n\nfunction match(p: string): RouteEntry | undefined {\n  const clean = p.length > 1 ? p.replace(/\\/+$/, "") : p;\n  return routes.find((r) => r.path === clean) ?? routes[0];\n}\n\nconst path = ref(window.location.pathname);\nconst route = computed(() => match(path.value));\n\nwatchEffect(() => {\n  if (route.value) document.title = route.value.title;\n});\n\nconst onPop = () => {\n  path.value = window.location.pathname;\n};\n\nconst onClick = (e: MouseEvent) => {\n  const a = (e.target as Element | null)?.closest("a");\n  const href = a?.getAttribute("href");\n  if (!a || !href || !href.startsWith("/") || a.target === "_blank" || e.metaKey || e.ctrlKey || e.shiftKey) return;\n  e.preventDefault();\n  window.history.pushState({}, "", href);\n  path.value = window.location.pathname;\n  const hash = href.split("#")[1];\n  requestAnimationFrame(() => (hash ? document.getElementById(hash)?.scrollIntoView() : window.scrollTo(0, 0)));\n};\n\nonMounted(() => {\n  window.addEventListener("popstate", onPop);\n  document.addEventListener("click", onClick);\n});\n\nonBeforeUnmount(() => {\n  window.removeEventListener("popstate", onPop);\n  document.removeEventListener("click", onClick);\n});\n</script>\n\n<template>\n  <component :is="route.component" v-if="route" />\n</template>\n`,
+    content: `<script setup lang="ts">\nimport { computed, ${t ? "nextTick, " : ""}onBeforeUnmount, onMounted, ref, watchEffect, type Component } from "vue";\n${t ? `import { changePage, popDirection, pushPage } from "./pageTransitions";\n` : ""}${pages.map((p) => `import ${p.component} from "./pages/${p.component}.vue";`).join("\n")}\n\ninterface RouteEntry {\n  path: string;\n  title: string;\n  component: Component;\n}\n\nconst routes: RouteEntry[] = [\n${routes}\n];\n\nfunction match(p: string): RouteEntry | undefined {\n  const clean = p.length > 1 ? p.replace(/\\/+$/, "") : p;\n  return routes.find((r) => r.path === clean) ?? routes[0];\n}\n\nconst path = ref(window.location.pathname);\nconst route = computed(() => match(path.value));\n\nwatchEffect(() => {\n  if (route.value) document.title = route.value.title;\n});\n\nconst onPop = () => {\n${t ? `  void changePage(window.location.pathname, popDirection(), () => {\n    path.value = window.location.pathname;\n    return nextTick();\n  });` : `  path.value = window.location.pathname;`}\n};\n\nconst onClick = (e: MouseEvent) => {\n  const a = (e.target as Element | null)?.closest("a");\n  const href = a?.getAttribute("href");\n  if (!a || !href || !href.startsWith("/") || a.target === "_blank" || e.metaKey || e.ctrlKey || e.shiftKey) return;\n  e.preventDefault();\n${t ? `  pushPage(href);\n  void changePage(window.location.pathname, "forward", async () => {\n    path.value = window.location.pathname;\n    await nextTick();\n    const hash = href.split("#")[1];\n    if (hash) document.getElementById(hash)?.scrollIntoView();\n    else window.scrollTo(0, 0);\n  });\n` : `  window.history.pushState({}, "", href);\n  path.value = window.location.pathname;\n  const hash = href.split("#")[1];\n  requestAnimationFrame(() => (hash ? document.getElementById(hash)?.scrollIntoView() : window.scrollTo(0, 0)));\n`}};\n\nonMounted(() => {\n  window.addEventListener("popstate", onPop);\n  document.addEventListener("click", onClick);\n});\n\nonBeforeUnmount(() => {\n  window.removeEventListener("popstate", onPop);\n  document.removeEventListener("click", onClick);\n});\n</script>\n\n<template>\n  <component :is="route.component" v-if="route" />\n</template>\n`,
   });
 
   for (const p of pages) {

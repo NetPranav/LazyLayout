@@ -93,7 +93,32 @@ export function useCanvasEngine(pageRef: RefObject<HTMLElement | null>): void {
     // Phase 87: Motion is loaded the first time the engine starts; until then the kernel's spring does the same job
     void loadMotion().catch(() => undefined);
     const mover = stageMover(kernelMover);
-    const uninstall = installStageEngine(renderer, source ? { scroll: { host: pageScrollHost(page!, getDocument), active: () => Object.keys(useFramePreviewStore.getState().previewing).length > 0 }, bindings: { host: { getDocument, compositionId: () => getTransport().compositionId, source: source.input, reducedMotion: reducedMotionNow }, active: () => driversLive() }, states: { getDocument, source: source.input, held: () => usePlaygroundStore.getState().held, reducedMotion: reducedMotionNow, mover: () => mover, editing: () => { const e = useStateEditStore.getState(); return e.layerId && e.name ? { layerId: e.layerId, name: e.name } : null; }, live: () => useCanvasViewStore.getState().mode === "preview" || useStateEditStore.getState().live || usePlaygroundStore.getState().open || Object.keys(useFramePreviewStore.getState().previewing).length > 0 }, variants: { getDocument, source: source.input, reducedMotion: reducedMotionNow, live: () => useCanvasViewStore.getState().mode === "preview" || useStateEditStore.getState().live || usePlaygroundStore.getState().open || Object.keys(useFramePreviewStore.getState().previewing).length > 0, mover: () => mover }, breakpoint: () => useBreakpointStore.getState().activeId, reducedMotion: reducedMotionNow, layout: { reducedMotion: reducedMotionNow, live: () => useCanvasViewStore.getState().mode === "preview" || useStateEditStore.getState().live || usePlaygroundStore.getState().open || Object.keys(useFramePreviewStore.getState().previewing).length > 0, mover: () => mover } } : {});
+    const framesPreviewing = () => Object.keys(useFramePreviewStore.getState().previewing).length > 0;
+    const interactionsLive = () => useCanvasViewStore.getState().mode === "preview" || useStateEditStore.getState().live || usePlaygroundStore.getState().open || framesPreviewing();
+    const uninstall = installStageEngine(renderer, page && source ? {
+      consumeClicks: source.consumeClicks,
+      scroll: { host: pageScrollHost(page, getDocument), active: framesPreviewing },
+      bindings: {
+        host: { getDocument, compositionId: () => getTransport().compositionId, source: source.input, reducedMotion: reducedMotionNow },
+        active: driversLive,
+      },
+      states: {
+        getDocument,
+        source: source.input,
+        held: () => usePlaygroundStore.getState().held,
+        reducedMotion: reducedMotionNow,
+        mover: () => mover,
+        editing: () => {
+          const { layerId, name } = useStateEditStore.getState();
+          return layerId && name ? { layerId, name } : null;
+        },
+        live: interactionsLive,
+      },
+      variants: { getDocument, source: source.input, reducedMotion: reducedMotionNow, live: interactionsLive, mover: () => mover },
+      breakpoint: () => useBreakpointStore.getState().activeId,
+      reducedMotion: reducedMotionNow,
+      layout: { reducedMotion: reducedMotionNow, live: interactionsLive, mover: () => mover },
+    } : {});
     // Test seam: the kernel's answer for a layer and the transport, so a browser test can compare the canvas with it.
     const w = window as unknown as { __LL_TEST__?: boolean; __LL_ENGINE__?: unknown };
     if (w.__LL_TEST__) {
@@ -141,7 +166,7 @@ function syncRegistry(page: HTMLElement, renderer: StageRenderer): void {
  * pan do not change what a driver reads), and the scroll of the frame. Pointer events on the stage viewport, not the
  * window; scroll is the previewed frame's own scroll (`frame-preview-scroller`), and reads as none when nothing scrolls.
  */
-function pagePointerSource(page: HTMLElement): { input: InputSource; dispose: () => void } {
+function pagePointerSource(page: HTMLElement): { input: InputSource; consumeClicks: () => ReadonlySet<string>; dispose: () => void } {
   const view = page.closest<HTMLElement>('[data-testid="stage-viewport"]') ?? page;
   let pointer: { x: number; y: number; down: boolean; coarse: boolean; pressure: number; type: "mouse" | "pen" | "touch" } | null = null;
   const toPage = (e: PointerEvent) => {
@@ -160,15 +185,55 @@ function pagePointerSource(page: HTMLElement): { input: InputSource; dispose: ()
     return null;
   };
   view.addEventListener("pointermove", onMove);
+  const hitLayers = (event: Event) => event.composedPath().flatMap((target) => {
+    if (!(target instanceof Element) || !view.contains(target)) return [];
+    const id = target.getAttribute("data-element-id");
+    return id ? [id] : [];
+  });
+  let clicked = new Set<string>();
+  const queueClick = (layers: readonly string[]) => {
+    const doc = getDocument();
+    for (const layer of layers) {
+      let id: string | null = layer;
+      while (id && doc.layers[id] && !clicked.has(id)) {
+        clicked.add(id);
+        id = doc.layers[id].parentId;
+      }
+    }
+  };
   // a press and release inside one frame would never be seen as "down": count the presses too (Phase 80)
   let presses = 0;
+  let clickStart: { x: number; y: number; layerIds: string[]; overlay: boolean } | null = null;
   const onDown = (e: PointerEvent) => {
     presses++;
+    clickStart = {
+      x: e.clientX, y: e.clientY, layerIds: hitLayers(e),
+      overlay: e.target instanceof Element && Boolean(e.target.closest('[data-testid="stage-element"]')),
+    };
     onMove(e);
   };
-  view.addEventListener("pointerdown", onDown);
-  view.addEventListener("pointerup", onMove);
+  const onUp = (e: PointerEvent) => {
+    onMove(e);
+    // The selection overlay can replace its hit box during pointer handling. Keep a completed tap on that overlay.
+    if (e.button === 0 && clickStart?.overlay && Math.hypot(e.clientX - clickStart.x, e.clientY - clickStart.y) <= 4) {
+      queueClick(clickStart.layerIds);
+    }
+  };
+  view.addEventListener("pointerdown", onDown, true);
+  view.addEventListener("pointerup", onUp, true);
+  const onLeave = () => { pointer = null; };
+  view.addEventListener("pointerleave", onLeave);
+  const onClick = (event: MouseEvent) => {
+    if (event.detail > 0 && clickStart && Math.hypot(event.clientX - clickStart.x, event.clientY - clickStart.y) > 4) return;
+    queueClick(hitLayers(event));
+  };
+  view.addEventListener("click", onClick, true);
   return {
+    consumeClicks() {
+      const result = clicked;
+      if (clicked.size) clicked = new Set();
+      return result;
+    },
     input: {
       pointer: () => pointer,
       presses: () => presses,
@@ -203,8 +268,10 @@ function pagePointerSource(page: HTMLElement): { input: InputSource; dispose: ()
     },
     dispose: () => {
       view.removeEventListener("pointermove", onMove);
-      view.removeEventListener("pointerdown", onDown);
-      view.removeEventListener("pointerup", onMove);
+      view.removeEventListener("pointerdown", onDown, true);
+      view.removeEventListener("pointerup", onUp, true);
+      view.removeEventListener("pointerleave", onLeave);
+      view.removeEventListener("click", onClick, true);
     },
   };
 }

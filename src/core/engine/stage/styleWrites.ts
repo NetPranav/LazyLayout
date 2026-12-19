@@ -1,3 +1,4 @@
+import { getLayerParentRef } from "../../geometry/parentTransforms";
 import { sequenceGrid, sequencePosition } from "../../render/sequence";
 import { sheenBackground, variationSettings } from "../../text/axis";
 import type { MotionDocument } from "../../document/schema";
@@ -9,6 +10,7 @@ import { hasLinks, readLinks } from "../../links/linkModel";
 import { hasExpressions, readExpressions } from "../../expressions/exprModel";
 import { fxStyle, hasFx, isFxPath, type FxFilterSpec } from "../../render/fxStack";
 import { speedEffectsOn } from "../../kernel/speedEffects";
+import { CUSTOM_STYLE_PATH, customDeclaration } from "../../style/styleCode";
 import { followsPath } from "../../paths/pathFollow";
 
 /**
@@ -50,6 +52,9 @@ export function animatedPaths(doc: MotionDocument, layerId: string): Set<string>
   if (own) for (const expr of readExpressions(own)) if (expr.enabled) paths.add(expr.target);
   // Design track D4: and a property a binding drives (the pointer or scroll may move it).
   for (const b of Object.values(doc.bindings ?? {})) if (b.enabled && b.target.kind === "property" && b.target.on.kind === "layer" && b.target.on.ref === layerId) paths.add(b.target.path);
+  // Phase 73: a layer with a transform parent has its transform written every frame (the parent may move)
+  const parent = getLayerParentRef(doc.layers[layerId]);
+  if (parent && doc.layers[parent]) paths.add("transform.x");
   // Design track D15: a layer with states has every property a state sets written (a state may be on, or easing in or out).
   for (const state of Object.values(doc.states ?? {})) if (state.layerId === layerId) for (const k of Object.keys(state.props)) paths.add(k);
   return paths;
@@ -59,6 +64,19 @@ export function animatedPaths(doc: MotionDocument, layerId: string): Set<string>
 export function boundLayerIds(doc: MotionDocument): Set<string> {
   const out = new Set<string>();
   for (const b of Object.values(doc.bindings ?? {})) if (b.enabled && b.target.kind === "property" && b.target.on.kind === "layer") out.add(b.target.on.ref);
+  return out;
+}
+
+/**
+ * Layers with a transform parent (Phase 73, the pick whip): the kernel draws them every frame, because the parent may be
+ * moved by anything (keyframes, the pointer, the scroll) and only the kernel puts the parent's pose and the layer's together.
+ */
+export function parentedLayerIds(doc: MotionDocument): Set<string> {
+  const out = new Set<string>();
+  for (const layer of Object.values(doc.layers)) {
+    const parent = getLayerParentRef(layer);
+    if (parent && doc.layers[parent]) out.add(layer.id);
+  }
   return out;
 }
 
@@ -72,6 +90,20 @@ export function copiedLayerIds(doc: MotionDocument): Set<string> {
   return out;
 }
 
+/**
+ * Layers that keep their children in 3D and fade: the browser draws one flat for as long as an animation runs on its opacity,
+ * even where that opacity is 1, so the kernel writes it. The export has the same rule (`export/site/timedMotion.ts`).
+ */
+export function fading3dLayerIds(doc: MotionDocument): Set<string> {
+  const out = new Set<string>();
+  for (const clip of Object.values(doc.clips)) {
+    const p = doc.layers[clip.layerId]?.properties;
+    if (!clip.enabled || !p || !clip.tracks.some((t) => t.property === "appearance.opacity" && !t.muted)) continue;
+    if (p["transform.style3d"] === "preserve3d" || customDeclaration(p[CUSTOM_STYLE_PATH], "transform-style") === "preserve-3d") out.add(clip.layerId);
+  }
+  return out;
+}
+
 /** Layers that animate anything, with the paths they animate. */
 export function animatedLayers(doc: MotionDocument): Map<string, Set<string>> {
   const out = new Map<string, Set<string>>();
@@ -81,6 +113,7 @@ export function animatedLayers(doc: MotionDocument): Map<string, Set<string>> {
   for (const layer of Object.values(doc.layers)) if (hasFx(layer.properties, layer.motionBlur === true || speedEffectsOn(layer.properties)) || hasLinks(layer.properties) || hasExpressions(layer.properties) || followsPath(layer.properties)) layerIds.add(layer.id);
   for (const b of Object.values(doc.bindings ?? {})) if (b.enabled && b.target.kind === "property" && b.target.on.kind === "layer") layerIds.add(b.target.on.ref);
   for (const state of Object.values(doc.states ?? {})) layerIds.add(state.layerId);
+  for (const id of parentedLayerIds(doc)) layerIds.add(id);
   for (const [source, targets] of mattesOf(doc)) {
     layerIds.add(source);
     for (const id of targets) layerIds.add(id);
@@ -129,6 +162,7 @@ export function styleWrites(paths: Iterable<string>, resolved: ResolvedProps, la
       transformTouched = true;
       continue;
     }
+    if (path === "filter.blur") continue; // one function of `filter`, written with the rest of it below
     const def = getPropertyDefinition(path);
     if (!def?.css || resolved[path] === undefined) continue;
     const css = cssValue(def, resolved, resolved[path]);
@@ -166,7 +200,8 @@ export function styleWrites(paths: Iterable<string>, resolved: ResolvedProps, la
   }
   // The effect stack and motion blur (Phase 75): one `filter` made of the layer's own filters, the stack's functions in order and
   // the `url()`s of its SVG filters (which the engine keeps in the frame, see `fxFilters.ts`).
-  if (paths2.some((p) => isFxPath(p) || p === "fx.stack")) {
+  // A layer's plain blur is a length, so on its own it is one function of that same `filter`.
+  if (paths2.some((p) => isFxPath(p) || p === "fx.stack" || p === "filter.blur")) {
     out.filter = [...baseFilterFunctions(read, typeof layerId === "string" ? layerId : "", false), ...fxStyle(typeof layerId === "string" ? layerId : "", read, { svg: true }).functions].join(" ") || "none";
   }
   if (transformTouched) {

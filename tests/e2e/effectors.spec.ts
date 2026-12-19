@@ -2,7 +2,7 @@
  * Design track D10: effectors vary the copies of a Repeat or Clone: a ramp, noise, or the pointer's distance.
  */
 import { test, expect, type Page } from "@playwright/test";
-import { chooseOption, openEditor, pickShape } from "./support/editor";
+import { chooseOption, openBlankEditor, openEditor, openMotionInteractions, pickShape } from "./support/editor";
 
 type L = { id: string; properties: Record<string, unknown> };
 const layers = (page: Page) =>
@@ -11,12 +11,8 @@ test.use({ viewport: { width: 1600, height: 1000 } });
 
 async function dot(page: Page) {
   await page.addInitScript(() => ((window as unknown as { __LL_TEST__: boolean }).__LL_TEST__ = true));
-  await openEditor(page);
+  await openBlankEditor(page);
   await expect(page.locator("[data-stage=artboard]")).toBeVisible();
-  for (const name of ["Hero", "Features", "Footer", "Other elements"]) {
-    await page.getByText(name, { exact: true }).first().click();
-    await page.keyboard.press("Delete");
-  }
   const before = new Set(Object.keys(await layers(page)));
   await pickShape(page, "Ellipse");
   const b = (await page.locator("[data-stage=artboard]").boundingBox())!;
@@ -39,6 +35,7 @@ test.describe("Effectors (D10)", () => {
     const d = await dot(page);
     await set(page, "Repeat count", 5);
     await set(page, "Repeat step X", 60);
+    await openMotionInteractions(page);
     await choose(page, "Effector mode", "Ramp");
     await set(page, "Effector scale", 3);
     await expect(page.locator("[data-repeat-copy]")).toHaveCount(4);
@@ -54,6 +51,7 @@ test.describe("Effectors (D10)", () => {
     await dot(page);
     await set(page, "Repeat count", 8);
     await set(page, "Repeat step X", 50);
+    await openMotionInteractions(page);
     await choose(page, "Effector mode", "Noise");
     await set(page, "Effector scale", 2.5);
     const widths = async () => Promise.all(Array.from({ length: 7 }, async (_, i) => Math.round((await copyBox(page, i + 1))!.width)));
@@ -67,6 +65,7 @@ test.describe("Effectors (D10)", () => {
     await choose(page, "Clone mode", "Fill area");
     await set(page, "Clone gap X", 60);
     await set(page, "Clone gap Y", 60);
+    await openMotionInteractions(page);
     await choose(page, "Effector mode", "Pointer");
     await set(page, "Effector scale", 3);
     await set(page, "Effector radius", 200);
@@ -74,6 +73,7 @@ test.describe("Effectors (D10)", () => {
     const n = await copies.count();
     expect(n).toBeGreaterThan(50);
     const widths = () => copies.evaluateAll((els) => els.map((e) => (e.querySelector("[data-archetype]") as HTMLElement).getBoundingClientRect().width));
+    await page.getByRole("tab", { name: "Design", exact: true }).click();
     const designed = await widths();
     expect(Math.max(...designed) - Math.min(...designed)).toBeLessThan(1); // as drawn: all alike
 

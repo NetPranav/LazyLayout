@@ -76,6 +76,21 @@ export function fontPlan(layers: Record<string, Layer>, assets: Record<string, A
   };
 }
 
+/** Fonts that come with the browser or the system. */
+const SYSTEM = /^(inherit|initial|unset|serif|sans-serif|monospace|cursive|fantasy|system-ui|ui-[a-z-]+|-apple-system|arial|helvetica|helvetica neue|georgia|times|times new roman|courier|courier new|verdana|tahoma|trebuchet ms|segoe ui)$/i;
+
+/** The families layers name that a plan has no source for: the page would fall back to another font without saying so. */
+export function missingFamilies(layers: Record<string, Layer>, plan: FontPlan): string[] {
+  const have = new Set([...plan.google.map((g) => g.font.family.toLowerCase()), ...plan.uploads.map((u) => assetFamily(u)?.toLowerCase())]);
+  const missing = new Set<string>();
+  for (const layer of Object.values(layers)) {
+    const raw = layer.properties["typography.fontFamily"];
+    const family = typeof raw === "string" ? primaryFamily(raw) : null;
+    if (family && !family.startsWith("var(") && !SYSTEM.test(family) && !have.has(family.toLowerCase())) missing.add(family);
+  }
+  return [...missing].sort();
+}
+
 /** A key that changes exactly when the stylesheets needed change. */
 export function planKey(plan: FontPlan, display: FontDisplay): string {
   return `${display}|${plan.google.map((g) => `${g.font.family}:${g.weights.join(",")}`).join(";")}|${plan.uploads.map((u) => u.id).join(",")}`;

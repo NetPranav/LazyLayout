@@ -19,6 +19,14 @@ import { PRESENTATION_ATTRS, classNameFor, diffDecls, renderingOf, tailwindUtili
 import { parseMarkup, walk, type ENode } from "./markup";
 import { collapseDotGrids } from "./dotGrid";
 import { renderLayerMarkup } from "./render";
+import { buildTimedMotion } from "./timedMotion";
+import { motionKey, motionTransition } from "../../engine/motion/motionConfig";
+import { evaluateSpring, type PhysicalSpring } from "../../kernel/springs";
+import { transitionOf, transitionOverrides } from "../../states/transitions";
+import { drawVariants, layersShowing, planVariants, variantStatesOf, variantsIn, type VariantSwaps, type VariantSwitch, type VariantViews } from "./variants";
+import { pageTransitionsCss, siteTransitionsOf, type SiteTransitions } from "../runtime/pageTransitions";
+import { bakeMattes } from "./mattes";
+import { markEffects, type PageEffects } from "../runtime/effects";
 import { componentize, type ComponentDef } from "./components";
 
 export type Styling = "css" | "modules" | "tailwind";
@@ -52,6 +60,13 @@ export interface PagePlan {
 }
 
 export interface SitePlan {
+  motionCss?: string;
+  /** The effects that need a page script. */
+  effects?: PageEffects;
+  /** How pages are entered; null when no page has a transition. */
+  transitions?: SiteTransitions | null;
+  /** What a component that switches variants changes beyond its CSS; null when none does. */
+  variantSwaps?: VariantSwaps | null;
   pages: PagePlan[];
   /** Fonts: the Google Fonts stylesheet to link, and the imported font assets to pack with their @font-face rules. */
   fonts: { googleUrl: string | null; uploads: { id: string; family: string; mime: string }[]; display: FontDisplay };
@@ -63,6 +78,29 @@ export interface SitePlan {
   extraModes: string[];
   /** The component files (React targets). */
   components: ComponentPlan[];
+}
+
+function stateTransition(layer: Layer | undefined, property: string): string {
+  const own = layer?.properties;
+  if (!own || !Object.keys(own).some((key) => key.startsWith("transition."))) return `${property} 0.14s ease`;
+  const overrides = transitionOverrides(own);
+  return cssTransition(property, [...overrides].find(([path]) => {
+    const key = motionKey(path);
+    return key?.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`) === property
+      || (property === "transform" && path.startsWith("transform."));
+  })?.[1] ?? transitionOf(own));
+}
+
+/** A transition of the editor (a spring or a curve) for one CSS property. */
+function cssTransition(property: string, spec: ReturnType<typeof transitionOf>): string {
+  const timing = motionTransition(spec);
+  if (timing.type === "tween") {
+    const ease = timing.ease === "linear" ? "linear" : `cubic-bezier(${timing.ease.join(", ")})`;
+    return `${property} ${spec.duration}s ${ease}`;
+  }
+  const spring: PhysicalSpring = { stiffness: timing.stiffness, damping: timing.damping, mass: timing.mass };
+  const points = Array.from({ length: 25 }, (_, i) => i === 24 ? 1 : Number(evaluateSpring(spring, spec.duration * i / 24).value.toFixed(4)));
+  return `${property} ${spec.duration}s linear(${points.join(", ")})`;
 }
 
 const ROOT_DROP = new Set(["position", "left", "top", "right", "bottom", "margin"]);
@@ -177,8 +215,9 @@ interface RootPlan {
   nodeOfLayer: Map<string, ENode>;
 }
 
-export function buildPlan(source: MotionDocument, options: PlanOptions & { components?: boolean; /** Plan this layer alone, as a component-like root (the Code tab). */ only?: string }): SitePlan {
-  const warnings: string[] = [];
+export function buildPlan(input: MotionDocument, options: PlanOptions & { components?: boolean; /** Plan this layer alone, as a component-like root (the Code tab). */ only?: string }): SitePlan {
+  const { doc: source, live: liveMattes, warnings: matteWarnings } = bakeMattes(input);
+  const warnings: string[] = [...matteWarnings];
   const loadingOf = new Map((options.loading ?? []).filter((l) => !options.only && source.layers[l.rootId]).map((l) => [l.rootId, l] as const));
   const pagesList = options.only && source.layers[options.only] ? [{ id: options.only, name: source.layers[options.only].name, route: "/", title: source.layers[options.only].name }] : exportedPages(source).filter((p) => !loadingOf.has(p.id));
   // every exported page follows the breakpoints, whether or not the frame was marked responsive
@@ -199,6 +238,8 @@ export function buildPlan(source: MotionDocument, options: PlanOptions & { compo
   const liveEffectorLayers = new Set(exportableEffectors(doc).map((e) => e.layer)); // their copies are restyled by the page script
   const siteAssets = new Set<string>();
   const routeOf = new Map(pagesList.map((p) => [p.id, p.route]));
+  const transitions = options.only ? null : siteTransitionsOf(source, pagesList);
+  const switches: VariantSwitch[] = [];
   const used = new Set<string>(); // class names, across the whole site
   const layers = doc.layers;
 
@@ -219,7 +260,26 @@ export function buildPlan(source: MotionDocument, options: PlanOptions & { compo
       }
       return { roots, ...renderingOf(roots) };
     };
-    const baseView = render(null, modeIds[0]);
+    let baseView = render(null, modeIds[0]);
+    // the instances that switch variants on a click, hover or press: the elements only another variant has go in hidden
+    const switching = variantStatesOf(doc).flatMap((states) => {
+      const node = baseView.byKey.get(states.layerId);
+      if (!node) return [];
+      const views: VariantViews = {
+        draw: (bpId, modeId, values) => {
+          const view = resolveDocumentAt(doc, bpId, modeId);
+          const shown = values ? layersShowing(view, states.layerId, values) : view.layers;
+          if (!shown) return null;
+          const tree = parseMarkup(renderLayerMarkup(shown, states.layerId, { assetUrl: (id) => (assets.add(id), siteAssets.add(id), `{{asset:${id}}}`) }, false));
+          return (options.dotGrids === false ? tree : collapseDotGrids(tree, liveEffectorLayers))[0] ?? null;
+        },
+        breakpoints: bps.filter((bp) => bp.id !== base.id),
+        modes: modeIds.slice(1),
+        ease: (property) => cssTransition(property, transitionOf(layers[states.layerId].properties)),
+      };
+      return [{ drawn: drawVariants(node, states, views), views }];
+    });
+    if (switching.length > 0) baseView = { roots: baseView.roots, ...renderingOf(baseView.roots) };
     const keyOf = baseView.keys;
     const classOf = new Map<string, string>();
     const blocks: CssBlock[] = [];
@@ -286,14 +346,17 @@ export function buildPlan(source: MotionDocument, options: PlanOptions & { compo
       blocks.push({ wrapper: `@media (max-width: ${bp.width}px)`, rules: emitDiff("", state, rendering, `Text or attributes of an element differ at ${bp.name} and are exported as at ${base.name}`) });
     }
     // Design track D15: a layer's hover, pressed and focus states become :hover, :active and :focus-within rules, eased by a transition
-    const STATE_SELECTOR: Record<string, string> = { hover: ":hover", pressed: ":active", focus: ":focus-within" };
+    const STATE_SELECTOR: Record<string, string> = { hover: ":hover", focus: ":focus-within", pressed: ":active" };
     const rootIds = new Set<string>();
     walk(baseView.roots, (n) => {
       if (n.tag !== "#text" && n.attrs["data-element-id"]) rootIds.add(n.attrs["data-element-id"]);
     });
-    const easeBy = new Map<string, Set<string>>();
+    const easeBy = new Map<string, Map<string, string>>();
+    const layerByClass = new Map([...classOf].map(([key, cls]) => [cls, layers[key]]));
     const stateRules: Rule[] = [];
-    for (const row of Object.values(doc.states ?? {})) {
+    const stateNames = Object.keys(STATE_SELECTOR);
+    const stateRows = Object.values(doc.states ?? {}).sort((a, b) => stateNames.indexOf(a.name) - stateNames.indexOf(b.name));
+    for (const row of stateRows) {
       if (!rootIds.has(row.layerId)) continue;
       const suffix = STATE_SELECTOR[row.name];
       if (!suffix) {
@@ -303,16 +366,34 @@ export function buildPlan(source: MotionDocument, options: PlanOptions & { compo
       }
       const shown = render(null, modeIds[0], (ls) => (ls[row.layerId] ? { ...ls, [row.layerId]: { ...ls[row.layerId], properties: { ...ls[row.layerId].properties, ...row.props } } as Layer } : ls));
       const rules = emitDiff("", new Map<string, Decl[] | null>(baseView.rendering.styles), shown, `State ${row.name}`, suffix);
+      const className = classOf.get(row.layerId);
+      const own = layers[row.layerId]?.properties;
+      if (className && own) {
+        const placement: Decl[] = [];
+        const number = (path: string) => {
+          const value = row.props[path] ?? own[path];
+          return typeof value === "number" && Number.isFinite(value) ? value : 0;
+        };
+        if (row.props["transform.x"] !== undefined || row.props["transform.y"] !== undefined) {
+          placement.push(["translate", `${number("transform.x")}px ${number("transform.y")}px`]);
+        }
+        if (row.props["transform.rotate"] !== undefined) placement.push(["rotate", `${number("transform.rotate")}deg`]);
+        if (placement.length) rules.push({ selector: `.${className}${suffix}`, decls: placement });
+      }
       for (const r of rules) {
         stateRules.push(r);
         const cls = r.selector.slice(1, r.selector.length - suffix.length);
-        const set = easeBy.get(cls) ?? new Set<string>();
-        for (const [k] of r.decls) if (k !== "display") set.add(k);
-        easeBy.set(cls, set);
+        const next = easeBy.get(cls) ?? new Map<string, string>();
+        for (const [property] of r.decls) {
+          if (property !== "display" && !next.has(property)) {
+            next.set(property, stateTransition(layerByClass.get(cls) ?? layers[row.layerId], property));
+          }
+        }
+        easeBy.set(cls, next);
       }
     }
     if (stateRules.length > 0) {
-      const easing: Rule[] = [...easeBy].map(([cls, props]) => ({ selector: `.${cls}`, decls: [["transition", [...props].map((k) => `${k} 0.14s ease`).join(", ")]] as Decl[] }));
+      const easing: Rule[] = [...easeBy].map(([cls, props]) => ({ selector: `.${cls}`, decls: [["transition", [...props.values()].join(", ")]] as Decl[] }));
       blocks.push({ wrapper: null, rules: [...easing, ...stateRules] });
       blocks.push({ wrapper: "@media (prefers-reduced-motion: reduce)", rules: [...easeBy.keys()].map((cls) => ({ selector: `.${cls}`, decls: [["transition", "none"]] as Decl[] })) });
     }
@@ -335,6 +416,8 @@ export function buildPlan(source: MotionDocument, options: PlanOptions & { compo
         }
       }
     }
+
+    const variants = switching.map(({ drawn, views }) => planVariants(drawn, views, (n) => classFor(keyOf.get(n)!)));
 
     const exportedDrivers = exportableDrivers(doc).drivers;
     const drivenLayerIds = exportableProps(doc).layerIds;
@@ -363,12 +446,17 @@ export function buildPlan(source: MotionDocument, options: PlanOptions & { compo
           const cfg = textFxOf((p) => layers[layerId].properties[p]);
           if (cfg) out.attrs["data-ll-fx"] = JSON.stringify({ mode: cfg.mode, text: String(layers[layerId].properties["content.text"] ?? ""), seed: cfg.seed, caret: cfg.caret, words: cfg.words, decimals: cfg.decimals });
         }
+        if (layerId && transitions?.sharedLayers.has(layerId)) out.attrs["data-shared"] = transitions.sharedLayers.get(layerId)!;
         // a layer a scroll animation moves is found by the scroll script
         if (layerId && scrollLayerIds.has(layerId)) out.attrs["data-ll-scroll"] = layerId;
         // and so is each copy of a layer whose copies react to the pointer or the scroll
         if (copyOf && copyIndex && liveEffectorIds.has(copyOf)) out.attrs["data-ll-copy"] = `${copyOf}:${copyIndex}`;
         if (cls) out.attrs.class = cls;
-        if (layerId) nodeOfLayer.set(layerId, out);
+        if (layerId) {
+          out.animationBaseFilter = n.style.find(([property]) => property === "filter")?.[1];
+          out.keeps3d = n.style.some(([property, value]) => property === "transform-style" && value === "preserve-3d");
+          nodeOfLayer.set(layerId, out);
+        }
         const layer: Layer | undefined = layerId ? layers[layerId] : undefined;
         if (layer?.section) out.attrs.id = anchorOf(layer);
         if (layer?.link) {
@@ -392,6 +480,7 @@ export function buildPlan(source: MotionDocument, options: PlanOptions & { compo
         }
         return out;
       });
+    switches.push(...variants);
     return { tree: finalize(baseView.roots), blocks, classOf, nodeOfLayer };
   };
 
@@ -434,7 +523,13 @@ export function buildPlan(source: MotionDocument, options: PlanOptions & { compo
     }
   }
   const uploads: { id: string; family: string; mime: string }[] = [];
-  return finishFonts(doc, pages, doc.layers, uploads, siteAssets, warnings, modeIds.slice(1), comps);
+  const trees = [...pages.flatMap((p) => p.tree), ...comps.flatMap((c) => c.variants.flatMap((v) => v.tree))];
+  const effects = markEffects(trees, liveMattes);
+  const motion = buildTimedMotion(doc, trees);
+  const variants = variantsIn(trees, switches);
+  const motionCss = [variants.css, motion.source, transitions ? pageTransitionsCss(transitions, options.hrefs === "files") : ""].filter(Boolean).join("\n\n");
+  warnings.push(...motion.warnings);
+  return { ...finishFonts(doc, pages, doc.layers, uploads, siteAssets, warnings, modeIds.slice(1), comps), motionCss, effects, transitions, variantSwaps: variants.used ? variants.swaps : null };
 }
 
 /** Tailwind: the declarations become utilities on the element; modes and media become variants. */
@@ -458,7 +553,7 @@ function applyTailwind(trees: ENode[][] | ENode[], blocks: CssBlock[]): void {
   });
 }
 
-import { fontPlan, googleFontsUrl } from "../../fonts/families";
+import { fontPlan, googleFontsUrl, missingFamilies } from "../../fonts/families";
 import { EDITOR_ONLY_ATTRIBUTES } from "../../document/editorOnly";
 import { exportableDrivers, exportableEffectors, exportableProps, viewLayerIdsOf } from "../runtime/drivers";
 import { exportableScrollClips } from "../runtime/scrollClips";
@@ -482,6 +577,7 @@ function finishFonts(doc: MotionDocument, pages: PagePlan[], layers: Record<stri
     }
   }
   const plan = fontPlan(inPages, doc.assets);
+  for (const family of missingFamilies(inPages, plan)) warnings.push(`The font "${family}" is not in the export: visitors who don't have it see another font. Import its file, or choose a font from the list.`);
   for (const u of plan.uploads) {
     const family = assetFamily(u);
     if (family) {

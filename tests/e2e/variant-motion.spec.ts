@@ -5,7 +5,7 @@
  *   - an instance set to switch on a click does so on the canvas with the states live, without changing the document.
  */
 import { test, expect, type Page } from "@playwright/test";
-import { chooseOption, openEditor } from "./support/editor";
+import { openMotionInteractions, chooseOption, openEditor } from "./support/editor";
 
 type L = { id: string; name: string; parentId: string | null; children: string[]; componentMain?: string; instance?: { component: string; source: string; root?: boolean; variant?: Record<string, string> }; properties: Record<string, unknown> };
 type D = { layers: Record<string, L>; designComponents?: Record<string, { mainId: string; variants?: { mainId: string; values: Record<string, string> }[] }> };
@@ -88,6 +88,7 @@ const biggestStep = (xs: number[]) => xs.reduce((m, x, i) => (i === 0 ? 0 : Math
 test("Phase 80: switching an instance's variant animates the toggle, and quick switches never snap", async ({ page }) => {
   const ids = await setup(page);
   const { inst, knob } = ids;
+  await openMotionInteractions(page);
   // a slow, flat spring so the move is easy to catch
   await page.locator('[data-section="transition"]').scrollIntoViewIfNeeded();
   await set(page, "Transition time", 0.8);
@@ -95,7 +96,9 @@ test("Phase 80: switching an instance's variant animates the toggle, and quick s
   await expect.poll(async () => (await doc(page)).layers[inst].properties["transition.duration"]).toBe(0.8);
   expect(await knobX(page, ids)).toBeCloseTo(2, 1);
   // Design draws the page at rest; with the states live (as in Preview) the stage's engine draws it
-  await page.getByLabel("Show states live on the canvas").click();
+  await openMotionInteractions(page);
+  await page.getByLabel("Test interactions on the canvas").click();
+  await page.getByRole("tab", { name: "Design", exact: true }).click();
   await page.waitForTimeout(200);
 
   await sample(page, ids);
@@ -109,7 +112,9 @@ test("Phase 80: switching an instance's variant animates the toggle, and quick s
   expect((await doc(page)).layers[knob].properties["frame.x"]).toBe(30);
 
   // ten quick switches from the inspector, each long before the last one has arrived
+  await openMotionInteractions(page);
   await set(page, "Transition time", 3);
+  await page.getByRole("tab", { name: "Design", exact: true }).click();
   await sample(page, ids);
   for (let i = 0; i < 10; i++) await chooseOption(page, "Variant On", i % 2 === 0 ? "Off" : "On");
   await expect.poll(async () => (await doc(page)).layers[inst].instance?.variant?.On).toBe("On");
@@ -122,11 +127,12 @@ test("Phase 80: switching an instance's variant animates the toggle, and quick s
 test("Phase 80: an instance set to switch on a click does, with the states live, and the document keeps its variant", async ({ page }) => {
   const ids = await setup(page);
   const { inst } = ids;
+  await openMotionInteractions(page);
   await chooseOption(page, "Variant switches on", "A click");
   await expect.poll(async () => (await doc(page)).layers[inst].properties["variantTrigger.on"]).toBe("click");
   await expect(page.getByLabel("Variant trigger value", { exact: true })).toBeVisible();
 
-  await page.getByLabel("Show states live on the canvas").click();
+  await page.getByLabel("Test interactions on the canvas").click();
   const box = (await node(page, inst).boundingBox())!;
   const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   await page.mouse.click(at.x, at.y);

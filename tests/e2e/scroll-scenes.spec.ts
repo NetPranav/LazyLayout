@@ -3,7 +3,7 @@
  * pinned while its section scrolls past, in a previewed frame.
  */
 import { test, expect, type Page } from "@playwright/test";
-import { chooseOption, openEditor } from "./support/editor";
+import { chooseOption, openEditor, openMotionInteractions } from "./support/editor";
 
 type Win = { __LL_DOC__: { get: () => { layers: Record<string, { id: string; archetype: string; parentId: string | null }> }; commands: { addLayer: (a: unknown) => string } } };
 test.use({ viewport: { width: 1600, height: 1000 } });
@@ -28,7 +28,10 @@ async function tallPage(page: Page) {
     return { frame, a: add("A", 100, 120), b: add("B", 1000, 200), c: add("C", 2600, 120) };
   });
 }
-const selectRow = (page: Page, id: string) => page.evaluate((x) => (window as unknown as { __LL_SELECT__: (id: string) => void }).__LL_SELECT__(x), id);
+const selectRow = async (page: Page, id: string) => {
+  await page.evaluate((x) => (window as unknown as { __LL_SELECT__: (id: string) => void }).__LL_SELECT__(x), id);
+  await openMotionInteractions(page);
+};
 const num = async (page: Page, label: string, v: number) => {
   const f = page.getByLabel(label, { exact: true }).first();
   await f.fill(String(v));

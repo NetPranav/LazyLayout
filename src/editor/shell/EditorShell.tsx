@@ -1,13 +1,16 @@
 "use client";
 
+import { bindTransportToDocument } from "@/core/time/transportBinding";
+import { usePreviewNavigation } from "@/editor/stage/previewNavigation";
 import React, { useEffect, useLayoutEffect } from "react";
 import { TopBar } from "@/editor/components";
+import { SiteOutputPreview } from "@/editor/components/SiteOutputPreview";
 import { CanvasChrome } from "@/editor/shell/canvas-chrome";
 import { useAiChat } from "@/editor/shell/right-panel";
 import { RightPanelConnected } from "./RightPanelConnected";
 import { LeftPanelConnected } from "@/editor/panels/layers";
 import { Stage } from "@/editor/stage";
-import { LazyCodePanel as CodePanel, LazyTimelinePanel as TimelinePanel, startPanelPreloadQueue } from "./lazyPanels";
+import { LazyCodeFilesPanel as CodeFilesPanel, LazyCodePanel as CodePanel, LazyTimelinePanel as TimelinePanel, startPanelPreloadQueue } from "./lazyPanels";
 import { documentStore, useDocument, useLayers } from "@/core/store/useDocumentStore";
 import { useSelectionStore } from "@/core/store/useSelectionStore";
 import { runCode } from "@/editor/panels/console";
@@ -22,6 +25,8 @@ import { isUntouchedSeed, seedPrototypeDocument, upgradeSavedProject } from "./p
 import { FontSync } from "@/legacy-editor/fonts/FontSync";
 import { insertCatalogItem } from "@/editor/shell/canvas-chrome/insertCommands";
 import { ExportDialog as RepoExportDialog, openExportDialog } from "@/editor/shell/export-dialog";
+import { sitePreflight } from "@/core/export/site/preflight";
+import { useProjectStore } from "@/core/store/useProjectStore";
 import { AgentDialog } from "@/legacy-editor/shell/AgentDialog";
 import {
   RecoveryPrompt,
@@ -106,6 +111,7 @@ export function EditorShell({
 
   // Core shell actions and keyboard shortcut layer
   const [aiPanelOpen, setAiPanelOpen] = React.useState(false);
+  const [outputPreviewRoute, setOutputPreviewRoute] = React.useState<string | null>(null);
   const [leftWidth, setLeftWidth] = React.useState(LEFT_PANEL_DEFAULT);
   const [rightWidth, setRightWidth] = React.useState(
     typeof window !== "undefined" && window.innerWidth <= 1200
@@ -171,7 +177,10 @@ export function EditorShell({
   }, []);
   // The panel for the mode being opened is needed now, not in the queue's turn.
   if (actions.mode === "motion") void TimelinePanel.preload();
-  else if (actions.mode === "code") void CodePanel.preload();
+  else if (actions.mode === "code") {
+    void CodePanel.preload();
+    void CodeFilesPanel.preload();
+  }
 
   const timelineFullWidth = useMotionModel((s) => s.fullWidth);
   const aiChat = useAiChat({ mode: actions.mode, documentName: projectName });
@@ -203,6 +212,11 @@ export function EditorShell({
   // Project persistence, locking and shell commands
   const files = useProjectFiles();
   useProjectLock();
+
+  // The clock plays the project's own length, frame rate and work area (without this it stays at its 5 s start value)
+  useEffect(() => bindTransportToDocument(), []);
+  // In Preview a click on a linked layer goes to its page, the way that page is entered
+  usePreviewNavigation(actions.mode === "design");
 
   // Single centralized synchronization boundary between MDM v5 documentStore and Motion UI
   useEffect(() => installDocumentMotionSync(), []);
@@ -240,6 +254,19 @@ export function EditorShell({
 
   // Reactive blank page detection (Item 3: when page has no layers, hide rulers and guides)
   const docLayers = useLayers();
+  const shipIssues = React.useMemo(() => sitePreflight(docLayers), [docLayers]);
+  const fixShipIssue = (id: string) => {
+    const issue = shipIssues.find((item) => item.id === id);
+    if (!issue) return;
+    let root = docLayers[issue.layerId];
+    while (root?.parentId && docLayers[root.parentId]) root = docLayers[root.parentId];
+    const project = useProjectStore.getState();
+    const page = Object.values(project.pages).find((item) => item.rootElementId === root?.id);
+    if (page && page.id !== project.activePageId) project.setActivePage(page.id);
+    actions.setMode("design");
+    actions.togglePanel("rc", true);
+    useSelectionStore.getState().select(issue.layerId, "element");
+  };
   const isBlankPage = React.useMemo(() => {
     const layerEntries = Object.values(docLayers);
     if (layerEntries.length === 0) return true;
@@ -401,9 +428,17 @@ export function EditorShell({
           users={collabUsers}
           viewportPreset={actions.viewportPreset}
           onSelectPreset={actions.setViewportPreset}
+          issues={shipIssues}
+          onFixIssue={fixShipIssue}
           onExport={() => openExportDialog()}
+          onPreviewExport={() => {
+            const project = useProjectStore.getState();
+            const page = project.activePageId ? project.pages[project.activePageId] : undefined;
+            setOutputPreviewRoute(page?.slug ?? "/");
+          }}
         />
         <ReadOnlyBanner />
+        {outputPreviewRoute !== null && <SiteOutputPreview route={outputPreviewRoute} onClose={() => setOutputPreviewRoute(null)} />}
       </div>
 
       <FontSync />
@@ -412,7 +447,7 @@ export function EditorShell({
 
       {/* 2. Left panel slot in "left" grid area */}
       <div className="ll-shell-left">
-        {left ?? <LeftPanelConnected mode={actions.mode} />}
+        {left ?? (actions.mode === "code" ? <CodeFilesPanel /> : <LeftPanelConnected mode={actions.mode} />)}
         {!actions.isZen && (
           <div
             className="ll-shell-lsplit"

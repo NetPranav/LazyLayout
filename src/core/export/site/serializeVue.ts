@@ -1,6 +1,6 @@
 /** Writing a markup tree as a Vue 3 Single-File Component `<template>` block. */
 
-import { escapeAttr, isVoid, type ENode } from "./markup";
+import { decodeText, escapeAttr, isVoid, type ENode } from "./markup";
 
 const SVG_TEXT = new Set(["text", "textPath", "tspan"]);
 const BOOLEAN_ATTRS = new Set([
@@ -47,6 +47,11 @@ function attrText(n: ENode): string {
 
 /** Static HTML/text carried safely inside a Vue template without triggering `{{ }}` interpolation. */
 function staticVueText(raw: string): string {
+  // Vue's compiler joins lines and runs of spaces in a template's text; in an expression the text is kept as it is
+  if (raw.trim() !== "" && /\n|\s{2,}/.test(raw)) {
+    const literal = JSON.stringify(decodeText(raw)).replace(/[<>&{}]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+    return `{{ ${literal} }}`;
+  }
   return raw.replace(/\{\{/g, "&#123;&#123;").replace(/\}\}/g, "&#125;&#125;");
 }
 

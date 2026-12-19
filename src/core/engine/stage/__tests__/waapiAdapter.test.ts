@@ -7,7 +7,7 @@ import { evaluate } from "../../../kernel/evaluate";
 import { StageAdapters } from "../StageAdapters";
 import { WaapiAdapter, type WaapiAnimation, type WaapiElement } from "../WaapiAdapter";
 import { canRunOnWaapi } from "../waapiEligibility";
-import { styleWrites } from "../styleWrites";
+import { fading3dLayerIds, styleWrites } from "../styleWrites";
 
 type Frame = Record<string, string | number>;
 
@@ -98,6 +98,16 @@ describe("WaapiAdapter", () => {
     assert.equal(anim.currentTime, 400);
     const expected = evaluate(doc, MAIN_COMPOSITION_ID, id, 0.4);
     assert.ok(Math.abs((anim.valueAt("opacity") as number) - (expected["appearance.opacity"] as number)) < 0.005);
+  });
+
+  it("bakes an animated blur as filter functions the browser can run", () => {
+    const { doc } = build([track("filter.blur", 12, 0, "linear")]);
+    const { adapter, element } = setup(doc);
+    adapter.seek(0);
+    const filters = element.animations[0].keyframes.map((k) => String(k.filter));
+    assert.equal(filters[0], "blur(12px)");
+    assert.equal(filters[filters.length - 1], "none");
+    assert.ok(filters.every((f) => f === "none" || /^blur\([\d.]+px\)$/.test(f)), filters.join(" | "));
   });
 
   it("matches the kernel at five times for ten reference animations", () => {
@@ -375,5 +385,13 @@ describe("WaapiAdapter inputs compared by value (performance, 2026-11-18)", () =
     adapter.setInputs({ scrollClipTime: {} } as never);
     adapter.seek(0.4);
     assert.equal(adapter.stats.samples, after, "no re-sample for equal inputs");
+  });
+
+  it("a fading layer that keeps 3D is the kernel's; a flat one, or one that only turns, is not", () => {
+    const doc = (property: string, custom: string) =>
+      ({ layers: { a: { properties: { "style.custom": custom } } }, clips: { c: { layerId: "a", enabled: true, tracks: [{ property }] } } }) as unknown as MotionDocument;
+    assert.deepEqual([...fading3dLayerIds(doc("appearance.opacity", "transform-style: preserve-3d"))], ["a"]);
+    assert.equal(fading3dLayerIds(doc("transform.rotate", "transform-style: preserve-3d")).size, 0);
+    assert.equal(fading3dLayerIds(doc("appearance.opacity", "")).size, 0);
   });
 });

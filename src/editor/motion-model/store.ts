@@ -136,6 +136,17 @@ export const getOverlayTime = (): number => {
 export const useOverlayFrame = (): number => useMotionModel((s) => (s.playing ? s.overlayFrame : s.playhead));
 export const useOverlayTime = (): number => useMotionModel((s) => (s.playing ? s.overlayTime : s.time));
 
+/**
+ * The work area in frames: the same object while it is unchanged. A new one on every frame re-rendered the whole
+ * timeline (every layer row) each time the playhead moved.
+ */
+function workAreaOf(t: TransportState, fps: number): MotionState["wa"] {
+  const { wa } = useMotionModel.getState();
+  const a = Math.round(t.workArea.start * fps);
+  const b = Math.round(t.workArea.end * fps);
+  return wa.a === a && wa.b === b ? wa : { a, b };
+}
+
 function syncTransportToMotion(t: TransportState): void {
   const fps = t.fps || 60;
   const frame = Math.round(t.time * fps);
@@ -143,10 +154,6 @@ function syncTransportToMotion(t: TransportState): void {
   const shuttleVal = t.playing && t.rate !== 1 ? t.rate : 0;
   const cur = useMotionModel.getState();
   const curComp = cur.comp;
-  // the same object while the work area is unchanged: a new one on every seek re-rendered the whole timeline per frame
-  const waA = Math.round(t.workArea.start * fps);
-  const waB = Math.round(t.workArea.end * fps);
-  const wa = cur.wa.a === waA && cur.wa.b === waB ? cur.wa : { a: waA, b: waB };
   const compDurFrames = Math.round(t.duration * fps);
   const durChanged = curComp.dur !== compDurFrames || curComp.fps !== fps;
 
@@ -163,7 +170,7 @@ function syncTransportToMotion(t: TransportState): void {
     dir: (t.rate >= 0 ? 1 : -1) as 1 | -1,
     shuttle: shuttleVal,
     speed: Math.abs(t.rate) || 1,
-    wa,
+    wa: workAreaOf(t, fps),
     ...(durChanged ? { comp: { ...curComp, dur: compDurFrames, fps } } : {}),
   });
 }
@@ -238,10 +245,7 @@ subscribeTransport((state, prev) => {
       dir: (state.rate >= 0 ? 1 : -1) as 1 | -1,
       shuttle: shuttleVal,
       speed: Math.abs(state.rate) || 1,
-      wa: {
-        a: Math.round(state.workArea.start * fps),
-        b: Math.round(state.workArea.end * fps),
-      },
+      wa: workAreaOf(state, fps),
       ...(durChanged ? { comp: { ...curComp, dur: compDurFrames, fps } } : {}),
     });
     if (!prev.playing) {
@@ -507,6 +511,16 @@ export const motionActions = {
         fps,
         duration: durSec,
         workArea: current.workArea,
+      });
+      // saved with the project, in one undo step; the clock follows the project from then on
+      documentCommands.mutate("Change timeline length", (d) => {
+        const comp = d.compositions[current.compositionId];
+        if (!comp) return;
+        const whole = comp.workArea.start === 0 && comp.workArea.end === comp.duration;
+        comp.fps = fps;
+        comp.duration = durSec;
+        const start = Math.min(comp.workArea.start, durSec);
+        comp.workArea = whole || comp.workArea.end <= start || start >= durSec ? { start: 0, end: durSec } : { start, end: Math.min(comp.workArea.end, durSec) };
       });
     }
   },

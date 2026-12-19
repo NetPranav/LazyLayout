@@ -56,7 +56,7 @@ export interface MotionExportPlan {
   engines: ExportEngine[];
 }
 
-const EVENT_TRIGGERS = new Set(["hover", "press", "focus", "inView", "scrollProgress", "pointerMove", "drag", "custom", "unmount", "layoutChange"]);
+const EVENT_TRIGGERS = new Set(["hover", "press", "click", "focus", "inView", "scrollProgress", "pointerMove", "drag", "custom", "unmount", "layoutChange"]);
 
 function pickEngine(clip: Clip, backend: RouteBackend, gsap: boolean): { engine: ExportEngine; rule: string } {
   if (backend === "svg") return { engine: "svg", rule: "It animates SVG, so it runs as SVG." };

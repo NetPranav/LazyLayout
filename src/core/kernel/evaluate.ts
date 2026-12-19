@@ -981,9 +981,17 @@ function evaluateWorld(doc: MotionDocument, compositionId: string, layerId: stri
       composedM = multiplyAffineMatrices(composedM, nextM);
     }
 
+    // The element is already placed at its own frame origin and transformed about its anchor (the CSS transform-origin),
+    // so the CSS transform is the world pose relative to that: T(-F - A) · W · T(A). Unparented, this is T(T) · R · S.
+    const n = (k: string, d: number) => (typeof resolved[k] === "number" ? (resolved[k] as number) : d);
+    const [ax, ay] = resolveLayerAnchor(layer, n("frame.width", 100), n("frame.height", 100));
+    const css = multiplyAffineMatrices(
+      multiplyAffineMatrices([1, 0, 0, 1, -n("frame.x", 0) - ax, -n("frame.y", 0) - ay], composedM),
+      [1, 0, 0, 1, ax, ay],
+    );
     resolved = {
       ...resolved,
-      transform: formatCssMatrix(composedM),
+      transform: formatCssMatrix(css),
       "transform.worldMatrix": composedM as unknown as PropValue,
     };
   } else {

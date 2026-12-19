@@ -11,6 +11,8 @@ export interface SyntaxHighlighterProps {
   language?: "tsx" | "typescript" | "javascript" | "css" | "prisma" | "markdown" | "json" | "html" | "vue" | "svelte";
   highlightedLine?: number | null;
   highlightedRanges?: Array<[number, number]>;
+  /** Changes when the highlighted range must be scrolled to again although it starts on the same line. */
+  revealKey?: string;
   changedLines?: Record<number, [number, number]> | null;
   searchQuery?: string;
   onLineClick?: (lineIndex: number, lineText: string, ref?: string | null) => void;
@@ -184,6 +186,7 @@ export const SyntaxHighlighter: React.FC<SyntaxHighlighterProps> = ({
   language = "tsx",
   highlightedLine,
   highlightedRanges = [],
+  revealKey,
   changedLines,
   searchQuery,
   onLineClick,
@@ -261,7 +264,7 @@ export const SyntaxHighlighter: React.FC<SyntaxHighlighterProps> = ({
     if (top < el.scrollTop || top > el.scrollTop + el.clientHeight - row.offsetHeight * 3) {
       el.scrollTo({ top: Math.max(0, top - row.offsetHeight * 2), behavior: "smooth" });
     }
-  }, [selStart, scrollRef]);
+  }, [selStart, revealKey, scrollRef]);
 
   // Render tokens for a line, supporting flash diff highlight and search match highlights
   const renderLineTokens = (text: string, lineIdx: number, lang: string) => {

@@ -267,3 +267,7 @@ Honest list of open items before merging into `main`:
 - **Cap, join and dash** (`svg.strokeLinecap`, `svg.strokeLinejoin`, `svg.strokeDasharray`) are legal only for icons, vector paths and the shape layers (`SVG_STROKED`). A button, frame, text or image draws its stroke as a CSS border (`appearance.border.*`), which has no cap or join; the controls are disabled with a tooltip on those layers. Wanted if buttons and frames should dash: map `appearance.border.style` dashed or dotted, nothing else.
 - **Per-corner radius** (`shape.cornerRadius.topLeft` and the other three) is legal only for `rectangle`. Other layers take one `appearance.radius`; the popover now writes that for the first corner and disables the other three. Wanted: four corner radii on frames, buttons and images (`appearance.radius.topLeft` and so on, emitted as `border-top-left-radius`).
 - **Status:** open
+
+### 2026-12-16 — Timeline action placement and inspector coverage
+
+The existing TimelineMenus track context menu uses captureLayerPose and showLayersAtPlayhead. The Trigger inspector opens saved interaction compositions through openLayerInteraction. The state preview switch uses the existing live store and opens Normal before enabling playback. Component instance triggers are exposed in Motion Interactions and still write through component.setVariantTrigger.

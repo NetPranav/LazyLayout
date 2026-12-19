@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { GOOGLE_FONTS, findCatalogFont } from "../catalog";
-import { assetFamily, axesFor, familyCss, fontFaceCss, fontPlan, googleFontsUrl, parseVariations, planKey, primaryFamily, sanitizeFamily, serializeVariations, variationCss, weightsFor } from "../families";
+import { assetFamily, axesFor, familyCss, fontFaceCss, fontPlan, googleFontsUrl, missingFamilies, parseVariations, planKey, primaryFamily, sanitizeFamily, serializeVariations, variationCss, weightsFor } from "../families";
 import { createLayer } from "../../document/factories";
 import type { AssetEntry, Layer } from "../../document/schema";
 
@@ -126,5 +126,12 @@ describe("Phase 38: variable fonts", () => {
     assert.deepEqual(weightsFor("Roboto", false), [100, 300, 400, 500, 700, 900]);
     assert.equal(weightsFor("Whatever", true).length, 9, "an imported font may be any weight");
     assert.equal(weightsFor("Roboto", true).length, 9, "an imported font of the same name is not the catalog's");
+  });
+
+  it("names the families a plan has no source for", () => {
+    const layers = Object.fromEntries(["Geist", "Cormorant Garamond", "Geist Mono", "My Own Face", "Arial", "sans-serif"].map((family, i) => [`t${i}`, { id: `t${i}`, properties: { "typography.fontFamily": family } } as unknown as Layer]));
+    const plan = fontPlan(layers, {});
+    assert.deepEqual(plan.google.map((g) => g.font.family), ["Cormorant Garamond", "Geist", "Geist Mono"]);
+    assert.deepEqual(missingFamilies(layers, plan), ["My Own Face"]);
   });
 });

@@ -84,6 +84,7 @@ export const RightPanelFrame: React.FC<RightPanelFrameProps> = ({
   designSections = DEFAULT_DESIGN_SECTIONS,
   motionRows = DEFAULT_MOTION_ROWS,
   codeRows = DEFAULT_CODE_ROWS,
+  workspaceTabs,
   children,
   className = "",
 }) => {
@@ -187,6 +188,8 @@ export const RightPanelFrame: React.FC<RightPanelFrameProps> = ({
               />
             </div>
           ) : null}
+
+          {workspaceTabs}
 
           {/* Inspector Body */}
           <div

@@ -5,6 +5,7 @@ import { Minus, Power } from "lucide-react";
 import { Icon } from "@/editor/components/Icon";
 import { Select } from "@/editor/components/Select";
 import { NumberField } from "@/editor/components/NumberField";
+import { measureStageLayer } from "@/editor/components/measureStageLayer";
 import { Button } from "@/editor/components/Button";
 import { documentStore } from "@/core/store/documentState";
 import { addBinding, bindingsOf, removeBinding, setBindingEnabled, setDriversNamed } from "@/core/bindings/bindingCommands";
@@ -34,9 +35,12 @@ const SIGNALS: Record<string, SignalChoice> = {
   pointerX: { label: "Pointer, left to right", hint: "0 at the left edge of the page, 1 at the right", signal: { kind: "pointerIn", channel: "uv", space: "page" }, pre: [{ op: "component", axis: "x" }], range: [0, 1], unit: "" },
   pointerY: { label: "Pointer, top to bottom", hint: "0 at the top of the page, 1 at the bottom", signal: { kind: "pointerIn", channel: "uv", space: "page" }, pre: [{ op: "component", axis: "y" }], range: [0, 1], unit: "" },
   speed: { label: "Pointer speed", hint: "How fast the pointer moves, in px per second", signal: { kind: "pointer", channel: "speed" }, pre: [], range: [0, 2000], unit: "px/s" },
+  speedX: { label: "Pointer speed across", hint: "How fast the pointer moves left or right, in px per second (either way)", signal: { kind: "pointer", channel: "velocity" }, pre: [{ op: "component", axis: "x" }, { op: "abs" }], range: [0, 2000], unit: "px/s" },
+  speedY: { label: "Pointer speed up and down", hint: "How fast the pointer moves up or down, in px per second (either way)", signal: { kind: "pointer", channel: "velocity" }, pre: [{ op: "component", axis: "y" }, { op: "abs" }], range: [0, 2000], unit: "px/s" },
   scroll: { label: "Scroll", hint: "How far the page is scrolled, 0 at the top to 1 at the bottom (the editor does not measure scroll yet)", signal: { kind: "scroll", channel: "progress" }, pre: [], range: [0, 1], unit: "" },
   view: { label: "Section in view", hint: "How far a section has scrolled through the screen: 0 as it enters at the bottom, 1 as it leaves at the top (a section of the page you choose below)", signal: { kind: "view", layer: "", channel: "progress" }, pre: [], range: [0, 1], unit: "" },
   hover: { label: "Pointer over a layer", hint: "1 while the pointer is over the layer you choose, 0 when it is not, easing over 80 ms", signal: { kind: "layerState", channel: "hover", layer: "" }, pre: [], range: [0, 1], unit: "" },
+  distanceFrom: { label: "Distance from this layer to another", hint: "How far this layer's centre is from the centre of the layer you choose, in px, as both move", signal: { kind: "proximity", layer: "", from: "", measure: "center" }, pre: [], range: [0, 200], unit: "px" },
   proximity: { label: "Distance to a layer", hint: "How far the pointer is from the edge of the layer you choose, in px (0 when over it)", signal: { kind: "proximity", layer: "" }, pre: [], range: [0, 400], unit: "px" },
   time: { label: "Time", hint: "Seconds on the timeline", signal: { kind: "time" }, pre: [], range: [0, 10], unit: "s" },
 };
@@ -52,6 +56,8 @@ const PROPERTIES: Record<string, PropertyChoice> = {
   y: { label: "Position Y", path: "transform.y", out: [0, 200] },
   rotate: { label: "Rotation", path: "transform.rotate", out: [0, 360] },
   scale: { label: "Scale", path: "transform.scale", out: [1, 1.5] },
+  scaleX: { label: "Scale X (width)", path: "transform.scaleX", out: [1, 1.3] },
+  scaleY: { label: "Scale Y (height)", path: "transform.scaleY", out: [1, 1.3] },
   opacity: { label: "Opacity", path: "appearance.opacity", out: [0, 1] },
   cssvar: { label: "CSS variable", path: "", out: [0, 1] },
 };
@@ -59,13 +65,19 @@ const PROPERTY_OPTIONS = Object.entries(PROPERTIES).map(([value, p]) => ({ value
 
 const PIN_LABEL: Record<PresetPinName, string> = { topLeft: "Top left", top: "Top", topRight: "Top right", left: "Left", center: "Center", right: "Right", bottomLeft: "Bottom left", bottom: "Bottom", bottomRight: "Bottom right" };
 
-const labelOf = (b: { expr: { signal: Signal }; target: { kind: string; path?: string; name?: string } }): string => {
+const labelOf = (b: { expr: { signal: Signal; operators?: readonly Operator[] }; target: { kind: string; path?: string; name?: string } }): string => {
+  // the two speed axes share one signal; the first operator says which axis
+  const axis = (b.expr.operators ?? []).find((o) => o.op === "component") as { axis?: string } | undefined;
+  if (b.expr.signal.kind === "pointer" && "channel" in b.expr.signal && b.expr.signal.channel === "velocity" && b.target.kind !== "cssvar") {
+    const prop = Object.values(PROPERTIES).find((p) => p.path === b.target.path);
+    return `${(axis?.axis === "y" ? SIGNALS.speedY : SIGNALS.speedX).label} → ${prop?.label ?? b.target.path ?? b.target.kind}`;
+  }
   if (b.target.kind === "cssvar") {
     const sg = Object.values(SIGNALS).find((x) => "layer" in x.signal ? x.signal.kind === b.expr.signal.kind : JSON.stringify(x.signal) === JSON.stringify(b.expr.signal));
     return `${sg?.label ?? "Signal"} → --${b.target.name}`;
   }
   const k = b.expr.signal.kind;
-  const sig = k === "view" ? SIGNALS.view : k === "proximity" ? SIGNALS.proximity : k === "layerState" ? SIGNALS.hover : Object.values(SIGNALS).find((s) => JSON.stringify(s.signal) === JSON.stringify(b.expr.signal));
+  const sig = k === "view" ? SIGNALS.view : k === "proximity" ? ("from" in b.expr.signal && b.expr.signal.from ? SIGNALS.distanceFrom : SIGNALS.proximity) : k === "layerState" ? SIGNALS.hover : Object.values(SIGNALS).find((s) => JSON.stringify(s.signal) === JSON.stringify(b.expr.signal));
   const prop = Object.values(PROPERTIES).find((p) => p.path === b.target.path);
   return `${sig?.label ?? "Signal"} → ${prop?.label ?? b.target.path ?? b.target.kind}`;
 };
@@ -83,6 +95,8 @@ export const DrivenBySection: React.FC<InspectorSectionProps> = ({ selectedId, i
   const [smooth, setSmooth] = useState(0);
   const [pin, setPin] = useState<PresetPinName>(DEFAULT_FOLLOW.pin);
   const [lag, setLag] = useState(DEFAULT_FOLLOW.lag);
+  const [maxSpeed, setMaxSpeed] = useState(0);
+  const [bounce, setBounce] = useState(0);
   const [offX, setOffX] = useState(0);
   const [offY, setOffY] = useState(0);
   const [followNote, setFollowNote] = useState("");
@@ -90,6 +104,18 @@ export const DrivenBySection: React.FC<InspectorSectionProps> = ({ selectedId, i
   const [depth, setDepth] = useState(0.3);
   const [cursorShift, setCursorShift] = useState(0);
   const [readoutOpen, setReadoutOpen] = useState(false);
+  // the Lag field shows the selected layer's own follow lag, so "Update follow" keeps it unless it is changed
+  const [lagOf, setLagOf] = useState<string | null>(null);
+  if (selectedId && lagOf !== selectedId) {
+    setLagOf(selectedId);
+    const f = bindingsOf(selectedId).find((b) => b.name === FOLLOW_NAME);
+    const s = f?.expr.operators?.find((o) => o.op === "smooth") as { tau?: number } | undefined;
+    const sp = f?.expr.operators?.find((o) => o.op === "spring") as { spring?: { bounce?: number; time?: number } } | undefined;
+    setLag(f ? (s?.tau ?? (sp?.spring?.time !== undefined ? sp.spring.time / 4 : 0)) : DEFAULT_FOLLOW.lag);
+    setBounce(sp?.spring?.bounce ?? 0);
+    const m = f?.expr.operators?.find((o) => o.op === "slew") as { rate?: number } | undefined;
+    setMaxSpeed(m?.rate ?? 0);
+  }
   if (!selectedId || isMulti) return null;
   void bindings;
   const mine = bindingsOf(selectedId);
@@ -99,39 +125,23 @@ export const DrivenBySection: React.FC<InspectorSectionProps> = ({ selectedId, i
     const prop = PROPERTIES[propKey];
     const operators: Operator[] = [...sig.pre, { op: "remap", inMin: inRange[0], inMax: inRange[1], outMin: outRange[0], outMax: outRange[1], clamp: true }];
     if (smooth > 0) operators.push({ op: "smooth", tau: smooth });
-    const signal: Signal = "layer" in sig.signal ? { ...sig.signal, layer: viewLayer || selectedId } : sig.signal;
+    const withLayer: Signal = "layer" in sig.signal ? { ...sig.signal, layer: viewLayer || selectedId } : sig.signal;
+    // measured from this layer (the one the driver is on)
+    const signal: Signal = withLayer.kind === "proximity" && "from" in withLayer ? { ...withLayer, from: selectedId } : withLayer;
     const cleanVar = varName.trim().replace(/^--/, "");
     if (propKey === "cssvar" && !/^[A-Za-z_][A-Za-z0-9_-]*$/.test(cleanVar)) return; // the name is shown as invalid below
     const draft: BindingDraft = { expr: { signal, operators }, target: propKey === "cssvar" ? { kind: "cssvar", on: { kind: "layer", ref: selectedId }, name: cleanVar } : { kind: "property", on: { kind: "layer", ref: selectedId }, path: prop.path } };
     addBinding(draft, selectedId);
   };
 
-  /** The layer's own box and pose in page px, measured from the page (zoom and pan do not matter): its unturned, unscaled size, centred where it is drawn. */
-  const measure = () => {
-    const el = document.querySelector<HTMLElement>(`[data-testid="stage-page"] [data-element-id="${selectedId}"]`);
-    const pageEl = el?.closest<HTMLElement>('[data-testid="stage-page"]');
-    if (!el || !pageEl) return null;
-    const r = el.getBoundingClientRect();
-    const pr = pageEl.getBoundingClientRect();
-    const k = pageEl.offsetWidth > 0 ? pr.width / pageEl.offsetWidth : 1;
-    const t = getComputedStyle(el).transform;
-    const m = new DOMMatrix(t === "none" ? undefined : t);
-    const fr = layer?.properties["frame.rotation"];
-    const pose = { rotate: (Math.atan2(m.b, m.a) * 180) / Math.PI, scaleX: Math.hypot(m.a, m.b) || 1, scaleY: Math.hypot(m.c, m.d) || 1, frameRotation: typeof fr === "number" ? fr : 0 };
-    // the box the layer fills before it is turned or scaled (a shape's own svg has no offsetWidth; its client size is the same)
-    const w = el.offsetWidth || el.clientWidth || parseFloat(el.getAttribute("width") ?? "") || r.width / k / pose.scaleX;
-    const h = el.offsetHeight || el.clientHeight || parseFloat(el.getAttribute("height") ?? "") || r.height / k / pose.scaleY;
-    const cx = (r.left + r.width / 2 - pr.left) / k;
-    const cy = (r.top + r.height / 2 - pr.top) / k;
-    return { box: { x: cx - w / 2, y: cy - h / 2, width: w, height: h }, pose };
-  };
+  const measure = () => measureStageLayer(selectedId, layer, mine);
   const follow = () => {
     const m = measure();
     if (!m) {
       setFollowNote("The layer is not on the page right now.");
       return;
     }
-    setDriversNamed(selectedId, FOLLOW_NAME, followDrafts(selectedId, m.box, { pin, lag, offsetX: offX, offsetY: offY, axis: "both" }, m.pose), "Follow pointer");
+    setDriversNamed(selectedId, FOLLOW_NAME, followDrafts(selectedId, m.box, { pin, lag, offsetX: offX, offsetY: offY, axis: "both", maxSpeed, bounce }, m.pose), "Follow pointer");
     setFollowNote("");
   };
   const look = () => {
@@ -170,9 +180,9 @@ export const DrivenBySection: React.FC<InspectorSectionProps> = ({ selectedId, i
         );
       })}
 
-      <OptionRow label="Driven by">
+      <OptionRow label="Input">
         <Select
-          aria-label="Driver signal"
+          aria-label="Motion input"
           size="sm"
           width="100%"
           options={SIGNAL_OPTIONS}
@@ -195,9 +205,9 @@ export const DrivenBySection: React.FC<InspectorSectionProps> = ({ selectedId, i
           />
         </OptionRow>
       )}
-      <OptionRow label="Property">
+      <OptionRow label="Changes">
         <Select
-          aria-label="Driver property"
+          aria-label="Property to change"
           size="sm"
           width="100%"
           options={PROPERTY_OPTIONS}
@@ -221,13 +231,13 @@ export const DrivenBySection: React.FC<InspectorSectionProps> = ({ selectedId, i
           />
         </OptionRow>
       )}
-      <OptionRow label="From">
+      <OptionRow label="Input range">
         <div className="ll:grid ll:grid-cols-2 ll:gap-1.5 ll:w-full">
           <NumberField size="sm" aria-label="Driver input from" title={`The input value that gives the first output (${sig.unit || "unitless"}).`} value={inRange[0]} step={sig.range[1] > 100 ? 10 : 0.1} onChange={(v) => setInRange([v, inRange[1]])} />
           <NumberField size="sm" aria-label="Driver input to" title="The input value that gives the second output." value={inRange[1]} step={sig.range[1] > 100 ? 10 : 0.1} onChange={(v) => setInRange([inRange[0], v])} />
         </div>
       </OptionRow>
-      <OptionRow label="To">
+      <OptionRow label="Property range">
         <div className="ll:grid ll:grid-cols-2 ll:gap-1.5 ll:w-full">
           <NumberField size="sm" aria-label="Driver output from" title="What the property is when the input is at its first value." value={outRange[0]} step={1} onChange={(v) => setOutRange([v, outRange[1]])} />
           <NumberField size="sm" aria-label="Driver output to" title="What the property is when the input is at its second value." value={outRange[1]} step={1} onChange={(v) => setOutRange([outRange[0], v])} />
@@ -236,8 +246,8 @@ export const DrivenBySection: React.FC<InspectorSectionProps> = ({ selectedId, i
       <OptionRow label="Smoothing">
         <NumberField size="sm" aria-label="Driver smoothing" title="Seconds the value takes to catch up with the input. 0 follows it at once." value={smooth} min={0} step={0.05} onChange={(v) => setSmooth(Math.max(0, v))} />
       </OptionRow>
-      <Button size="sm" aria-label="Add driver" onClick={add}>
-        Add driver
+      <Button size="sm" onClick={add} title="Make the selected input control this property">
+        Connect input
       </Button>
 
       <OptionRow label="Follow">
@@ -245,6 +255,12 @@ export const DrivenBySection: React.FC<InspectorSectionProps> = ({ selectedId, i
       </OptionRow>
       <OptionRow label="Lag">
         <NumberField size="sm" aria-label="Follow lag" title="Seconds the layer takes to catch up with the pointer. 0 sticks to it." value={lag} min={0} step={0.05} onChange={(v) => setLag(Math.max(0, v))} />
+      </OptionRow>
+      <OptionRow label="Max speed">
+        <NumberField size="sm" aria-label="Follow max speed" title="The fastest the layer moves, in px a second; slower than the pointer and it falls behind, then catches up. 0 is no limit." value={maxSpeed} min={0} step={50} onChange={(v) => setMaxSpeed(Math.max(0, v))} />
+      </OptionRow>
+      <OptionRow label="Bounce">
+        <NumberField size="sm" aria-label="Follow bounce" title="0–1: how far the layer overshoots the pointer and swings back, like jelly. 0 eases in without overshooting." value={bounce} min={0} max={0.95} step={0.05} onChange={(v) => setBounce(Math.min(0.95, Math.max(0, v)))} />
       </OptionRow>
       <OptionRow label="Offset">
         <div className="ll:grid ll:grid-cols-2 ll:gap-1.5 ll:w-full">

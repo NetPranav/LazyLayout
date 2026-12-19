@@ -366,9 +366,10 @@ describe("Phase 70 · Auto-key on the stage & value HUD", () => {
       documentCommands.updateProps(layerId, { "frame.x": 280 });
 
       const xKeys = getLayerKeyframes(layerId, "frame.x");
-      assert.equal(xKeys.length, 1, "Exactly one keyframe created");
-      assert.equal(xKeys[0].time, 1.0, "Keyframe is recorded at clip-local time 1.0s, not composition time 3.0s");
-      assert.equal(xKeys[0].value, 280, "Keyframe value is 280");
+      assert.deepEqual(
+        xKeys.map(({ time, value }) => ({ time, value })),
+        [{ time: 0, value: 0 }, { time: 1, value: 280 }]
+      );
 
       // Verify canonical evaluate() at composition time 3.0 maps to local time 1.0s
       const evalAtCompTime = evaluate(getDocument(), MAIN_COMPOSITION_ID, layerId, 3.0);

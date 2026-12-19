@@ -40,13 +40,9 @@ import type {
   LayerMenuAction,
   TrackItem,
   AssetItem,
-  FileItem,
   LayerItem,
 } from "./types";
 import {
-  SAMPLE_LAYERS,
-  SAMPLE_FILES,
-  SAMPLE_TRACKS,
   DEFAULT_EXPANDED_IDS,
 } from "@/editor/shell/left-panel/sampleData";
 
@@ -138,21 +134,11 @@ export function useLeftPanelData(
   const hasMultiplePages = pageList.length > 1;
   const filterByActivePage = filterByActivePageOption ?? hasMultiplePages;
   const rootFilterId = filterByActivePage ? pages[activePageId]?.rootElementId : null;
-  const layerTree: LayerItem[] = useMemo(() => {
-    const built = buildLayerTree(layers, motionMap, rootFilterId);
-    if (built.length === 0) {
-      return SAMPLE_LAYERS;
-    }
-    return built;
-  }, [layers, motionMap, rootFilterId]);
-
-  const allLayers: LayerItem[] = useMemo(() => {
-    const built = buildLayerTree(layers, motionMap, null);
-    if (built.length === 0) {
-      return SAMPLE_LAYERS;
-    }
-    return built;
-  }, [layers, motionMap]);
+  const layerTree: LayerItem[] = useMemo(
+    () => buildLayerTree(layers, motionMap, rootFilterId),
+    [layers, motionMap, rootFilterId],
+  );
+  const allLayers: LayerItem[] = useMemo(() => buildLayerTree(layers, motionMap, null), [layers, motionMap]);
 
   // Expanded IDs as array with default expanded fallback
   const expandedIds = useMemo(() => {
@@ -161,16 +147,6 @@ export function useLeftPanelData(
     }
     return Array.from(expandedSet);
   }, [expandedSet]);
-
-  // Code mode selected file ID state
-  const [selectedFileId, setSelectedFileId] = useState<string>("f-hero");
-
-  const effectiveSelectedIds = useMemo(() => {
-    if (mode === "code") {
-      return [selectedFileId];
-    }
-    return selectedIds;
-  }, [mode, selectedFileId, selectedIds]);
 
   // 5. Expand ancestors when selection changes externally (e.g. from canvas)
   // every selected layer, not only the last: a drag across the canvas selects layers inside frames that are folded in the list
@@ -184,10 +160,7 @@ export function useLeftPanelData(
   // 6. Selection handler with Shift-range and Ctrl-toggle support
   const onSelect = useCallback(
     (id: string, e?: React.MouseEvent | React.KeyboardEvent) => {
-      if (mode === "code") {
-        setSelectedFileId(id);
-        return;
-      }
+      if (mode === "code") return;
 
       const store = useSelectionStore.getState();
       const ui = useLayersUiStore.getState();
@@ -420,7 +393,7 @@ export function useLeftPanelData(
     }
     if (list.length > 0) return list;
 
-    // Fallback: top-level frames or sample tracks
+    // With no motion, list real top-level frames so their timeline can be opened.
     for (const layer of Object.values(layers)) {
       if (layer.parentId === null) {
         list.push({
@@ -430,7 +403,7 @@ export function useLeftPanelData(
         });
       }
     }
-    return list.length > 0 ? list : SAMPLE_TRACKS;
+    return list;
   }, [layers, motionMap]);
 
   const [explicitTrackId, setExplicitTrackId] = useState<string | null>(null);
@@ -441,7 +414,7 @@ export function useLeftPanelData(
       ? activeSelectedId
       : explicitTrackId && tracks.some((t) => t.id === explicitTrackId)
       ? explicitTrackId
-      : tracks[0]?.id || "headline";
+      : tracks[0]?.id;
 
   const onSelectTrack = useCallback((trackId: string) => {
     setExplicitTrackId(trackId);
@@ -450,8 +423,7 @@ export function useLeftPanelData(
     useTimelineUiStore.getState().focusLayer(trackId);
   }, []);
 
-  // 14. Files & Assets defaults
-  const files: FileItem[] = SAMPLE_FILES;
+  // 14. Assets. Code mode supplies its generated file tree through the connected Code panel.
   // The project's own files, with their pictures from the asset store.
   const docAssets = useDocument((d) => d.assets);
   const [assetUrls, setAssetUrls] = useState<Record<string, string>>({});
@@ -503,7 +475,7 @@ export function useLeftPanelData(
     mode,
     layers: layerTree,
     allLayers,
-    selectedIds: effectiveSelectedIds,
+    selectedIds,
     onSelect,
     expandedIds,
     onToggleExpand,
@@ -519,7 +491,7 @@ export function useLeftPanelData(
     tracks,
     selectedTrackId,
     onSelectTrack,
-    files,
+    files: [],
     assets,
     onUploadAsset,
     onSelectAsset,

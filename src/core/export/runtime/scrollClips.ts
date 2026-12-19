@@ -112,10 +112,14 @@ const SCRIPT = String.raw`
     });
   }
   function progress(it, y) { var span = it.to - it.from; return span > 0 ? Math.min(1, Math.max(0, (y - it.from) / span)) : (y >= it.from ? 1 : 0); }
-  var last = performance.now();
+  var last = performance.now(), waited = 0;
   function frame(now) {
     var dt = Math.min(0.1, (now - last) / 1000); last = now;
     var y = window.scrollY;
+    /* in an app the pages come and go: a layer that has left is looked for again, and starts over */
+    var missing = false;
+    items.forEach(function (it) { if (it.el && it.el.isConnected === false) { it.el = null; it.entered = false; it.last = null; } if (!it.el) missing = true; });
+    if (missing && ++waited % 10 === 0 && items.some(function (it) { return !it.el && document.querySelector('[data-ll-scroll="' + it.c.layer + '"]'); })) measure();
     items.forEach(function (it) {
       if (!it.el) return;
       var p = progress(it, y), pin = 0;

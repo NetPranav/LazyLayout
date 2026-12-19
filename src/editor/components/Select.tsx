@@ -303,10 +303,14 @@ export const Select: React.FC<SelectProps> = ({
     if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
     closeTimerRef.current = setTimeout(() => {
       closeTimerRef.current = null;
+      // Focus goes back only if nothing else has taken it during the fade (as in Popover): otherwise the closing list
+      // pulls it out of whatever came next, and a text being edited on the canvas closes itself.
+      const active = document.activeElement;
+      const untaken = !active || active === document.body || !!menuRef.current?.contains(active);
       setIsRendered(false);
       setQuery("");
       isBusyRef.current = false;
-      if (focusTrigger && triggerRef.current?.isConnected) {
+      if (focusTrigger && untaken && triggerRef.current?.isConnected) {
         triggerRef.current.focus({ preventScroll: true });
       }
     }, exitDuration);

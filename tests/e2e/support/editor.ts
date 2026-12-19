@@ -63,6 +63,19 @@ export async function openFileMenu(page: Page) {
   }
 }
 
+export async function openBlankEditor(page: Page) {
+  await page.goto("/projects");
+  await page.getByRole("button", { name: "Blank project", exact: true }).click();
+  await page.waitForURL(/\/editor\?projectId=/);
+  await waitSaved(page);
+}
+
+export async function openMotionInteractions(page: Page) {
+  const workspace = page.getByRole("tab", { name: "Motion", exact: true });
+  if ((await workspace.getAttribute("aria-selected")) !== "true") await workspace.click();
+  await page.getByTestId("right-panel").getByRole("tab", { name: "Interactions", exact: true }).click();
+}
+
 export async function openSequencer(page: Page) {
   if (page.url().includes("/editor/legacy")) {
     // The Design workspace folds the drawer away, so open the timeline from the Motion shelf.

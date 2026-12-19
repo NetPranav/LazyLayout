@@ -122,6 +122,8 @@ export function classNameFor(name: string, id: string, used: Set<string>): strin
 
 /** `[display:flex]`, `[grid-template-columns:repeat(2,minmax(0,1fr))]`: Tailwind's arbitrary property syntax (spaces become underscores). */
 export function tailwindUtility(prop: string, value: string, variant = ""): string {
-  const v = value.replace(/\s+/g, "_").replace(/\]/g, "\\]");
+  // Tailwind reads the class from the source file, where a double quote inside className="…" is escaped: single quotes are not
+  const quoted = value.includes('"') ? value.replace(/'/g, "%27").replace(/"/g, "'") : value;
+  const v = quoted.replace(/\s+/g, "_").replace(/\]/g, "\\]");
   return `${variant}[${prop}:${v}]`;
 }

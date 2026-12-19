@@ -3,7 +3,7 @@
  * frame the browser draws; clicking a fill still selects its own shape; the export draws the fills too.
  */
 import { test, expect } from "@playwright/test";
-import { openEditor } from "./support/editor";
+import { openEditor, openMotionInteractions } from "./support/editor";
 
 type L = { id: string; archetype: string; parentId: string | null; properties: Record<string, unknown> };
 type Doc = { get: () => { layers: Record<string, L> }; commands: { addLayer: (o: unknown) => string; updateProps: (id: string, p: unknown) => void } };
@@ -92,8 +92,8 @@ test("a lens shows what is under its shape, magnified, and keeps it lined up as 
   // it follows the pointer and stays lined up (the lens picked again in Layers: an Escape that landed after the fill's
   // dialog had closed itself would have cleared the selection, as Escape on the canvas does)
   await page.locator('[data-testid="layer-row"]').filter({ has: page.locator('[data-testid="layer-name"]', { hasText: /^Lens$/ }) }).first().click();
+  await openMotionInteractions(page);
   await page.getByTestId("right-panel").getByRole("button", { name: "Follow the pointer" }).click();
-  await page.getByRole("tab", { name: "Motion" }).click();
   const box = (await page.locator(`[data-testid="stage-page"] [data-archetype][data-element-id="${ids.words}"]`).first().boundingBox())!;
   await page.mouse.move(box.x + box.width * 0.75, box.y + box.height * 0.5, { steps: 8 });
   await page.waitForTimeout(800);

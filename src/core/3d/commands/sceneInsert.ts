@@ -27,6 +27,11 @@ import type {
   Camera3d,
 } from "../../document/schema";
 import { cube } from "./primitives";
+import { DEFAULT_PX_PER_METRE } from "../units";
+import { createViewCamera } from "../camera/viewCamera";
+import { vec3 } from "../math";
+import { resetCursor } from "../snap/cursor";
+import { showToast } from "../../store/useLayersUiStore";
 import { useViewportStore } from "../../render/scene3d/viewportStore";
 
 export const InsertSceneArgsSchema = z
@@ -182,6 +187,10 @@ export function buildDefaultSceneData(): {
  * Inserts a 3D scene and its scene3d layer into the document in one undo step.
  */
 export function insert3dScene(args?: InsertSceneArgs): InsertSceneResult {
+  return createSceneLayer(args);
+}
+
+function createSceneLayer(args?: InsertSceneArgs, backdropLayerId?: string): InsertSceneResult {
   const doc = getDocument();
   const width = args?.width ?? 480;
   const height = args?.height ?? 320;
@@ -215,16 +224,31 @@ export function insert3dScene(args?: InsertSceneArgs): InsertSceneResult {
     litObj,
   } = buildDefaultSceneData();
 
+  if (backdropLayerId) {
+    targetParentId = backdropLayerId;
+    scene.name = "3D Space";
+    scene.backdropLayerId = backdropLayerId;
+    const size = Math.min(width, height) / DEFAULT_PX_PER_METRE / 3;
+    cubeObj.transform.scale = [size, size, size];
+    cubeObj.transform.location = [0, 0, size];
+    const distance = height / DEFAULT_PX_PER_METRE / (2 * Math.tan(cameraData.fov * Math.PI / 360));
+    camObj.transform.location = [0, 0, distance];
+    camObj.transform.rotationQuat = [0, 0, 0, 1];
+    cameraData.near = Math.min(cameraData.near, distance / 10);
+    cameraData.far = Math.max(cameraData.far, distance * 4);
+    litObj.transform.location = [size, size, size * 3];
+  }
+
   const layerId = createId("lay");
   const layer = createLayer({
     id: layerId,
-    name: "3D Scene",
+    name: backdropLayerId ? "3D Space" : "3D Scene",
     archetype: "scene3d",
     parentId: targetParentId,
     properties: {
       scene: sceneId,
-      "frame.x": 40,
-      "frame.y": 40,
+      "frame.x": backdropLayerId ? 0 : 40,
+      "frame.y": backdropLayerId ? 0 : 40,
       "frame.width": width,
       "frame.height": height,
       positioning: "absolute",
@@ -232,7 +256,7 @@ export function insert3dScene(args?: InsertSceneArgs): InsertSceneResult {
   });
 
   // Atomic mutation (one undo step)
-  documentCommands.mutate("Insert 3D scene", (draft) => {
+  documentCommands.mutate(backdropLayerId ? "Enable 3D Space" : "Insert 3D scene", (draft) => {
     draft.scenes = { ...(draft.scenes ?? {}), [sceneId]: scene };
     draft.meshes = { ...(draft.meshes ?? {}), [meshId]: cubeMesh };
     draft.materials = { ...(draft.materials ?? {}), [matId]: material };
@@ -246,7 +270,9 @@ export function insert3dScene(args?: InsertSceneArgs): InsertSceneResult {
     };
     draft.layers[layerId] = layer;
     if (targetParentId && draft.layers[targetParentId]) {
-      draft.layers[targetParentId].children.push(layerId);
+      const children = draft.layers[targetParentId].children;
+      if (backdropLayerId) children.unshift(layerId);
+      else children.push(layerId);
     }
   });
 
@@ -264,6 +290,44 @@ export function insert3dScene(args?: InsertSceneArgs): InsertSceneResult {
  * Registers `3d.scene.insert` and `3d.scene.exit` commands on the command bus.
  * Returns an unregister cleanup function.
  */
+export function enableFrame3d(frameId: string): InsertSceneResult | null {
+  const doc = getDocument();
+  const frame = doc.layers[frameId];
+  if (frame?.archetype !== "container" || frame.locked) return null;
+  const width = frame.properties["frame.width"];
+  const height = frame.properties["frame.height"];
+  const widthUnit = frame.properties["frame.widthUnit"];
+  const heightUnit = frame.properties["frame.heightUnit"];
+  if (typeof width !== "number" || !Number.isFinite(width) || width <= 0 ||
+      typeof height !== "number" || !Number.isFinite(height) || height <= 0 ||
+      (widthUnit && widthUnit !== "px") || (heightUnit && heightUnit !== "px")) return null;
+
+  const layer = frame.children.map((id) => doc.layers[id]).find((child) =>
+    child?.archetype === "scene3d" && typeof child.properties.scene === "string" &&
+    doc.scenes?.[child.properties.scene]?.backdropLayerId === frameId);
+  const sceneId = layer?.properties.scene;
+  const result = layer && typeof sceneId === "string"
+    ? { ok: true, sceneId, layerId: layer.id }
+    : createSceneLayer({ width, height }, frameId);
+  const updated = getDocument();
+  const objectId = updated.scenes?.[result.sceneId]?.objects.find((id) => updated.objects?.[id]?.type === "mesh");
+  const viewport = useViewportStore.getState();
+  const viewHeight = height / DEFAULT_PX_PER_METRE;
+  useSelectionStore.getState().select(result.layerId, "element");
+  viewport.setCamera(createViewCamera({
+    ortho: true, orthoSize: viewHeight, distance: viewHeight * 2,
+    near: Math.min(0.1, viewHeight / 10), far: Math.max(1000, viewHeight * 4),
+  }));
+  // Start the Add menu beside the starter object and above the frame plane.
+  viewport.setCursor({
+    ...resetCursor(),
+    position: vec3(width / DEFAULT_PX_PER_METRE / 4, 0, Math.min(width, height) / DEFAULT_PX_PER_METRE / 3),
+  });
+  viewport.setSelection({ active: objectId ?? null, selected: objectId ? [objectId] : [] });
+  viewport.setEditingSceneId(result.sceneId);
+  return result;
+}
+
 export function registerSceneCommands(): () => void {
   const unregisterInsert = defineTypedCommand({
     id: "3d.scene.insert",
@@ -271,6 +335,18 @@ export function registerSceneCommands(): () => void {
     category: "Insert",
     args: InsertSceneArgsSchema,
     run: (args) => insert3dScene(args),
+  });
+
+  const unregisterFrame = defineCommand({
+    id: "3d.frame.enable",
+    title: "Enable 3D Space",
+    category: "3D",
+    run: () => {
+      const { selectedId, selectedIds } = useSelectionStore.getState();
+      const result = selectedId && selectedIds.length === 1 ? enableFrame3d(selectedId) : null;
+      if (!result) showToast("Select an unlocked frame with a fixed pixel width and height.");
+      return result;
+    },
   });
 
   const unregisterExit = defineCommand({
@@ -287,6 +363,7 @@ export function registerSceneCommands(): () => void {
 
   return () => {
     unregisterInsert();
+    unregisterFrame();
     unregisterExit();
   };
 }

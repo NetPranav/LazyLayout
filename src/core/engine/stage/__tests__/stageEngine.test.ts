@@ -70,6 +70,12 @@ describe("styleWrites", () => {
     assert.deepEqual(styleWrites(["frame.height"], { "frame.height": -5 }), { height: "0px" });
     assert.deepEqual(styleWrites(["appearance.opacity"], { "appearance.opacity": Number.NaN }), {});
   });
+
+  it("writes an animated blur as a CSS filter function, and `none` when it is sharp", () => {
+    assert.deepEqual(styleWrites(["filter.blur"], { "filter.blur": 12 }, "l"), { filter: "blur(12px)" });
+    assert.deepEqual(styleWrites(["filter.blur"], { "filter.blur": 0 }, "l"), { filter: "none" });
+    assert.deepEqual(styleWrites(["filter.blur"], { "filter.blur": -2 }, "l"), { filter: "none" }, "a spring that goes past 0");
+  });
 });
 
 describe("animatedLayers", () => {

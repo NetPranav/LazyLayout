@@ -44,7 +44,7 @@ export const EffectorSection: React.FC<InspectorSectionProps> = ({ selectedId, i
       </OptionRow>
       {mode !== "off" && !copies && (
         <p className="ll:m-0 ll:text-micro ll:text-muted" role="note">
-          Turn on Repeat or Clone first: an effector varies the copies.
+          Add copies with Repeat or Clone in Design. Then vary their size, colour, opacity or position here.
         </p>
       )}
       {mode !== "off" && (

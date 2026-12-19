@@ -3,7 +3,7 @@
  * switch it off and on, add a Round corners and move it above the Repeat, remove one; the canvas and the export follow.
  */
 import { test, expect, type Page } from "@playwright/test";
-import { openEditor } from "./support/editor";
+import { chooseOption, openEditor } from "./support/editor";
 
 type L = { id: string; archetype: string; parentId: string | null; properties: Record<string, unknown> };
 const layers = (page: Page) =>
@@ -57,8 +57,7 @@ test("a rectangle's Repeat and Round corners modifiers: add, change, switch off,
   await expect.poll(async () => ((await pathD()) ?? "").match(/M/g)?.length ?? 0).toBe(5);
 
   // a Round corners below it, moved above it; then removed
-  await page.getByRole("combobox", { name: "Add modifier" }).click();
-  await page.getByRole("option", { name: "Round corners" }).click();
+  await chooseOption(page, "Add modifier", "Round corners");
   await expect.poll(async () => (await stack(page, id)).map((m) => m.type)).toEqual(["repeat", "round"]);
   await page.getByRole("button", { name: "Move Round corners up" }).click();
   await expect.poll(async () => (await stack(page, id)).map((m) => m.type)).toEqual(["round", "repeat"]);

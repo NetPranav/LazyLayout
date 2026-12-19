@@ -21,12 +21,14 @@ import { Icon } from "@/editor/components/Icon";
 import { Menu, MenuItem, MenuSeparator } from "@/editor/components/Menu";
 import { BottomCollapseButton } from "@/editor/shell/BottomCollapseButton";
 import { openExportDialog } from "@/editor/shell/export-dialog/useExportDialogStore";
+import { useLayers } from "@/core/store/useDocumentStore";
 import { useSelectionStore } from "@/core/store/useSelectionStore";
 import { consoleStore, useConsoleLogs } from "@/editor/panels/console/consoleStore";
 import { SyntaxHighlighter, type SyntaxHighlighterProps } from "./SyntaxHighlighter";
 import { useCompiledFiles, type CompiledFile, type CompiledLang } from "./useCompiledFiles";
 import { useCodeFilesStore } from "./codeFilesStore";
 import { copyNpmInstall, exportRepoZip } from "./codeExport";
+import { placeOfLayer } from "./layerFacts";
 import { primaryEntryFile } from "./siteExportAdapter";
 import { ConsoleView } from "./ConsoleView";
 import { TraceView } from "./TraceView";
@@ -195,7 +197,9 @@ export const CodePanel: React.FC<CodePanelProps> = ({
   };
 
   // Real store connections
-  const _selectedElementId = useSelectionStore((s) => s.selectedId);
+  const layers = useLayers();
+  const jumps = useCodeFilesStore((s) => s.jumps);
+  const selectedElementId = useSelectionStore((s) => s.selectedId);
   const selectElement = useSelectionStore((s) => s.select);
 
   const generatedText = activeFile?.content ?? "";
@@ -424,7 +428,12 @@ export const CodePanel: React.FC<CodePanelProps> = ({
     setFolds(next);
   };
 
-  const highlightedRanges = useMemo<Array<[number, number]>>(() => [], []);
+  // The selected layer's own lines, when the open file is the one it is written in
+  const highlightedRanges = useMemo<Array<[number, number]>>(() => {
+    if (usingPropFiles || propCode !== undefined || !selectedElementId) return [];
+    const place = placeOfLayer(layers, compiled.layerLines, selectedElementId);
+    return place && place.lines.path === activeFileId ? [[place.lines.start, place.lines.end]] : [];
+  }, [usingPropFiles, propCode, selectedElementId, layers, compiled.layerLines, activeFileId]);
 
   const genSourceLabel = usingPropFiles
     ? `${activeList.length} file${activeList.length === 1 ? "" : "s"}`
@@ -859,6 +868,7 @@ export const CodePanel: React.FC<CodePanelProps> = ({
                   language={activeLang}
                   highlightedLine={propHighlightedLine ?? curLine}
                   highlightedRanges={highlightedRanges}
+                  revealKey={`${activeFileId}:${jumps}`}
                   changedLines={changedRanges}
                   searchQuery={isFindOpen ? findQuery : undefined}
                   wrap={wrap}

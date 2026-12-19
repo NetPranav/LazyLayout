@@ -30,6 +30,8 @@ async function ready(page: Page, { empty = true } = {}) {
   await expect(page.locator("[data-stage=artboard]")).toBeVisible();
   if (!empty) return;
   for (const name of ["Hero", "Features", "Footer", "Other elements"]) {
+    // the starter page holds only Hero now; the others are there in older projects
+    if (name !== "Hero" && !(await page.getByText(name, { exact: true }).first().isVisible())) continue;
     await page.getByText(name, { exact: true }).first().click();
     await page.keyboard.press("Delete");
   }

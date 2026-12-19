@@ -5,7 +5,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { chooseOption, openEditor, pickShape } from "./support/editor";
+import { chooseOption, openBlankEditor, openMotionInteractions, pickShape } from "./support/editor";
 
 type L = { id: string; properties: Record<string, unknown> };
 const layers = (page: Page) =>
@@ -14,12 +14,8 @@ test.use({ viewport: { width: 1600, height: 1000 } });
 
 async function dot(page: Page) {
   await page.addInitScript(() => ((window as unknown as { __LL_TEST__: boolean }).__LL_TEST__ = true));
-  await openEditor(page);
+  await openBlankEditor(page);
   await expect(page.locator("[data-stage=artboard]")).toBeVisible();
-  for (const name of ["Hero", "Features", "Footer", "Other elements"]) {
-    await page.getByText(name, { exact: true }).first().click();
-    await page.keyboard.press("Delete");
-  }
   const before = new Set(Object.keys(await layers(page)));
   await pickShape(page, "Ellipse");
   const b = (await page.locator("[data-stage=artboard]").boundingBox())!;
@@ -190,6 +186,7 @@ test.describe("Cloner (D9)", () => {
     await set(page, "Clone gap X", 6);
     await set(page, "Clone gap Y", 6);
     await expect(page.locator("[data-repeat-copy]")).toHaveCount(cols * rows - 1, { timeout: 90_000 });
+    await openMotionInteractions(page);
     await choose(page, "Effector mode", "Pointer");
     await set(page, "Effector scale", 2.5);
     await set(page, "Effector radius", 150);
@@ -238,6 +235,7 @@ test.describe("Cloner (D9)", () => {
     await set(page, "Clone gap X", 6);
     await set(page, "Clone gap Y", 6);
     await expect(page.locator("[data-repeat-copy]")).toHaveCount(4999, { timeout: 90_000 });
+    await openMotionInteractions(page);
     await choose(page, "Effector mode", "Pointer");
     await set(page, "Effector scale", 2.5);
     await set(page, "Effector radius", 150);

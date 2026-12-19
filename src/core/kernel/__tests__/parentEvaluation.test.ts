@@ -219,4 +219,19 @@ describe("Phase 73: Kernel Parent Transform Composition (evaluate)", () => {
     const ptAt1 = applyAffineMatrix(mAt1, [0, 0]);
     close(ptAt1[0], 250, 0.1);
   });
+
+  it("writes the CSS transform relative to where the element already sits, so a child moves exactly as much as its parent does", () => {
+    // the parent sits at (560, 250) and the pointer has moved it 40 right and 10 up; the child sits on it, parented the way
+    // the Parent pick does it (its own transform takes the parent's place off, so it stays where it is)
+    const parent = createLayer({ id: "drop", archetype: "ellipse", properties: { "frame.x": 560, "frame.y": 250, "frame.width": 56, "frame.height": 56, "transform.x": 40, "transform.y": -10 } }) as Layer;
+    const child = createLayer({ id: "body", archetype: "ellipse", parentRef: "drop", properties: { "frame.x": 560, "frame.y": 250, "frame.width": 56, "frame.height": 56, "transform.x": -560, "transform.y": -250 } }) as Layer;
+    const doc = createDocumentFromLayers([parent, child]);
+    const t = String(evaluate(doc, MAIN_COMPOSITION_ID, "body", 0).transform);
+    const m = /matrix\(([^)]+)\)/.exec(t)!.slice(1)[0].split(",").map(Number);
+    // no turn or scale, and moved by the parent's offset only (its own place is not counted twice)
+    close(m[0], 1, 1e-6, "a");
+    close(m[3], 1, 1e-6, "d");
+    close(m[4], 40, 1e-6, "e");
+    close(m[5], -10, 1e-6, "f");
+  });
 });

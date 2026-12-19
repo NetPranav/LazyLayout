@@ -4,7 +4,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { openEditor } from "./support/editor";
+import { openEditor, openMotionInteractions } from "./support/editor";
 
 type Win = { __LL_DOC__: { get: () => { layers: Record<string, { id: string; archetype: string; parentId: string | null }> }; commands: { addLayer: (a: unknown) => string } } };
 test.use({ viewport: { width: 1600, height: 1000 } });
@@ -47,6 +47,7 @@ test.describe("Parallax and smooth scrolling (D14)", () => {
   test("a layer at depth 0.3 drifts at 0.7 of the page's speed in the exported page, and stays put for reduced motion", async ({ page, browser }, testInfo) => {
     const ids = await tallPage(page);
     await page.locator(`[data-testid="stage-element"][data-element-id="${ids.back}"]`).click();
+    await openMotionInteractions(page);
     await expect(page.getByLabel("Parallax depth", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Add parallax", exact: true }).click();
     await expect(page.locator("[data-driver-id]")).toContainText("Parallax (scroll)");
@@ -82,6 +83,7 @@ test.describe("Parallax and smooth scrolling (D14)", () => {
   test("smooth scrolling eases the wheel, leaves the keyboard alone, and is off for reduced motion", async ({ page, browser }, testInfo) => {
     await tallPage(page);
     await page.mouse.click(300, 150); // empty canvas, outside the frame: the Page panel
+    await openMotionInteractions(page);
     const field = page.getByLabel("Smooth scrolling", { exact: true });
     await expect(field).toBeVisible();
     await field.fill("0.25");

@@ -3,7 +3,7 @@
  * echo trail; at rest it is left alone.
  */
 import { test, expect, type Page } from "@playwright/test";
-import { openEditor, pickShape } from "./support/editor";
+import { openEditor, pickShape, openMotionInteractions } from "./support/editor";
 
 type L = { id: string; properties: Record<string, unknown> };
 const layers = (page: Page) =>
@@ -30,6 +30,7 @@ async function swinging(page: Page) {
   await page.mouse.up();
   const id = Object.values(await layers(page)).find((l) => !before.has(l.id))!.id;
   // it swings: x = 300 sin(2t), so its speed is 600 cos(2t)
+  await openMotionInteractions(page);
   await page.getByLabel("Expression property", { exact: true }).first().click();
   await page.waitForTimeout(400);
   await page.getByRole("option", { name: /^Position X/ }).first().click();
@@ -101,7 +102,7 @@ test.describe("Speed effects (D18)", () => {
       const want = 300 * Math.sin(2 * (1 - 0.1 * i));
       await expect.poll(async () => Math.abs((await x(copy(i))) - want)).toBeLessThan(1.5);
     }
-    await page.getByText("Design", { exact: true }).first().click();
+    await openMotionInteractions(page); // the trail's controls are in Motion, on the Interactions tab
     await page.getByRole("button", { name: "Remove trail", exact: true }).click();
     await expect(page.locator("[data-repeat-copy]")).toHaveCount(0);
   });

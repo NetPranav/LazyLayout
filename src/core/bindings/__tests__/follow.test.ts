@@ -49,6 +49,31 @@ describe("Follow (D6)", () => {
     assert.ok(Math.abs(run(30) - run(120)) < 2);
   });
 
+  it("a max speed makes it fall behind a fast pointer by the same amount at any frame rate, then catch up", () => {
+    const run = (fps: number, seconds: number) => {
+      const rt = createBindingRuntime(bindings({ ...DEFAULT_FOLLOW, pin: "center", lag: 0, maxSpeed: 500 }), host);
+      let x = 0;
+      rt.step({ time: 0, dt: 1 / fps, seed: 0, read: () => [box.x + 100, box.y + 50] as Value });
+      // the pointer jumps 800 px to the right and stays
+      for (let i = 1; i <= fps * seconds; i++) x = rt.step({ time: i / fps, dt: 1 / fps, seed: 0, read: () => [box.x + 100 + 800, box.y + 50] as Value }).get("L")!.get("transform.x")!;
+      return x;
+    };
+    // after 1 s at 500 px/s it has gone 500 px, at 30 or 120 fps
+    assert.ok(Math.abs(run(30, 1) - 500) < 1, String(run(30, 1)));
+    assert.ok(Math.abs(run(120, 1) - 500) < 1);
+    // after 2 s it is there, and stops
+    assert.equal(run(60, 2), 800);
+  });
+
+  it("a bounce overshoots the pointer, then settles on it", () => {
+    const rt = createBindingRuntime(bindings({ ...DEFAULT_FOLLOW, pin: "center", lag: 0.15, bounce: 0.5 }), host);
+    rt.step({ time: 0, dt: 1 / 60, seed: 0, read: () => [box.x + 100, box.y + 50] as Value });
+    let most = -Infinity, x = 0;
+    for (let i = 1; i <= 240; i++) { x = rt.step({ time: i / 60, dt: 1 / 60, seed: 0, read: () => [box.x + 100 + 300, box.y + 50] as Value }).get("L")!.get("transform.x")!; most = Math.max(most, x); }
+    assert.ok(most > 310, `overshoots (${most})`);
+    assert.ok(Math.abs(x - 300) < 1, `settles (${x})`);
+  });
+
   it("one axis leaves the other alone", () => {
     const out = createBindingRuntime(bindings({ ...DEFAULT_FOLLOW, axis: "x", lag: 0 }), host).step(frame(300, 300, 0)).get("L")!;
     assert.ok(out.has("transform.x"));

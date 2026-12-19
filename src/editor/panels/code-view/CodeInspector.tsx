@@ -20,6 +20,7 @@ import { exportLayerCode, type LayerCode, type Styling, type Target } from "@/co
 import { propReader } from "@/core/document/properties";
 import { useCodeExportConfigStore, effectiveStyling } from "./codeExportConfigStore";
 import { useCodeFilesStore } from "./codeFilesStore";
+import { boundProperties, clipFacts, layerRules, placeOfLayer, rootAttributes } from "./layerFacts";
 import { primaryEntryFile } from "./siteExportAdapter";
 import { useCompiledFiles } from "./useCompiledFiles";
 import { CodeExportSection } from "./CodeExportSection";
@@ -59,17 +60,6 @@ function parseClassList(jsxOrHtml: string): string[] {
   return mod ? [mod[1]] : [];
 }
 
-function parseCssDeclarations(css: string): Array<[string, string]> {
-  const block = /\{([^{}]*)\}/.exec(css);
-  if (!block) return [];
-  const out: Array<[string, string]> = [];
-  for (const line of block[1].split("\n")) {
-    const m = /^\s*([a-zA-Z-]+)\s*:\s*(.+?);?\s*$/.exec(line);
-    if (m) out.push([m[1], m[2].replace(/;$/, "")]);
-  }
-  return out;
-}
-
 const CodeRow: React.FC<{ label: string; value: string }> = ({ label, value }) => (
   <div className="ll-crow ll:flex ll:items-baseline ll:justify-between ll:gap-3 ll:min-h-5 ll:font-sans ll:text-small ll:leading-snug ll:text-muted">
     <span className="ll:shrink-0">{label}</span>
@@ -95,7 +85,7 @@ export const CodeInspector: React.FC<CodeInspectorProps> = ({
   const setStyling = useCodeExportConfigStore((s) => s.setStyling);
 
   const activeFileId = useCodeFilesStore((s) => s.activeFileId);
-  const openFile = useCodeFilesStore((s) => s.openFile);
+  const jumpTo = useCodeFilesStore((s) => s.jumpTo);
   const compiled = useCompiledFiles();
 
   const [inspectingFileId, setInspectingFileId] = useState<string | null>(null);
@@ -155,7 +145,11 @@ export const CodeInspector: React.FC<CodeInspectorProps> = ({
               : layerCode.jsx
       : "";
     const classList = parseClassList(classSource);
-    const decls = layerCode ? parseCssDeclarations(layerCode.css) : [];
+    const rules = layerCode ? layerRules(layerCode.css) : [];
+    const attributes = layerCode ? rootAttributes(layerCode.html) : [];
+    const bound = boundProperties(doc, selectedElementId);
+    const place = placeOfLayer(elements, compiled.layerLines, selectedElementId);
+    const placeFile = place ? compiled.files.find((f) => f.path === place.lines.path) : undefined;
     const get = propReader(selectedLayer.properties);
     const textVal = get("content.text") ?? get("content.label");
     const layerTitle = selectedLayer.name || sentenceCase(selectedElementId);
@@ -183,7 +177,7 @@ export const CodeInspector: React.FC<CodeInspectorProps> = ({
           </span>
           <div className="ll:flex-1" />
           <span className="ll-rsub ll:font-mono ll:text-micro ll:text-muted ll:whitespace-nowrap">
-            {primaryPageFile?.name ?? target}
+            {placeFile?.name ?? "Not exported"}
           </span>
         </div>
 
@@ -196,6 +190,16 @@ export const CodeInspector: React.FC<CodeInspectorProps> = ({
             <CodeRow label="Tag" value={`<${tag}>`} />
             <CodeRow label="Archetype" value={selectedLayer.archetype} />
             <CodeRow label="Output" value={`${target} · ${resolvedStyling}`} />
+            <CodeRow label="File" value={placeFile?.path ?? "Not in the exported code"} />
+            {place && (
+              <CodeRow
+                label="Lines"
+                value={place.lines.start === place.lines.end ? String(place.lines.start + 1) : `${place.lines.start + 1} to ${place.lines.end + 1}`}
+              />
+            )}
+            {place && place.layerId !== selectedElementId && (
+              <CodeRow label="Written as part of" value={elements[place.layerId]?.name ?? place.layerId} />
+            )}
 
             <div className="ll-csub2 ll:font-sans ll:text-micro ll:leading-snug ll:text-muted ll:mt-1">
               {resolvedStyling === "tailwind" ? "Utilities" : resolvedStyling === "modules" ? "Module class" : "Classes"}
@@ -217,12 +221,17 @@ export const CodeInspector: React.FC<CodeInspectorProps> = ({
 
             <div className="ll-csub2 ll:font-sans ll:text-micro ll:leading-snug ll:text-muted ll:mt-1">Declarations</div>
             <div className="ll-cdecl ll:flex ll:flex-col ll:gap-0.5 ll:font-mono ll:text-micro ll:leading-snug">
-              {decls.length > 0 ? (
-                decls.map(([prop, val]) => (
-                  <div key={prop} className="ll-cdl ll:flex ll:justify-between ll:gap-3 ll:text-secondary">
-                    <span className="ll:text-muted ll:shrink-0">{prop}</span>
-                    <span className="ll:text-right ll:min-w-0 ll:truncate">{val}</span>
-                  </div>
+              {rules.length > 0 ? (
+                rules.map((group) => (
+                  <React.Fragment key={group.when}>
+                    {group.when && <div className="ll:mt-2 ll:font-sans ll:text-muted">{group.when}</div>}
+                    {group.decls.map(([prop, val]) => (
+                      <div key={prop} className="ll-cdl ll:flex ll:justify-between ll:gap-3 ll:text-secondary">
+                        <span className="ll:text-muted ll:shrink-0">{prop}</span>
+                        <span className="ll:text-right ll:min-w-0 ll:truncate" title={val}>{val}</span>
+                      </div>
+                    ))}
+                  </React.Fragment>
                 ))
               ) : (
                 <span className="ll:text-muted">No CSS declarations.</span>
@@ -231,10 +240,10 @@ export const CodeInspector: React.FC<CodeInspectorProps> = ({
           </div>
         </section>
 
-        {/* Section 2: Content & Notes */}
+        {/* Section 2: Props and data */}
         <section className="ll-dsec ll:flex ll:flex-col ll:gap-2 ll:px-4 ll:py-3 ll:border-b ll:border-border">
           <div className="ll-dtitle ll:flex ll:items-center ll:min-h-6">
-            <h3 className="ll:text-body ll:font-medium ll:text-primary ll:m-0">Content</h3>
+            <h3 className="ll:text-body ll:font-medium ll:text-primary ll:m-0">Props and data</h3>
           </div>
           <div className="ll-dbody ll:flex ll:flex-col ll:gap-2">
             <CodeRow
@@ -244,11 +253,15 @@ export const CodeInspector: React.FC<CodeInspectorProps> = ({
             {selectedLayer.link && (
               <CodeRow label="Link" value={`${selectedLayer.link.kind}: ${selectedLayer.link.target}`} />
             )}
-            {layerCode && layerCode.warnings.length > 0 && (
-              <div className="ll:font-sans ll:text-micro ll:text-muted ll:leading-snug">
-                {layerCode.warnings[0]}
+            <CodeRow label="Bound to" value={bound.length > 0 ? bound.join(", ") : "None"} />
+            {attributes.map(([name, value]) => (
+              <CodeRow key={name} label={name} value={value} />
+            ))}
+            {layerCode?.warnings.map((w) => (
+              <div key={w} className="ll:font-sans ll:text-micro ll:text-muted ll:leading-snug">
+                {w}
               </div>
-            )}
+            ))}
           </div>
         </section>
 
@@ -259,12 +272,13 @@ export const CodeInspector: React.FC<CodeInspectorProps> = ({
           </div>
           <div className="ll-dbody ll:flex ll:flex-col ll:gap-2">
             {layerClips.length > 0 ? (
-              layerClips.slice(0, 3).map((clip) => (
-                <CodeRow
-                  key={clip.id}
-                  label={clip.name || clip.trigger}
-                  value={`${clip.duration}s · ${clip.tracks.length} track${clip.tracks.length === 1 ? "" : "s"}`}
-                />
+              layerClips.map((clip) => (
+                <div key={clip.id} className="ll:flex ll:flex-col ll:gap-1">
+                  <div className="ll:font-sans ll:text-small ll:text-secondary ll:truncate">{clip.name || "Animation"}</div>
+                  {clipFacts(clip).map(([label, value], i) => (
+                    <CodeRow key={`${i}:${label}`} label={label} value={value} />
+                  ))}
+                </div>
               ))
             ) : (
               <p className="ll:m-0 ll:font-sans ll:text-small ll:text-muted">No animation clips on this layer.</p>
@@ -284,12 +298,11 @@ export const CodeInspector: React.FC<CodeInspectorProps> = ({
         <section className="ll-dsec ll:flex ll:flex-col ll:gap-2 ll:p-4">
           <button
             type="button"
+            disabled={!placeFile}
             onClick={() => {
-              if (primaryPageFile) {
-                openFile(primaryPageFile.id);
-              }
+              if (placeFile) jumpTo(placeFile.id);
             }}
-            className="ll-btn ll:w-full ll:h-8 ll:flex ll:items-center ll:justify-center ll:gap-1.5 ll:bg-control-primary-bg ll:text-control-primary-fg ll:border-0 ll:rounded-sm ll:font-sans ll:text-small ll:font-medium ll:cursor-pointer"
+            className="ll-btn ll:w-full ll:h-8 ll:flex ll:items-center ll:justify-center ll:gap-1.5 ll:bg-control-primary-bg ll:text-control-primary-fg ll:border-0 ll:rounded-sm ll:font-sans ll:text-small ll:font-medium ll:cursor-pointer ll:disabled:opacity-50 ll:disabled:cursor-default"
           >
             <Icon icon={Code} size={14} />
             <span>Jump to code</span>

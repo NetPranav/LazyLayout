@@ -94,6 +94,20 @@ export function falloffOf(shape: "linear" | "smoothstep" | "gaussian" | "inverse
 
 function compileOperator(op: Operator): Compiled {
   switch (op.op) {
+    case "slew": {
+      // moves towards the input by at most `rate` a second, on each axis
+      let y: Value | null = null;
+      const toward = (a: number, b: number, d: number) => (Math.abs(b - a) <= d ? b : a + Math.sign(b - a) * d);
+      return {
+        step: (x, f) => {
+          if (y === null || isVec(x) !== isVec(y)) return (y = x);
+          const d = Math.max(0, op.rate) * Math.min(f.dt, MAX_DT);
+          y = isVec(x) ? [toward((y as Vec2)[0], x[0], d), toward((y as Vec2)[1], x[1], d)] : toward(y as number, toNumber(x), d);
+          return y;
+        },
+        reset: () => (y = null),
+      };
+    }
     case "smooth": {
       let y: Value | null = null;
       return {

@@ -344,15 +344,16 @@ describe("Phase 3D-007: scene3d layer archetype", () => {
     assert.equal(getDefaultProps("scene3d").scene, "");
   });
 
-  it("scene is the only legal archetype-specific property for scene3d", () => {
+  it("a scene3d layer has its scene and the box it takes on the page, and no look of its own", () => {
     assert.ok(isPropertyLegalFor("scene", "scene3d"));
     assert.ok(!isPropertyLegalFor("scene", "button"));
     assert.ok(!isPropertyLegalFor("scene", "container"));
-    assert.ok(!isPropertyLegalFor("frame.width", "scene3d"));
+    // without its box, a saved 3D Space reopens with no height
+    for (const path of ["frame.x", "frame.y", "frame.width", "frame.height", "positioning"]) assert.ok(isPropertyLegalFor(path, "scene3d"), path);
     assert.ok(!isPropertyLegalFor("appearance.background.color", "scene3d"));
 
     // Validation rejects illegal properties on scene3d
-    const issues = validateLayerProps("scene3d", { scene: "scn_abc", "frame.width": 100 });
+    const issues = validateLayerProps("scene3d", { scene: "scn_abc", "frame.width": 100, "appearance.background.color": "#ffffff" });
     assert.equal(issues.length, 1);
     assert.match(issues[0].message, /not a property of scene3d/);
   });

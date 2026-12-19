@@ -1,8 +1,11 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
+import { Tabs } from "@/editor/components/Tabs";
+import { Select } from "@/editor/components/Select";
 import {
   RightPanelFrame,
+  RightPanelSection,
   useAiChat,
   type AiChatMessage,
   type AiProviderId,
@@ -11,6 +14,7 @@ import {
 import type { RightPanelMode } from "@/editor/shell/right-panel";
 import {
   getInspectorDesignSections,
+  getInspectorInteractionSections,
   InspectorExtras,
   useSelectionInspector,
 } from "@/editor/panels/details";
@@ -21,6 +25,11 @@ import { getSurfaceSections } from "@/editor/panels/details/sections/SurfaceSect
 import { useViewportStore } from "@/core/render/scene3d/viewportStore";
 import { useDocument } from "@/core/store/useDocumentStore";
 import { LazyProperties3d as Properties3d } from "./lazyPanels";
+
+const MOTION_TABS = [
+  { id: "properties", label: "Properties" },
+  { id: "interactions", label: "Interactions" },
+] as const;
 
 export interface RightPanelConnectedProps {
   mode: RightPanelMode;
@@ -92,8 +101,10 @@ export const RightPanelConnected: React.FC<RightPanelConnectedProps> = ({
   };
 
   const inspector = useSelectionInspector();
+  const [motionTab, setMotionTab] = useState<"properties" | "interactions">("properties");
   const dimension = useInspectorDimension((s) => s.dimension);
   const active3dId = useViewportStore((s) => s.selection.active);
+  const set3dSelection = useViewportStore((s) => s.setSelection);
   const editingSceneId = useViewportStore((s) => s.editingSceneId);
   const doc = useDocument((d) => d);
   const effective3dId =
@@ -105,26 +116,64 @@ export const RightPanelConnected: React.FC<RightPanelConnectedProps> = ({
 
   // 3D selection (or active 3D scene editing mode) in viewport store mounts Properties3d editor
   const has3dSelection = Boolean(effective3dId && (dimension === "3d" || Boolean(editingSceneId) || !inspector.hasSelection));
-
-  // the 2D / 3D switch: the same selection, its Figma-style or its Blender-style settings
-  const designSections =
-    dimension === "3d" && inspector.hasSelection
-      ? getSurfaceSections({
-          selectedId: inspector.selectedId,
-          selectedIds: inspector.selectedIds,
-          layer: inspector.primaryLayer,
-          isMulti: inspector.isMulti,
-          getValue: inspector.getValue,
-          onUpdateProp: inspector.onUpdateProp,
-          onUpdateProps: inspector.onUpdateProps,
-        })
-      : getInspectorDesignSections(inspector);
+  const surfaceSections = () => getSurfaceSections({
+    selectedId: inspector.selectedId,
+    selectedIds: inspector.selectedIds,
+    layer: inspector.primaryLayer,
+    isMulti: inspector.isMulti,
+    getValue: inspector.getValue,
+    onUpdateProp: inspector.onUpdateProp,
+    onUpdateProps: inspector.onUpdateProps,
+  });
 
   if (mode === "motion") {
+    const selectedSceneRef = inspector.primaryLayer?.archetype === "scene3d" ? inspector.primaryLayer.properties.scene : undefined;
+    const sceneId = typeof selectedSceneRef === "string" ? selectedSceneRef : !inspector.hasSelection ? editingSceneId : null;
+    const scene = sceneId ? doc.scenes?.[sceneId] : undefined;
+    const objectId = active3dId && scene?.objects.includes(active3dId) ? active3dId : scene?.objects[0];
+    const surfacePress = surfaceSections().find(({ id }) => id === "surface-press");
+    const interactionSections = getInspectorInteractionSections(inspector);
+    if (surfacePress) interactionSections.push({ ...surfacePress, title: "Press a 3D surface" });
+
     return (
-      <RightPanelFrame mode={mode} {...aiSharedProps}>
-        <MotionInspector />
-        <InspectorExtras kind="animation" />
+      <RightPanelFrame
+        mode={mode}
+        workspaceTabs={<Tabs tabs={MOTION_TABS} activeTab={motionTab} onChange={setMotionTab} variant="boxed" size="sm" className="ll:shrink-0 ll:mx-2 ll:my-1" />}
+        {...aiSharedProps}
+      >
+        <div role="tabpanel" aria-label={motionTab === "properties" ? "Properties" : "Interactions"}>
+          {motionTab === "properties" ? (
+            <>
+              <MotionInspector />
+              <InspectorExtras kind="animation" />
+            </>
+          ) : (
+            <>
+              {(!inspector.hasSelection || inspector.isMulti) && !objectId && (
+                <p className="ll:mx-4 ll:my-3 ll:text-small ll:text-muted">Select one layer to see its interactions.</p>
+              )}
+              {scene && objectId && (
+                <RightPanelSection id="motion-3d" title="3D objects">
+                  {scene.objects.length > 1 && (
+                    <Select
+                      aria-label="3D object"
+                      size="sm"
+                      value={objectId}
+                      options={scene.objects.map((id) => ({ value: id, label: doc.objects?.[id]?.name ?? id }))}
+                      onChange={(id) => set3dSelection({ active: id, selected: [id] })}
+                    />
+                  )}
+                  <Properties3d activeId={objectId} />
+                </RightPanelSection>
+              )}
+              {interactionSections.map(({ id, title, onAdd, moreContent, headerAction, children }) => (
+                <RightPanelSection key={id} id={id} title={title} onAdd={onAdd} moreContent={moreContent} headerAction={headerAction}>
+                  {children}
+                </RightPanelSection>
+              ))}
+            </>
+          )}
+        </div>
       </RightPanelFrame>
     );
   }
@@ -150,6 +199,12 @@ export const RightPanelConnected: React.FC<RightPanelConnectedProps> = ({
       </RightPanelFrame>
     );
   }
+
+  // the 2D / 3D switch: the same selection, its Figma-style or its Blender-style settings
+  const designSections =
+    dimension === "3d" && inspector.hasSelection
+      ? surfaceSections().filter(({ id }) => id !== "surface-press")
+      : getInspectorDesignSections(inspector);
 
   return <RightPanelFrame mode={mode} designSections={designSections} {...aiSharedProps} />;
 };

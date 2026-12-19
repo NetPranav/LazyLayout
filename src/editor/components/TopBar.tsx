@@ -116,6 +116,7 @@ export interface TopBarProps {
   isZen?: boolean;
   onPreview?: () => void;
   onExport?: () => void;
+  onPreviewExport?: () => void;
   onShare?: () => void;
   viewportPreset?: "1440" | "768" | "375";
   onSelectPreset?: (preset: "1440" | "768" | "375") => void;
@@ -220,6 +221,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   showRulers = false,
   isZen = false,
   onPreview,
+  onExport,
+  onPreviewExport,
   onShare,
   viewportPreset: propViewportPreset,
   onSelectPreset,
@@ -264,6 +267,17 @@ export const TopBar: React.FC<TopBarProps> = ({
     setLogoMenuOpen(false);
     openExportDialog(document.getElementById("menubtn"));
   }, []);
+
+  const handlePreview = onPreview ?? (() => {
+    const nextPreview = canvasViewMode !== "preview";
+    useCanvasViewStore.getState().setMode(nextPreview ? "preview" : "design");
+    if (nextPreview) {
+      transport.seek(0);
+      transport.play();
+    } else {
+      transport.pause();
+    }
+  });
 
   const handleCopyLink = useCallback(() => {
     onMenuAction?.("file.copyLink");
@@ -420,6 +434,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             {entry("file.import", "Import project file…", Folder)}
             {entry("file.placeReference", "Place reference image…", ImageIcon, undefined, () => invokeCommand("file.placeReference"))}
             {entry("file.exportFile", "Export project file", Download)}
+            {entry("file.exportHtmlMotion", "Download source motion CSS", Download)}
           </SubMenu>
 
           <SubMenu
@@ -455,6 +470,10 @@ export const TopBar: React.FC<TopBarProps> = ({
             label="Insert"
             icon={<Icon icon={Plus} size={MENU_ICON_SIZE} />}
           >
+            {entry("3d.frame.enable", "Enable 3D Space", Box, undefined, () => {
+              setLogoMenuOpen(false);
+              invokeCommand("3d.frame.enable", {});
+            })}
             {entry("3d.scene.insert", "3D scene", Box, undefined, () => {
               setLogoMenuOpen(false);
               invokeCommand("3d.scene.insert", {});
@@ -607,19 +626,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         {/* Preview button (32x32, 4px radius) in the old theme-toggle slot, right before Ship */}
         <PreviewButton
           active={canvasViewMode === "preview"}
-          onPreview={
-            onPreview ??
-            (() => {
-              const nextPreview = canvasViewMode !== "preview";
-              useCanvasViewStore.getState().setMode(nextPreview ? "preview" : "design");
-              if (nextPreview) {
-                transport.seek(0);
-                transport.play();
-              } else {
-                transport.pause();
-              }
-            })
-          }
+          onPreview={handlePreview}
           className="ll:max-sm:hidden"
         />
 
@@ -628,7 +635,9 @@ export const TopBar: React.FC<TopBarProps> = ({
           issues={issues}
           onFixIssue={onFixIssue}
           onPublish={onPublish}
-          onPreview={onPreview}
+          onExport={onExport}
+          onPreviewExport={onPreviewExport}
+          onPreview={handlePreview}
           className="ll:max-sm:hidden"
           onShare={onShare ?? (() => onMenuAction?.("file.copyLink"))}
         />

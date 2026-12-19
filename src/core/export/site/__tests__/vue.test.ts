@@ -193,4 +193,13 @@ describe("Item 2 Phase 2.1: Vue 3 SFC serializer & target", () => {
     const pageSfc = res.files.find((f) => f.path.startsWith("src/pages/") && f.path.endsWith(".vue"));
     assert.ok(pageSfc && String(pageSfc.content).includes("<template>"));
   });
+
+  it("keeps the line breaks in a text, which Vue's compiler would join", () => {
+    const out = toVueTemplate(parseMarkup("<div>One &amp; two\nthree</div>"));
+    const shown = /\{\{ (".*") \}\}/.exec(out);
+    assert.ok(shown, out);
+    assert.equal(JSON.parse(shown[1]), "One & two\nthree");
+    assert.doesNotMatch(shown[1], /[<>&]/);
+    assert.match(toVueTemplate(parseMarkup("<div>One line</div>")), /<div>One line<\/div>/);
+  });
 });

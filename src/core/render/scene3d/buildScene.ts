@@ -31,6 +31,8 @@ import type { Evaluated3DState } from "../../3d/diff";
 export interface BuiltScene {
   threeScene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
+  frameBackdrop?: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  backdropOutline?: THREE.LineSegments<THREE.EdgesGeometry, THREE.LineBasicMaterial>;
   ambientLight: THREE.AmbientLight;
   objectsById: Map<string, THREE.Object3D>;
   materialsById: Map<string, THREE.MeshStandardMaterial>;
@@ -127,9 +129,53 @@ export function updateStandardMaterial(
   mat.needsUpdate = true;
 }
 
-/**
- * Converts a document scene and its referenced data blocks into a Three.js scene graph.
- */
+function meshForObject(meshes: Record<string, Mesh3d>, object: Object3d): Mesh3d | undefined {
+  const id = object.dataId;
+  if (!id) return undefined;
+  return meshes[id] ?? (object.type === "text"
+    ? Object.values(meshes).find((mesh) => mesh.source?.kind === "text" && mesh.source.params.textId === id) ?? meshes["mesh_" + id]
+    : undefined);
+}
+/** A change that cannot be applied by updating the objects already in the Three scene. */
+export function sceneTopologyChanged(previous: MotionDocument, next: MotionDocument, sceneId: string): boolean {
+  if (previous === next) return false;
+  const before = previous.scenes?.[sceneId];
+  const after = next.scenes?.[sceneId];
+  if (!before || !after) return before !== after;
+  if (before.activeCamera !== after.activeCamera || before.world !== after.world || before.backdropLayerId !== after.backdropLayerId) return true;
+  if (before.objects.length !== after.objects.length || before.objects.some((id, index) => id !== after.objects[index])) return true;
+
+  return after.objects.some((id) => {
+    const from = previous.objects?.[id];
+    const to = next.objects?.[id];
+    if (!from || !to) return from !== to;
+    if (from.type !== to.type || from.dataId !== to.dataId || from.parentId !== to.parentId ||
+        (from.materials?.[0] ?? from.materialSlots?.[0]) !== (to.materials?.[0] ?? to.materialSlots?.[0])) return true;
+    if (!to.dataId) return false;
+    if (to.type === "light") return previous.lights?.[to.dataId]?.type !== next.lights?.[to.dataId]?.type;
+    return false;
+  });
+}
+
+/** Refresh procedural geometry without replacing lights, materials or other objects. */
+export function refreshSceneGeometry(built: BuiltScene, previous: MotionDocument, next: MotionDocument): void {
+  if (previous.meshes === next.meshes) return;
+  const oldMeshes = previous.meshes ?? {};
+  const meshes = next.meshes ?? {};
+  for (const [id, object] of built.objectsById) {
+    const source = next.objects?.[id];
+    if (!(object instanceof THREE.Mesh) || !source) continue;
+    const before = meshForObject(oldMeshes, source);
+    const after = meshForObject(meshes, source);
+    if (before === after) continue;
+    if (before && built.geometriesById.get(before.id) === object.geometry) built.geometriesById.delete(before.id);
+    object.geometry.dispose();
+    object.geometry = after ? createBufferGeometry(after) : new THREE.BufferGeometry();
+    if (after) built.geometriesById.set(after.id, object.geometry);
+  }
+}
+
+/** Converts a document scene and its referenced data blocks into a Three.js scene graph. */
 export function buildScene(
   doc: MotionDocument | Evaluated3DState,
   sceneId: string
@@ -151,6 +197,18 @@ export function buildScene(
     id: sceneId,
     objects: [],
   };
+
+  const frameBackdrop = scenes[sceneId]?.backdropLayerId
+    ? new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }))
+    : undefined;
+  const backdropOutline = frameBackdrop
+    ? new THREE.LineSegments(new THREE.EdgesGeometry(frameBackdrop.geometry), new THREE.LineBasicMaterial({ transparent: true, opacity: 0.6 }))
+    : undefined;
+  if (frameBackdrop) {
+    if (backdropOutline) frameBackdrop.add(backdropOutline);
+    frameBackdrop.visible = false;
+    threeScene.add(frameBackdrop);
+  }
 
   // 1. World background & ambient lighting
   const ambientLight = new THREE.AmbientLight(0xffffff, 0.2);
@@ -214,15 +272,7 @@ export function buildScene(
       case "text":
       case "mesh": {
         let geom: THREE.BufferGeometry;
-        let meshData = obj.dataId ? meshes[obj.dataId] : null;
-        if (!meshData && obj.type === "text" && obj.dataId) {
-          meshData =
-            Object.values(meshes).find(
-              (m) => m.source?.kind === "text" && m.source?.params?.textId === obj.dataId
-            ) ??
-            meshes[`mesh_${obj.dataId}`] ??
-            null;
-        }
+        const meshData = meshForObject(meshes, obj);
         if (meshData) {
           geom = createBufferGeometry(meshData);
           geometriesById.set(meshData.id, geom);
@@ -323,6 +373,10 @@ export function buildScene(
   }
 
   const dispose = () => {
+    frameBackdrop?.geometry.dispose();
+    frameBackdrop?.material.dispose();
+    backdropOutline?.geometry.dispose();
+    backdropOutline?.material.dispose();
     for (const obj of objectsById.values()) {
       disposeThreeObject(obj);
     }
@@ -343,6 +397,8 @@ export function buildScene(
   return {
     threeScene,
     camera,
+    frameBackdrop,
+    backdropOutline,
     ambientLight,
     objectsById,
     materialsById,

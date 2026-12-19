@@ -125,7 +125,7 @@ test("Phase 64 on the new editor: 200 layers build only the rows in view, and a 
 test("Phase 65 on the new editor: a precomp opens in a tab with breadcrumbs, is edited, and the parent shows the change", async ({ page }) => {
   await start(page);
   await motion(page);
-  await expect(page.getByRole("tablist", { name: "Compositions" }).getByRole("tab", { name: /Main/ })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tablist", { name: "Compositions" }).getByRole("tab", { name: "Normal" })).toHaveAttribute("aria-selected", "true");
   await page.getByRole("button", { name: "Precomp" }).click();
   const bar = page.locator("[data-nested-bar]");
   await expect(bar).toHaveCount(1);
@@ -146,7 +146,7 @@ test("Phase 65 on the new editor: a precomp opens in a tab with breadcrumbs, is 
 
   // back to Main by the breadcrumb: the parent's bar shows the precomp's keys
   await crumbs.getByRole("button").first().click();
-  await expect(page.getByRole("tablist", { name: "Compositions" }).getByRole("tab", { name: /Main/ })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tablist", { name: "Compositions" }).getByRole("tab", { name: "Normal" })).toHaveAttribute("aria-selected", "true");
   await expect(page.locator("[data-nested-key]")).toHaveCount(2);
 });
 
@@ -214,8 +214,9 @@ test("Phase 68 on the new editor: a clip made in the document reaches the genera
   await start(page);
   await mover(page, "Exported", [0, 1]);
   await page.getByRole("tab", { name: "Code" }).click();
-  // the GSAP hook for the clip "Exported" on the layer "Exported"
-  await expect(page.getByText("useExportedExportedAnimation", { exact: false }).first()).toBeAttached({ timeout: 15_000 });
+  // the clip is a keyframes rule in the stylesheet
+  await page.locator('#p-files [data-file="globals.css"]').first().click();
+  await expect(page.locator("#bottom").getByText("@keyframes ll-motion-", { exact: false }).first()).toBeAttached({ timeout: 15_000 });
 });
 
 test("Phases 69 and 71 on the new editor: the selected animated layer shows its motion path and onion skin", async ({ page }) => {

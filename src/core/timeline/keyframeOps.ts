@@ -12,6 +12,9 @@ import { documentCommands, setCommitHook } from "../store/useDocumentStore";
 import { useTimelineUiStore } from "../store/useTimelineUiStore";
 import { getTransport } from "../time/transport";
 import { snapTime } from "./model";
+import { getDefaultProps } from "../document/registry";
+import { parse3DPath } from "../3d/paths";
+import { evaluate3D } from "../kernel/evaluate3d";
 
 /**
  * ============================================================================
@@ -35,7 +38,7 @@ export function clipTemplateFor(comp: Pick<Composition, "kind" | "trigger" | "du
   return {
     id: createId("clip"),
     name: KEYFRAMES_CLIP_NAME,
-    type: trigger ? (trigger.on === "hover" ? "hover" : trigger.on === "press" ? "tap" : "entrance") : "entrance",
+    type: trigger ? (trigger.on === "hover" ? "hover" : (trigger.on === "press" || trigger.on === "click") ? "tap" : "entrance") : "entrance",
     trigger: trigger ? trigger.on : "mount",
     ...(trigger?.event ? { event: trigger.event } : {}),
     duration: Math.max(comp.duration, duration),
@@ -114,7 +117,11 @@ export function ensureTrack(layerId: string, path: string, compositionId = activ
   const comp = doc.compositions[compositionId];
   const layer = doc.layers[layerId];
   const def = getPropertyDefinition(path);
-  if (!comp || !layer || !def || !def.animatable || !isPropertyLegalFor(path, layer.archetype)) return null;
+  if (!comp || !layer) return null;
+  const path3d = parse3DPath(path);
+  const scene = typeof layer.properties.scene === "string" ? doc.scenes?.[layer.properties.scene] : undefined;
+  const objectTrack = path3d.ok && path3d.table === "objects" && scene?.objects.includes(path3d.id);
+  if (!objectTrack && (!def?.animatable || !isPropertyLegalFor(path, layer.archetype))) return null;
   const placed = placementsOf(doc, compositionId, layerId);
   const withTrack = placed.find((p) => p.clip.tracks.some((t) => t.property === path));
   if (withTrack) return { clipId: withTrack.clip.id, trackId: withTrack.clip.tracks.find((t) => t.property === path)!.id };
@@ -127,7 +134,7 @@ export function ensureTrack(layerId: string, path: string, compositionId = activ
 }
 
 /** Adds a keyframe at `time` (composition seconds, snapped to a frame), or replaces the one already there. Returns its id. */
-export function setKeyframeAt(layerId: string, path: string, time: number, options: { value?: PropValue; ease?: string; compositionId?: string } = {}): string | null {
+export function setKeyframeAt(layerId: string, path: string, time: number, options: { value?: PropValue; ease?: string; hold?: boolean; compositionId?: string } = {}): string | null {
   const compositionId = options.compositionId ?? activeComposition();
   const doc = getDocument();
   const comp = doc.compositions[compositionId];
@@ -145,9 +152,77 @@ export function setKeyframeAt(layerId: string, path: string, time: number, optio
     const track = now.clips[target.clipId].tracks.find((t) => t.id === target.trackId)!;
     const same = track.keyframes.find((k) => Math.abs(k.time - local) < 0.5 / comp.fps);
     id = same?.id ?? createId("kf");
-    documentCommands.setKeyframe(target.clipId, target.trackId, { ...(same ?? {}), id, time: same?.time ?? local, value, ...(options.ease ? { ease: options.ease } : {}) });
+    documentCommands.setKeyframe(target.clipId, target.trackId, { ...(same ?? {}), id, time: same?.time ?? local, value, ...(options.ease ? { ease: options.ease } : {}), ...(options.hold !== undefined ? { hold: options.hold } : {}) });
   });
   return id;
+}
+
+/** Capture one pose as ordinary tracks, committing the full selection as a single undo step. */
+export function captureLayerPose(layerIds: readonly string[], objectId?: string): number {
+  const doc = getDocument();
+  const { time, compositionId } = getTransport();
+  let count = 0;
+  return transaction("Capture pose", () => {
+    if (objectId) {
+      const layer = Object.values(doc.layers).find((candidate) =>
+        candidate.archetype === "scene3d" && typeof candidate.properties.scene === "string"
+        && doc.scenes?.[candidate.properties.scene]?.objects.includes(objectId));
+      const object = evaluate3D(doc, time, compositionId).objects?.[objectId];
+      if (!layer || layer.locked || !object) return 0;
+      const prefix = `3d:objects/${objectId}/transform`;
+      for (const [property, value] of Object.entries({
+        location: object.transform.location,
+        rotationQuat: object.transform.rotationQuat,
+        scale: object.transform.scale,
+      })) {
+        if (setKeyframeAt(layer.id, `${prefix}.${property}`, time, { compositionId, value })) count++;
+      }
+      return count;
+    }
+    for (const id of layerIds) {
+      const layer = doc.layers[id];
+      if (!layer || layer.locked) continue;
+      const values = evaluate(doc, compositionId, id, time);
+      const defaults = getDefaultProps(layer.archetype);
+      const paths = new Set([
+        "frame.x", "frame.y", "frame.width", "frame.height", "frame.rotation", "transform.rotate", "appearance.opacity",
+        ...Object.keys(layer.properties),
+        ...placementsOf(doc, compositionId, id).flatMap(({ clip }) => clip.tracks.map((track) => track.property)),
+      ]);
+      for (const path of paths) {
+        const def = getPropertyDefinition(path);
+        if (!def?.animatable || !isPropertyLegalFor(path, layer.archetype)) continue;
+        const value = values[path] ?? layer.properties[path] ?? defaults[path] ?? def.default;
+        if (value !== undefined && value !== null && setKeyframeAt(id, path, time, { compositionId, value })) count++;
+      }
+    }
+    return count;
+  });
+}
+
+/** Add a visible entrance at the playhead for newly placed layers that have no opacity animation yet. */
+export function showLayersAtPlayhead(layerIds: readonly string[]): number {
+  const doc = getDocument();
+  const { compositionId, time } = getTransport();
+  const comp = doc.compositions[compositionId];
+  if (comp?.kind !== "main") return 0;
+  const at = snapTime(time, comp.fps);
+  const path = "appearance.opacity";
+  return transaction("Show layers at playhead", () => {
+    let count = 0;
+    for (const id of layerIds) {
+      const layer = doc.layers[id];
+      if (!layer || layer.locked || !isPropertyLegalFor(path, layer.archetype)) continue;
+      const bar = layerBar(comp, id);
+      if (at <= bar.in || at >= bar.out) continue;
+      if (placementsOf(doc, compositionId, id).some(({ clip }) => clip.tracks.some((track) => track.property === path && track.keyframes.length > 0))) continue;
+      const value = layer.properties[path] ?? getPropertyDefinition(path)?.default;
+      if (value == null) continue;
+      if (!setKeyframeAt(id, path, bar.in, { compositionId, value: 0, hold: true })) continue;
+      if (setKeyframeAt(id, path, at, { compositionId, value })) count++;
+    }
+    return count;
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -325,9 +400,46 @@ export function applyAutoKey(draft: Draft<MotionDocument>, before: MotionDocumen
       if (sameValue(value, was.properties[path])) continue;
       const def = getPropertyDefinition(path);
       if (!def || !def.animatable || !isPropertyLegalFor(path, layer.archetype) || value === undefined || value === null) continue;
-      writeKeyframe(draft, comp as Draft<Composition>, layerId, path, time, value as PropValue);
+      const previous = was.properties[path] ?? def.default;
+      recordProperty(draft, comp, layerId, path, time, value as PropValue, previous);
+      if (comp.kind === "interaction") {
+        const base = was.properties[path];
+        if (base === undefined) delete layer.properties[path];
+        else layer.properties[path] = base as typeof value;
+      }
     }
   }
+  if (draft.objects === before.objects) return;
+  for (const [id, object] of Object.entries(draft.objects ?? {})) {
+    const previous = before.objects?.[id]?.transform;
+    if (!previous || previous === object.transform) continue;
+    const layer = Object.values(draft.layers).find((candidate) =>
+      candidate.archetype === "scene3d" && !candidate.locked && typeof candidate.properties.scene === "string"
+      && draft.scenes?.[candidate.properties.scene]?.objects.includes(id));
+    if (!layer) continue;
+    for (const property of ["location", "rotationQuat", "scale"] as const) {
+      const value = object.transform[property];
+      if (sameValue(value, previous[property])) continue;
+      recordProperty(draft, comp, layer.id, `3d:objects/${id}/transform.${property}`, time, [...value], [...previous[property]]);
+    }
+    if (comp.kind === "interaction") {
+      object.transform.location = [...previous.location];
+      object.transform.rotationQuat = [...previous.rotationQuat];
+      object.transform.scale = [...previous.scale];
+    }
+  }
+}
+
+function recordProperty(draft: Draft<MotionDocument>, comp: Draft<Composition>, layerId: string, path: string, time: number, value: PropValue, previous?: PropValue): void {
+  const bar = layerBar(comp, layerId);
+  const hasTrack = comp.clips.some(({ clipId }) => {
+    const clip = draft.clips[clipId];
+    return clip?.layerId === layerId && clip.tracks.some((track) => track.property === path && track.keyframes.length > 0);
+  });
+  if (!hasTrack && snapTime(time, comp.fps) > bar.in && previous != null) {
+    writeKeyframe(draft, comp, layerId, path, bar.in, previous);
+  }
+  writeKeyframe(draft, comp, layerId, path, time, value);
 }
 
 function writeKeyframe(draft: Draft<MotionDocument>, comp: Draft<Composition>, layerId: string, path: string, time: number, value: PropValue): void {

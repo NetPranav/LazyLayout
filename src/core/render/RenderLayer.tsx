@@ -10,7 +10,7 @@ import { ModifiedShape } from "./archetypes/Svg";
 import { isModified } from "../editing/layerOutline";
 import { resolveProps } from "./resolve";
 import type { RenderContext } from "./types";
-import { EffectDefs, effectEntries } from "./effectsRender";
+import { EffectDefs, effectEntries, FxStackDefs } from "./effectsRender";
 import { layerBoxStyle } from "./geometry";
 import { mirrorSourceId } from "../frames/devices";
 import { isEditorOnlyLayer } from "../document/editorOnly";
@@ -163,6 +163,7 @@ export const RenderLayer: React.FC<RenderLayerProps> = ({ layerId, layers, ctx =
           );
         })}
         {(root || !plan) && <EffectDefs entries={effectEntries(layers, subtreeOf(permitted, layerId))} />}
+        {(root || !plan) && ctx.mode === "export" && <FxStackDefs layers={layers} ids={subtreeOf(permitted, layerId)} />}
       </div>
     );
   }
@@ -180,7 +181,12 @@ export const RenderLayer: React.FC<RenderLayerProps> = ({ layerId, layers, ctx =
         <RenderLayer key={childId} layerId={childId} layers={layers} ctx={reverseZ ? { ...childCtx, stackZ: layer.children.length - layer.children.indexOf(childId) } : childCtx} plan={permitted} />
       ))
     );
-  const effectDefs = (root || !plan) && <EffectDefs entries={effectEntries(layers, subtreeOf(permitted, layerId))} />;
+  const effectDefs = (root || !plan) && (
+    <>
+      <EffectDefs entries={effectEntries(layers, subtreeOf(permitted, layerId))} />
+      {ctx.mode === "export" && <FxStackDefs layers={layers} ids={subtreeOf(permitted, layerId)} />}
+    </>
+  );
   const main = (
     <LayersContext.Provider value={layers}>
       <SubtreeContext.Provider value={{ draw: drawSubtree, ctx: definitionCtx, inside: outerSubtree?.inside ?? [] }}>

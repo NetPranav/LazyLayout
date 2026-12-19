@@ -36,3 +36,18 @@ describe("lensTransform", () => {
     assert.ok(Math.abs(p.x - (50 + 0.5 * 220)) < 0.05 && Math.abs(p.y - (75 + 0.5 * 90)) < 0.05, JSON.stringify(p));
   });
 });
+
+describe("a lens in a stretched shape", () => {
+  it("scales the copy back per axis, so it stays lined up and unstretched", () => {
+    // the shape is drawn 1.2× wide and 0.8× tall; the source is at 1:1
+    const t = lensTransform({ left: 100, top: 100, width: 240, height: 160 }, { left: 100, top: 100 }, { x: 1.2, y: 0.8 }, { left: 0, top: 0 }, 1, 2);
+    const [, tx, ty, sx, sy] = /translate\(([-\d.]+)px, ([-\d.]+)px\) scale\(([\d.]+), ([\d.]+)\)/.exec(t)!.map(Number);
+    assert.ok(Math.abs(sx - 2 / 1.2) < 1e-3);
+    assert.ok(Math.abs(sy - 2 / 0.8) < 1e-3);
+    // the source point under the lens's centre (220, 180) lands on the centre: box + scale × (translate + m × point)
+    assert.ok(Math.abs(100 + 1.2 * (tx + sx * 220) - 220) < 0.5);
+    assert.ok(Math.abs(100 + 0.8 * (ty + sy * 180) - 180) < 0.5);
+    // and a point 10 px to the right of it lands 20 px right on screen: magnified by 2, not stretched
+    assert.ok(Math.abs(1.2 * sx * 10 - 20) < 0.1 && Math.abs(0.8 * sy * 10 - 20) < 0.1);
+  });
+});

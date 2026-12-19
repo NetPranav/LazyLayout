@@ -7,6 +7,7 @@ import { useSelectionStore } from "../store/useSelectionStore";
 import { addSection, createPage, makePage, makeSections, removePage, setAnchor, setHome, setLink, setPageTitle, setRoute, shareSection, unshareSection } from "./pageOps";
 import { previewGoTo, previewOpenRoute, previewStep } from "./previewOps";
 import { resolveLink } from "./pages";
+import { getSiteDocument } from "./sitePages";
 import { PAGE_TRANSITION_TYPES } from "./pageTransitions";
 import { setLayerProps } from "../editing/editOps";
 import { getDocument } from "../store/documentState";
@@ -40,7 +41,7 @@ export function registerPageCommands(): () => void {
       title: "Preview: Go To",
       category,
       args: z.object({ route: z.string().optional(), anchor: z.string().optional(), link: z.object({ kind: z.enum(["page", "anchor", "url", "frame"]), target: z.string() }).optional() }),
-      run: ({ route, anchor, link }) => ({ ok: link ? previewGoTo(resolveLink(getDocument(), link)) : route ? previewOpenRoute(route, anchor) : false }),
+      run: ({ route, anchor, link }) => ({ ok: link ? previewGoTo(resolveLink(getSiteDocument(), link)) : route ? previewOpenRoute(route, anchor) : false }),
     }),
     // Phase 89: how a page is entered in Preview, and a layer that travels between two pages
     defineTypedCommand({

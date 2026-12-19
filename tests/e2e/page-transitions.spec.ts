@@ -4,7 +4,7 @@
  * share one recipe); here the controls and the document are checked.
  */
 import { test, expect, type Page } from "@playwright/test";
-import { openEditor } from "./support/editor";
+import { openEditor, openMotionInteractions } from "./support/editor";
 
 type L = { id: string; parentId: string | null; properties: Record<string, unknown> };
 type Win = {
@@ -29,6 +29,7 @@ test("Phase 89: a page says how it is entered, and a layer can be shared between
 
   // the page
   await page.evaluate((i) => (window as unknown as Win).__LL_SELECT__(i), frame);
+  await openMotionInteractions(page);
   const section = page.locator('[data-section="page-transition"]');
   await section.scrollIntoViewIfNeeded();
   await expect(section.getByLabel("How this page is entered")).toBeVisible();

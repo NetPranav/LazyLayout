@@ -6,6 +6,9 @@ import { documentCommands, getDocument, historyCommands } from "../../store/useD
 import { setDocument } from "../../store/documentState";
 import { getTransport, transport } from "../../time/transport";
 import { evaluate } from "../../kernel/evaluate";
+import { evaluate3D } from "../../kernel/evaluate3d";
+import { insert3dScene } from "../../3d/commands/sceneInsert";
+import { InteractionTimelineDriver } from "../../engine/stage/InteractionTimelineDriver";
 import { sampleCubicBezier } from "../../kernel/easing";
 import { useTimelineUiStore } from "../../store/useTimelineUiStore";
 import { getCommand, invokeCommand } from "../../commands";
@@ -14,9 +17,9 @@ import { setLayerProps } from "../../editing/editOps";
 import { animatedIndex, animatedProperties, buildTimelineItems, type KeyframeMark } from "../model";
 import { KEY_RADIUS, ROW_HEIGHT, drawLanes, hitKey, keysInBox, laneRows, visibleWindow, type LaneContext } from "../lanes";
 import { breadcrumbs, compositionTabs, nestedRows, triggerLabel } from "../tabs";
-import { addPrecomp, closeComposition, goToParent, openBreadcrumb, openComposition } from "../compositionOps";
+import { addPrecomp, closeComposition, goToParent, openBreadcrumb, openComposition, openLayerInteraction } from "../compositionOps";
 import { setStopwatch } from "../timelineOps";
-import { alignKeyframes, allKeyframeIds, clearKeyClipboard, copyKeyframes, deleteKeyframes, distributeKeyframes, installAutoKey, keyClipboard, locateKeyframes, moveKeyframes, pasteKeyframes, scaleKeyframeTime, setKeyframeAt } from "../keyframeOps";
+import { alignKeyframes, allKeyframeIds, captureLayerPose, clearKeyClipboard, copyKeyframes, deleteKeyframes, distributeKeyframes, installAutoKey, keyClipboard, locateKeyframes, moveKeyframes, pasteKeyframes, scaleKeyframeTime, setKeyframeAt, showLayersAtPlayhead } from "../keyframeOps";
 import { EASE_PRESETS, bezierEase, bezierHandles, boundsOf, curvePoints, curveValue, easeKind, graphCurves, handleFromPoint, handlePoint, setKeyframeEase, setKeyframeSpring, speedPoints, springControlLabels, springEase, springParams } from "../graph";
 
 const COMP = "comp_main";
@@ -369,7 +372,7 @@ describe("Phase 66: keyframing", () => {
       transport.seek(1);
       setLayerProps(["b"], { "transform.x": 10 });
       setLayerProps(["b"], { "transform.x": 30 });
-      assert.deepEqual(keysOf("b", "transform.x").map((k) => k.value), [30]);
+      assert.deepEqual(keysOf("b", "transform.x").map((k) => k.value), [0, 30]);
     });
 
     it("records into the layer's existing clip, on every animatable property that changed", () => {
@@ -377,7 +380,7 @@ describe("Phase 66: keyframing", () => {
       transport.seek(0.5);
       setLayerProps(["a"], { "transform.y": 12, "appearance.opacity": 0.4 });
       assert.equal(Object.values(getDocument().clips).filter((c) => c.layerId === "a").length, 1, "the Fade clip took both");
-      assert.deepEqual(times("a", "transform.y"), [0.5]);
+      assert.deepEqual(times("a", "transform.y"), [0, 0.5]);
       assert.deepEqual(times("a", "appearance.opacity"), [0, 0.5, 1]);
     });
 
@@ -409,6 +412,90 @@ describe("Phase 66: keyframing", () => {
       assert.equal(getCommand("timeline.copyKeyframes")!.when!(ctx), false, "nothing selected, nothing to copy");
     } finally {
       off();
+    }
+  });
+});
+
+describe("Motion workspace timelines", () => {
+  beforeEach(fresh);
+
+  it("captures a pose, records later canvas positions, and can make a different layer appear at the playhead", () => {
+    assert.ok(captureLayerPose(["b"]) > 3);
+    const remove = installAutoKey();
+    try {
+      useTimelineUiStore.getState().setRecordMode(true);
+      transport.seek(2);
+      setLayerProps(["b"], { "frame.x": 60, "frame.y": 40 });
+      assert.equal(showLayersAtPlayhead(["c"]), 1);
+      assert.equal(evaluate(getDocument(), COMP, "b", 1)["frame.x"], 30);
+      assert.equal(evaluate(getDocument(), COMP, "b", 2)["frame.y"], 40);
+      assert.equal(evaluate(getDocument(), COMP, "c", 1.99)["appearance.opacity"], 0);
+      assert.equal(evaluate(getDocument(), COMP, "c", 2)["appearance.opacity"], 1);
+    } finally {
+      remove();
+    }
+  });
+
+  it("saves separate interaction timelines and samples them when the preview receives hover or click", () => {
+    const hover = openLayerInteraction("b", "hover")!;
+    setKeyframeAt("b", "transform.x", 0, { value: 0 });
+    setKeyframeAt("b", "transform.x", 1, { value: 40 });
+    const click = openLayerInteraction("b", "click")!;
+    const remove = installAutoKey();
+    try {
+      useTimelineUiStore.getState().setRecordMode(true);
+      transport.seek(0.5);
+      setLayerProps(["b"], { "transform.x": 80 });
+      assert.equal(evaluate(getDocument(), COMP, "b", 0.5)["transform.x"] ?? 0, 0);
+      assert.equal(evaluate(getDocument(), hover, "b", 0.5)["transform.x"], 20);
+      assert.equal(evaluate(getDocument(), click, "b", 0.5)["transform.x"], 80);
+      assert.equal(openLayerInteraction("b", "hover"), hover);
+
+      let x = 5;
+      const source = {
+        pointer: () => ({ x, y: 5, down: false, coarse: false, pressure: 0, type: "mouse" as const }),
+        layerRect: () => ({ x: 0, y: 0, width: 10, height: 10 }),
+        pageSize: () => ({ width: 100, height: 100 }),
+        scroll: () => ({ y: 0, max: 0 }),
+      };
+      const runtime = new InteractionTimelineDriver();
+      const doc = getDocument();
+      const read = (dt: number, clickLayers: string[] = []) => {
+        const update = runtime.update(doc, source, new Set(clickLayers), dt, true);
+        assert.ok(update);
+        return evaluate(doc, COMP, "b", 0, { scrollClipTime: update.times })["transform.x"] ?? 0;
+      };
+      assert.equal(read(0.5), 20);
+      x = 15;
+      assert.equal(read(0.25), 10);
+      assert.equal(read(0.25), 0);
+      assert.equal(read(0, ["b"]), 0);
+      assert.equal(read(0.5), 80);
+      assert.equal(read(0, ["b"]), 0);
+    } finally {
+      remove();
+    }
+  });
+
+  it("records a 3D transform in the active timeline and shows its editable lanes", () => {
+    const inserted = insert3dScene();
+    assert.ok(inserted.ok && inserted.sceneId && inserted.layerId);
+    const objectId = getDocument().scenes![inserted.sceneId].objects[0];
+    assert.equal(captureLayerPose([inserted.layerId], objectId), 3);
+    const remove = installAutoKey();
+    try {
+      useTimelineUiStore.getState().setRecordMode(true);
+      transport.seek(2);
+      documentCommands.mutate("Move cube", (doc) => {
+        doc.objects![objectId].transform.location = [4, 0, 0];
+      });
+      assert.deepEqual(evaluate3D(getDocument(), 1, COMP).objects?.[objectId].transform.location, [2, 0, 0]);
+      const items = buildTimelineItems(getDocument(), COMP, new Set(["page"]), {
+        open: new Set([inserted.layerId, `${inserted.layerId}|transform`]), reveal: {},
+      });
+      assert.ok(items.some((item) => item.kind === "property" && item.path.endsWith("/transform.location") && item.keys.length === 2));
+    } finally {
+      remove();
     }
   });
 });
