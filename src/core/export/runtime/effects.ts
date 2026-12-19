@@ -102,10 +102,14 @@ const MASKS = `
   /* Masks: each one is a layer's shape, kept where that layer is now in the pixels of the layer it masks. */
   function place(el) {
     var m = new DOMMatrix();
-    for (; el && el !== document.body; el = el.offsetParent) {
+    for (var next; el && el !== document.body; el = next) {
       var s = getComputedStyle(el), o = s.transformOrigin.split(" ").map(parseFloat), own = new DOMMatrix();
       var t = s.translate === "none" ? [] : s.translate.split(" ").map(parseFloat), z = s.scale === "none" ? [1] : s.scale.split(" ").map(Number);
-      own.translateSelf(el.offsetLeft + o[0] + (t[0] || 0), el.offsetTop + o[1] + (t[1] || 0));
+      /* a shape drawn as its own <svg> has no offsets: it sits at its CSS left and top inside its parent */
+      var svg = el.offsetParent === undefined, pe = el.parentElement;
+      var left = svg ? (parseFloat(s.left) || 0) + (pe ? pe.clientLeft : 0) : el.offsetLeft, top = svg ? (parseFloat(s.top) || 0) + (pe ? pe.clientTop : 0) : el.offsetTop;
+      next = svg ? pe : el.offsetParent;
+      own.translateSelf(left + o[0] + (t[0] || 0), top + o[1] + (t[1] || 0));
       own.rotateSelf(s.rotate === "none" ? 0 : parseFloat(s.rotate));
       own.scaleSelf(z[0], z.length > 1 ? z[1] : z[0]);
       if (s.transform !== "none") own.multiplySelf(new DOMMatrix(s.transform));
@@ -117,7 +121,7 @@ const MASKS = `
   function masks() {
     MASKS.forEach(function (mask, i) {
       var el = document.querySelector('[data-ll-mask="' + mask.target + '"]'), source = document.querySelector('[data-ll-mask="' + mask.source + '"]');
-      if (!el || !source || source.offsetLeft === undefined) return;
+      if (!el || !source) return;
       var m = place(el).inverse().multiply(place(source));
       var at = [m.a, m.b, m.c, m.d, m.e, m.f].map(function (n) { return Math.round(n * 1000) / 1000; }).join(" ");
       if (placed[i] === at && el.style.maskImage) return;
