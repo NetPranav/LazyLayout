@@ -514,6 +514,19 @@ To download your complete application package:
    - Production motion scripts ready to deploy to Vercel, Netlify, or any static host!
 4. **Project Backup:** Choose **File → Export Project File (`.lazy.json`)** to download a complete JSON snapshot of your visual project that you can reload anytime via **File → Import Project File**.
 
+### Whole site or one section: the rules
+**File → Export…** asks *What to export*:
+
+- **Whole site:** a new app. Each page is a route. A project with no pages uses its top-level frames as pages, from left to right: the first is `/`, the others are named after their frames (`/pricing`). Untick a page to leave it out. If you leave out the home page, the first page kept becomes `/`. Five designs drawn side by side give five routes; untick four to export one.
+- **One section:** one frame or layer as **one file** for an app you already have (a footer, a hero). Pick the selected layer, any top-level frame, or a section inside one.
+  - Next.js and Vite get one React component in `components/lazylayout/` (Vite: `src/components/lazylayout/`). Vue, Svelte and HTML get one `.vue`, `.svelte` or `.html` file.
+  - Nothing to install: the file needs only its framework.
+  - Its styles stay inside it (all scoped to its own class), so it does not change the rest of the page, and its tablet and phone layouts follow the section's width, not the window's. A design of placed layers with no tablet or phone layout of its own is drawn smaller as a whole when its space is narrower.
+  - Its texts, pictures and links are props, with the design's values as defaults: `<Footer copyright="© 2027 Me" />`.
+  - Its hover and pointer motion come with it.
+  - **Section .zip** is shaped like your project's root: unzip it into the project folder. The component lands in its components folder, and its pictures and fonts in `public/lazylayout/<section>/`, linked from the site root. **Copy** copies the file itself.
+  - Left out, because they belong to a whole site: routing, page transitions, smooth scrolling and loading pages. Links to other pages keep their routes (`/pricing`).
+
 ---
 
 ## 12. AI Co-Pilot & The Command Palette

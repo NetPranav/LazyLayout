@@ -42,6 +42,11 @@ export interface PlanOptions {
   loading?: { rootId: string; toRootId: string | null }[];
   /** Write a grid of identical plain dots as one element with a CSS background (default true). Off, for a test to compare the two. */
   dotGrids?: boolean;
+  /**
+   * The pages to export, by their frame ids (null or left out: all of them). A design with several frames exports only the
+   * ones chosen; when the home page is not among them, the first one chosen becomes the home page (`/`).
+   */
+  frames?: readonly string[] | null;
 }
 
 export interface PagePlan {
@@ -215,11 +220,29 @@ interface RootPlan {
   nodeOfLayer: Map<string, ENode>;
 }
 
-export function buildPlan(input: MotionDocument, options: PlanOptions & { components?: boolean; /** Plan this layer alone, as a component-like root (the Code tab). */ only?: string }): SitePlan {
+/** The pages a site export writes: `exportedPages`, narrowed to `frames` when given, with a home page (`/`) always among them. */
+export function chosenPages(doc: MotionDocument, frames?: readonly string[] | null): { id: string; name: string; route: string; title: string }[] {
+  const all = exportedPages(doc);
+  if (!frames) return all;
+  const keep = all.filter((p) => frames.includes(p.id));
+  if (keep.length === 0 || keep.some((p) => p.route === "/")) return keep;
+  return keep.map((p, i) => (i === 0 ? { ...p, route: "/" } : p));
+}
+
+export function buildPlan(
+  input: MotionDocument,
+  options: PlanOptions & {
+    components?: boolean;
+    /** Plan this layer alone, as a component-like root (the Code tab). */
+    only?: string;
+    /** How `only` is planned: as a component (the Code tab) or as a section to drop into another site (fluid like a page, its links still lead to the document's pages). */
+    onlyAs?: "component" | "section";
+  },
+): SitePlan {
   const { doc: source, live: liveMattes, warnings: matteWarnings } = bakeMattes(input);
   const warnings: string[] = [...matteWarnings];
   const loadingOf = new Map((options.loading ?? []).filter((l) => !options.only && source.layers[l.rootId]).map((l) => [l.rootId, l] as const));
-  const pagesList = options.only && source.layers[options.only] ? [{ id: options.only, name: source.layers[options.only].name, route: "/", title: source.layers[options.only].name }] : exportedPages(source).filter((p) => !loadingOf.has(p.id));
+  const pagesList = options.only && source.layers[options.only] ? [{ id: options.only, name: source.layers[options.only].name, route: "/", title: source.layers[options.only].name }] : chosenPages(source, options.frames).filter((p) => !loadingOf.has(p.id));
   // every exported page follows the breakpoints, whether or not the frame was marked responsive
   const doc: MotionDocument = options.only
     ? source
@@ -237,7 +260,8 @@ export function buildPlan(input: MotionDocument, options: PlanOptions & { compon
   const modeIds = useModes ? modes.map((m) => m.id) : [modes[0].id];
   const liveEffectorLayers = new Set(exportableEffectors(doc).map((e) => e.layer)); // their copies are restyled by the page script
   const siteAssets = new Set<string>();
-  const routeOf = new Map(pagesList.map((p) => [p.id, p.route]));
+  // a section's links lead to the pages of the site it came from (by their routes)
+  const routeOf = new Map([...(options.only && options.onlyAs === "section" ? exportedPages(source) : []), ...pagesList].map((p) => [p.id, p.route]));
   const transitions = options.only ? null : siteTransitionsOf(source, pagesList);
   const switches: VariantSwitch[] = [];
   const used = new Set<string>(); // class names, across the whole site
@@ -294,7 +318,7 @@ export function buildPlan(input: MotionDocument, options: PlanOptions & { compon
     });
     blocks.push({ wrapper: null, rules: baseRules });
     // Snap scrolling (Design track D11): the page's `scroll-snap-type` belongs to the scrolling element, which is the document
-    if (kind === "page") {
+    if (kind === "page" && !options.only) {
       const snapType = customDeclaration(layers[rootId]?.properties[CUSTOM_STYLE_PATH], "scroll-snap-type");
       if (snapType) blocks.push({ wrapper: null, rules: [{ selector: "html", decls: [["scroll-snap-type", snapType]] }] });
     }
@@ -488,7 +512,7 @@ export function buildPlan(input: MotionDocument, options: PlanOptions & { compon
   const roots = pagesList.map((p) => {
     const assets = new Set<string>();
     pageAssets.set(p.id, assets);
-    return { page: p, plan: planRoot(p.id, options.only ? "component" : "page", p.route, options.hrefs, assets) };
+    return { page: p, plan: planRoot(p.id, options.only && options.onlyAs !== "section" ? "component" : "page", p.route, options.hrefs, assets) };
   });
 
   // a loading page is planned like a page, at the route of the page it leads to

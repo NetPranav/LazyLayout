@@ -48,7 +48,7 @@ export function repoFiles(): EmittedFile[] {
 }
 
 /** Downloads the generated repository as a `.zip` (including binary assets): all of it, or only paths in `include`. */
-export async function exportRepoZip(include?: ReadonlySet<string>): Promise<string> {
+export async function exportRepoZip(include?: ReadonlySet<string>, frames?: readonly string[] | null): Promise<string> {
   const { target, styling } = useCodeExportConfigStore.getState();
   const projectName = useProjectMetaStore.getState().projectName || "lazy-layout-app";
   const { filename } = await downloadSiteArchive({
@@ -56,6 +56,7 @@ export async function exportRepoZip(include?: ReadonlySet<string>): Promise<stri
     styling,
     projectName,
     include,
+    frames,
   });
   return filename;
 }

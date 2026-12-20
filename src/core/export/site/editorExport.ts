@@ -12,7 +12,8 @@ import { useProjectMetaStore } from "../../store/useProjectMetaStore";
 import { useProjectStore } from "../../store/useProjectStore";
 import { withProjectPages } from "../../pages/sitePages";
 import { buildSiteExport, type SiteExport, type SiteExportOptions } from "./index";
-import type { SiteFile } from "./targets";
+import type { AssetBytes, SiteFile } from "./targets";
+import { buildSectionExport, type SectionExport, type SectionExportOptions } from "../section";
 
 export async function exportCurrentSite(options: Omit<SiteExportOptions, "readAsset" | "projectName"> & { projectName?: string }): Promise<SiteExport> {
   const store = getAssetStore();
@@ -29,6 +30,20 @@ export async function exportCurrentSite(options: Omit<SiteExportOptions, "readAs
       return r ? { bytes: new Uint8Array(await r.blob.arrayBuffer()), mime: r.mime, name: r.name } : null;
     },
   });
+}
+
+/** The open document's layers as sections (one file each), with their pictures and fonts read from the asset store. */
+export async function exportCurrentSections(ids: readonly string[], options: Omit<SectionExportOptions, "assets">): Promise<SectionExport> {
+  const doc = withProjectPages(getDocument(), useProjectStore.getState().pages);
+  // the assets the sections draw: a first pass names them, then their bytes are read
+  const wanted = buildSectionExport(doc, ids, options).assetIds;
+  const store = getAssetStore();
+  const assets = new Map<string, AssetBytes>();
+  for (const id of wanted) {
+    const r = await store.get(id);
+    if (r) assets.set(id, { bytes: new Uint8Array(await r.blob.arrayBuffer()), mime: r.mime, name: r.name });
+  }
+  return buildSectionExport(doc, ids, { ...options, assets });
 }
 
 export function zipOf(files: readonly SiteFile[]): Blob {

@@ -538,23 +538,27 @@ const GLUE = `/* The page: the pointer, the scroll and the clock in, CSS out. */
   var rootEl = null;
   function pageRoot() {
     if (rootEl && rootEl.isConnected) return rootEl;
+    /* a section dropped into another site measures from its own root */
+    if (ROOT_SELECTOR) { var own = document.querySelector(ROOT_SELECTOR); if (own) return (rootEl = own); }
     var kids = document.body.children;
     for (var i = 0; i < kids.length; i++) if (!/^(SCRIPT|STYLE|LINK|NOSCRIPT|TEMPLATE|NEXT-ROUTE-ANNOUNCER)$/.test(kids[i].tagName)) return (rootEl = kids[i]);
     return document.body;
   }
   var root = { getBoundingClientRect: function () { return pageRoot().getBoundingClientRect(); } };
   var pointer = null;
-  function onMove(e) { var r = root.getBoundingClientRect(); pointer = { x: e.clientX - r.left, y: e.clientY - r.top, down: e.buttons !== 0, coarse: e.pointerType === "touch", pressure: e.pressure, type: e.pointerType === "pen" ? "pen" : e.pointerType === "touch" ? "touch" : "mouse" }; }
+  /* a root drawn smaller with CSS zoom (a section scaled to fit its space): its boxes are measured on screen, its layers move in its own px */
+  function zoomOf() { var z = pageRoot().currentCSSZoom; return typeof z === "number" && z > 0 ? z : 1; }
+  function onMove(e) { var r = root.getBoundingClientRect(), z = zoomOf(); pointer = { x: (e.clientX - r.left) / z, y: (e.clientY - r.top) / z, down: e.buttons !== 0, coarse: e.pointerType === "touch", pressure: e.pressure, type: e.pointerType === "pen" ? "pen" : e.pointerType === "touch" ? "touch" : "mouse" }; }
   window.addEventListener("pointermove", onMove, { passive: true });
   window.addEventListener("pointerdown", onMove, { passive: true });
   var source = {
     pointer: function () { return pointer; },
-    pageSize: function () { var r = root.getBoundingClientRect(); return { width: r.width, height: r.height }; },
+    pageSize: function () { var r = root.getBoundingClientRect(), z = zoomOf(); return { width: r.width / z, height: r.height / z }; },
     scroll: function () { return { y: window.scrollY, max: document.documentElement.scrollHeight - window.innerHeight, viewport: window.innerHeight }; },
     layerRect: function (id) {
       var e = document.querySelector('[data-ll-view="' + id + '"]'); if (!e) return null;
-      var r = e.getBoundingClientRect(), b = root.getBoundingClientRect();
-      return { x: r.left - b.left, y: r.top - b.top, width: r.width, height: r.height };
+      var r = e.getBoundingClientRect(), b = root.getBoundingClientRect(), z = zoomOf();
+      return { x: (r.left - b.left) / z, y: (r.top - b.top) / z, width: r.width / z, height: r.height / z };
     },
     layerBox: function (id) {
       var e = document.querySelector('[data-ll-view="' + id + '"]'); if (!e) return null;
@@ -653,7 +657,8 @@ const GLUE = `/* The page: the pointer, the scroll and the clock in, CSS out. */
 })();`;
 
 /** The export's live script for this document (drivers, links, expressions and live effectors), with only the operators it uses. */
-export function buildDriversExport(doc: MotionDocument): DriversExport {
+/** `root`: a CSS selector for the element the pointer, the page size and layer boxes are measured from (a section's root); left out, the page. */
+export function buildDriversExport(doc: MotionDocument, options: { root?: string } = {}): DriversExport {
   const { props, warnings, graph, drivers, layerIds } = exportableProps(doc);
   const effectors = exportableEffectors(doc);
   const none = { source: null, layerIds: new Set<string>(), propLayerIds: new Set<string>(), effectorLayerIds: new Set<string>(), warnings };
@@ -670,7 +675,8 @@ export function buildDriversExport(doc: MotionDocument): DriversExport {
     `var GRAPH = ${JSON.stringify(graph)};`,
     `var PROPS = ${JSON.stringify(props)};`,
     `var EFFECTORS = ${JSON.stringify(effectors)};`,
-    `var PARENTED = ${JSON.stringify(exportableParented(doc, layerIds))};`, "", GLUE, "",
+    `var PARENTED = ${JSON.stringify(exportableParented(doc, layerIds))};`,
+    `var ROOT_SELECTOR = ${JSON.stringify(options.root ?? null)};`, "", GLUE, "",
   ].join("\n");
   return { source, layerIds: new Set(drivers.map((d) => d.layer)), propLayerIds: layerIds, effectorLayerIds: new Set(effectors.map((e) => e.layer)), warnings };
 }
