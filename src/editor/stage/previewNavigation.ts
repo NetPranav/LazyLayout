@@ -174,7 +174,9 @@ export function usePreviewNavigation(on: boolean): void {
       },
     });
     const onClick = (e: MouseEvent) => {
-      const hit = e.target instanceof Element ? e.target.closest('[data-testid="stage-element"]') : null;
+      // the layer under the pointer: the press that selects it puts the selection box over it, so the click's own target is often that box
+      const own = e.target instanceof Element ? e.target.closest('[data-testid="stage-element"]') : null;
+      const hit = own ?? document.elementsFromPoint(e.clientX, e.clientY).find((el) => el.matches('[data-testid="stage-element"]')) ?? null;
       const id = hit?.getAttribute("data-element-id");
       if (id && e.button === 0 && previewFollow(id)) e.preventDefault();
     };

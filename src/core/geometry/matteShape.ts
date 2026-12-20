@@ -3,6 +3,7 @@ import type { PropValue } from "../document/registry";
 import { clonerCopies, readCloner } from "../render/cloner";
 import { effectCopy, influence, readEffector } from "../render/effector";
 import { MAX_PATH_LENGTH } from "../render/limits";
+import { parsePathData, type SubPath } from "../paths/pathData";
 
 /**
  * ============================================================================
@@ -53,6 +54,33 @@ export function canvasOrigin(layers: MotionDocument["layers"], layerId: string, 
 }
 
 
+/** A closed vector path's subpaths (a stroke-only or open path is left to its box). */
+function pathOutline(props: Resolved): { path?: SubPath[] } {
+  const d = props["svg.path"];
+  if (typeof d !== "string" || d.length === 0 || d.length > MAX_PATH_LENGTH || props["svg.fill"] === "none" || props["svg.network"]) return {};
+  const subs = parsePathData(d)?.filter((s) => s.closed && s.nodes.length > 1);
+  return subs && subs.length > 0 ? { path: subs } : {};
+}
+
+/** A vector path in the 200 x 200 space as moves and cubic curves in local pixels, centred on the origin like `localShape`. */
+function localPath(subs: readonly SubPath[], w: number, h: number): string[][] {
+  const fx = w / 200;
+  const fy = h / 200;
+  const pt = (v: { x: number; y: number }) => [v.x * fx - w / 2, v.y * fy - h / 2];
+  const out: (string | number)[][] = [];
+  for (const sub of subs) {
+    const nodes = sub.nodes;
+    out.push(["M", ...pt(nodes[0])]);
+    for (let i = 1; i <= nodes.length; i++) {
+      const a = nodes[i - 1];
+      const b = nodes[i % nodes.length];
+      out.push(["C", ...pt(a.hout ?? a), ...pt(b.hin ?? b), ...pt(b)]);
+    }
+    out.push(["Z"]);
+  }
+  return out.map((seg) => seg.map(String));
+}
+
 /** The path of a rounded rectangle centred on the origin, as moves, lines and cubic curves in local pixels. */
 function localShape(kind: "ellipse" | "box", w: number, h: number, radius: number): string[][] {
   const hw = w / 2;
@@ -81,6 +109,8 @@ export interface MatteSourceShape {
   height: number;
   ellipse: boolean;
   radius: number;
+  /** A vector path's own outline (its `svg.path`, drawn in the 200 x 200 space stretched to the frame), when the source is one. */
+  path?: SubPath[];
   /** Degrees, clockwise; the frame's rotation plus the animated rotation. */
   rotation: number;
   scaleX: number;
@@ -104,6 +134,7 @@ export function matteSourceShape(layers: MotionDocument["layers"], sourceId: str
     height,
     ellipse: source.archetype === "ellipse",
     radius: source.archetype === "ellipse" ? 0 : num(props, "appearance.radius"),
+    ...(source.archetype === "svgPath" ? pathOutline(props) : {}),
     rotation: num(props, "frame.rotation") + num(props, "transform.rotate"),
     scaleX: scale * num(props, "transform.scaleX", 1),
     scaleY: scale * num(props, "transform.scaleY", 1),
@@ -126,7 +157,7 @@ export function matteShapePath(shape: MatteSourceShape, targetOrigin: { x: numbe
     return `${round(x)} ${round(y)}`;
   };
   const parts: string[] = [];
-  for (const seg of localShape(shape.ellipse ? "ellipse" : "box", shape.width, shape.height, shape.radius)) {
+  for (const seg of shape.path ? localPath(shape.path, shape.width, shape.height) : localShape(shape.ellipse ? "ellipse" : "box", shape.width, shape.height, shape.radius)) {
     const [cmd, ...rest] = seg;
     if (cmd === "Z") parts.push("Z");
     else {
