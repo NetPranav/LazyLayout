@@ -103,6 +103,7 @@ export const ShipPopover: React.FC<ShipPopoverProps> = ({
     if (!s || !popEl || !triggerEl) return;
 
     if (isOpen) {
+      s.revive();
       const r = triggerEl.getBoundingClientRect();
       const popW = SHIP_POPOVER_WIDTH;
       const pad = VIEWPORT_EDGE_PAD;

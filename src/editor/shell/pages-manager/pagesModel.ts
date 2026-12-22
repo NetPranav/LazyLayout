@@ -28,21 +28,30 @@ export interface PageItem {
   isCurrent: boolean;
   title: string;
   description: string;
+  /** A loading page is the screen between two pages: listed between them, but not a route. */
+  kind: "page" | "loading";
 }
 
-/** The pages as listed (loading pages are not routes, so they are not listed here). */
-export function listPages(pages: Record<string, PageDefinition>, activeId: string): PageItem[] {
-  return orderedPages(pages)
-    .filter((p) => !isLoadingPage(p))
-    .map((p) => ({
+/** Every entry of the Pages list in order: the pages and, between them, their loading pages. */
+export function listEntries(pages: Record<string, PageDefinition>, activeId: string): PageItem[] {
+  return orderedPages(pages).map((p) => {
+    const loading = isLoadingPage(p);
+    return {
       id: p.id,
       name: p.name || p.id,
-      route: p.slug || "/",
-      isHome: p.slug === "/",
+      route: loading ? "" : p.slug || "/",
+      isHome: !loading && p.slug === "/",
       isCurrent: p.id === activeId,
       title: p.metaTitle ?? "",
       description: p.metaDescription ?? "",
-    }));
+      kind: loading ? "loading" : "page",
+    };
+  });
+}
+
+/** The pages that are routes (loading pages are not). */
+export function listPages(pages: Record<string, PageDefinition>, activeId: string): PageItem[] {
+  return listEntries(pages, activeId).filter((p) => p.kind === "page");
 }
 
 export function slugOf(name: string): string {
@@ -185,11 +194,11 @@ export function duplicatePage(id: string): string | null {
   return newId;
 }
 
-/** Deletes a page and the layers it owns. The last page cannot be deleted. */
+/** Deletes a page and the layers it owns. The last real page cannot be deleted; a loading page always can. */
 export function deletePage(id: string): boolean {
   const st = state();
   const page = st.pages[id];
-  if (!page || listPages(st.pages, st.activePageId).length <= 1) return false;
+  if (!page || (!isLoadingPage(page) && listPages(st.pages, st.activePageId).length <= 1)) return false;
   const shared = Object.values(st.pages).some((p) => p.id !== id && p.rootElementId === page.rootElementId);
   const rest = orderedPages(st.pages).filter((p) => p.id !== id);
   const wasHome = page.slug === "/";
@@ -236,19 +245,18 @@ export function setHomePage(id: string): boolean {
   return true;
 }
 
-/** Moves a page to `index` in the list of pages (as listed, without loading pages). */
+/** Moves an entry to `index` in the Pages list (loading pages included: each stays where it is put). */
 export function movePage(id: string, index: number): boolean {
   const st = state();
-  const listed = listPages(st.pages, st.activePageId).map((p) => p.id);
+  const listed = orderedPages(st.pages).map((p) => p.id);
   const from = listed.indexOf(id);
   if (from < 0) return false;
   const to = Math.max(0, Math.min(listed.length - 1, index));
   if (to === from) return false;
   listed.splice(from, 1);
   listed.splice(to, 0, id);
-  const loading = orderedPages(st.pages).filter((p) => isLoadingPage(p)).map((p) => p.id);
   recordProjectChange("Reorder pages", st.getSnapshot());
-  useProjectStore.setState((s) => ({ pages: renumber([...listed, ...loading], s.pages) }));
+  useProjectStore.setState((s) => ({ pages: renumber(listed, s.pages) }));
   return true;
 }
 

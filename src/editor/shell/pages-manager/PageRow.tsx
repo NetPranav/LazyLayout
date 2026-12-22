@@ -69,6 +69,7 @@ export const PageRow: React.FC<PageRowProps> = ({
     else if ((e.key === "Delete" || e.key === "Backspace") && canDelete) onAskDelete();
   };
 
+  const loading = page.kind === "loading";
   const tone = page.isCurrent ? "ll:bg-select-bg ll:text-primary" : "ll:text-secondary ll:hover:bg-surface-hover ll:hover:text-primary";
 
   return (
@@ -82,8 +83,10 @@ export const PageRow: React.FC<PageRowProps> = ({
       tabIndex={0}
       data-testid="page-row"
       data-page-id={page.id}
+      data-page-name={page.name}
+      data-kind={page.kind}
       data-current={page.isCurrent ? "true" : "false"}
-      className={`ll:group ll:relative ll:flex ll:items-center ll:gap-2 ll:h-8 ll:shrink-0 ll:pl-3 ll:pr-1 ll:rounded-sm ll:cursor-pointer ll:select-none ll:outline-none ll:focus-visible:ring-1 ll:focus-visible:ring-border-active ${tone} ${
+      className={`ll:group ll:relative ll:flex ll:items-center ll:gap-2 ${loading && !confirming && !renaming ? "ll:h-6" : "ll:h-8"} ll:shrink-0 ll:pl-3 ll:pr-1 ll:rounded-sm ll:cursor-pointer ll:select-none ll:outline-none ll:focus-visible:ring-1 ll:focus-visible:ring-border-active ${tone} ${
         dragging ? "ll:z-10 ll:bg-surface-raised ll:shadow-soft ll:pointer-events-none" : ""
       }`}
       onPointerDown={(e) => drag.onPointerDown(e, page.id)}
@@ -100,7 +103,7 @@ export const PageRow: React.FC<PageRowProps> = ({
       }}
       onKeyDown={onKeyDown}
     >
-      {page.isCurrent && <span aria-hidden="true" className="ll:absolute ll:left-0 ll:top-2 ll:bottom-2 ll:w-0.5 ll:rounded-xs ll:bg-primary" />}
+      {page.isCurrent && <span aria-hidden="true" className="ll:absolute ll:left-0 ll:top-1.5 ll:bottom-1.5 ll:w-0.5 ll:rounded-xs ll:bg-primary" />}
 
       {confirming ? (
         <>
@@ -119,8 +122,8 @@ export const PageRow: React.FC<PageRowProps> = ({
               <RenameInput name={page.name} onCommit={onCommitRename} onCancel={onCancelRename} />
             ) : (
               <>
-                <span className={`ll:truncate ll:text-body ${page.isCurrent ? "ll:font-medium" : ""}`}>{page.name}</span>
-                <span className="ll:shrink-0 ll:text-micro ll:text-muted ll:font-mono">{page.route}</span>
+                <span className={`ll:truncate ${loading ? "ll:pl-3 ll:text-small ll:text-muted" : "ll:text-body"} ${page.isCurrent ? "ll:font-medium" : ""}`}>{page.name}</span>
+                {!loading && <span className="ll:shrink-0 ll:text-micro ll:text-muted ll:font-mono">{page.route}</span>}
               </>
             )}
           </span>

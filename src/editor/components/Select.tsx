@@ -336,6 +336,7 @@ export const Select: React.FC<SelectProps> = ({
       const ddi = ddiRef.current;
       const ddl = ddlRef.current;
       if (!menuEl || !s || !fld || !ddi || !ddl) return;
+      s.revive(); // reopened while its last close was still fading out
 
       const m = getMotion();
       s.reset();

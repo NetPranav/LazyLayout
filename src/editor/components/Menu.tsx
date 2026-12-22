@@ -460,6 +460,7 @@ export const Menu: React.FC<MenuProps> = ({
     const targetAnchor = (anchorRef?.current ?? anchorEl) as HTMLElement | null;
 
     if (open) {
+      s.revive();
       if (!menuEl.contains(document.activeElement)) {
         prevActiveElementRef.current = document.activeElement as HTMLElement | null;
       }

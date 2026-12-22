@@ -87,6 +87,7 @@ export const Popover: React.FC<PopoverProps> = ({
     const targetAnchor = (anchorRef?.current ?? anchorEl) as HTMLElement | null;
 
     if (open) {
+      s.revive();
       prevActiveElementRef.current = document.activeElement as HTMLElement | null;
       const pad =
         parseFloat(
