@@ -25,6 +25,7 @@ export function GET(): Response {
     "",
     `- [Home](${SITE_URL}/): what LazyLayout is`,
     `- [Open the editor](${SITE_URL}/editor): the studio, in the browser, no account needed`,
+    `- [Privacy](${SITE_URL}/privacy): projects stay in your browser; no accounts, analytics or cookies`,
     `- [Source on GitHub](${GITHUB_URL})`,
     "",
   ].join("\n");

@@ -74,11 +74,10 @@ export const metadata: Metadata = {
     "export to React",
     "visual web editor",
   ],
-  alternates: { canonical: "/" },
+  // the canonical URL and og:url are the home page's own (src/app/page.tsx): set here, every page would claim to be it
   openGraph: {
     type: "website",
     siteName: SITE_NAME,
-    url: "/",
     title: SITE_TITLE,
     description: SITE_DESCRIPTION,
     locale: "en_US",

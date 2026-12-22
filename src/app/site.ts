@@ -14,7 +14,7 @@ export const SITE_TAGLINE = "Design it once. Ship it lazily.";
 export const SITE_TITLE = "LazyLayout: visual web design and motion studio that exports real code";
 
 export const SITE_DESCRIPTION =
-  "LazyLayout is a visual studio in the browser for designing web pages and the motion on them: lay out on a canvas, animate on a timeline, add pointer, scroll and hover interactions without code, and export a Next.js, React, Vue, Svelte or HTML project.";
+  "LazyLayout is a visual studio in the browser for designing web pages and the motion on them: lay out on a canvas, animate on a timeline, add pointer, scroll and hover interactions without code, and export a Next.js, React or HTML project.";
 
 export const GITHUB_URL = "https://github.com/NetPranav/LazyLayout";
 
@@ -26,7 +26,7 @@ export const FEATURES: { name: string; text: string }[] = [
   { name: "Animate on a timeline", text: "Keyframes, easing and a graph editor, markers, and one playback clock for every layer on the page." },
   { name: "Interactions without code", text: "Layers that follow the pointer with springs, scroll-driven motion, hover and press states, and links between pages with transitions." },
   { name: "Effects that stay editable", text: "SVG filters, masks and mattes, repeaters and cloners with effectors, all adjustable after the fact." },
-  { name: "Real code out", text: "Export the whole site as a Next.js, React (Vite), Vue, Svelte or plain HTML project." },
+  { name: "Real code out", text: "Export the whole site as a Next.js, React (Vite) or plain HTML project, with the motion and interactions working. Vue and Svelte exports are newer." },
   { name: "Your files, your device", text: "Projects are saved in your browser and as .lazy.json files you can keep, move and open again." },
 ];
 
@@ -42,14 +42,14 @@ export const FAQ: { q: string; a: string }[] = [
   },
   {
     q: "What does it export?",
-    a: "A complete project for Next.js, React with Vite, Vue, Svelte or plain HTML, with the animations and interactions working.",
+    a: "A complete project for Next.js, React with Vite, or plain HTML, with the animations and interactions working. Vue and Svelte exports are also there, and newer.",
   },
   {
     q: "Where are my projects stored?",
-    a: "In your browser, on your own device. Save a project as a .lazy.json file to keep a copy or move it to another computer. There are no accounts yet.",
+    a: "In your browser, on your own device, and nowhere else: there are no accounts or cloud copies yet. Clearing your browser's site data deletes them, so keep important work with File, Export project file (a .lazy.json file), which also moves a project to another computer.",
   },
   {
     q: "Is it ready to use?",
-    a: "LazyLayout is in beta. The 2D design, motion and export work today. An AI assistant and 3D are in development.",
+    a: "LazyLayout is in beta. The 2D design, motion and export work today, best in Chrome or Edge on a desktop computer. An AI assistant and 3D are in development.",
   },
 ];
