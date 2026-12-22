@@ -96,6 +96,24 @@ async function frame(page: Page, x1: number, y1: number, x2: number, y2: number)
   return (await ofKind(page, "container")).pop()!;
 }
 
+test("a menu opened while another is open or still fading is shown (it takes over the other's place)", async ({ page }) => {
+  await ready(page);
+  await frame(page, 0.1, 0.1, 0.8, 0.8);
+  const label = page.getByTestId("frame-size-label").first();
+  for (const gap of [0, 150]) {
+    await page.getByRole("button", { name: "Shape", exact: true }).click();
+    await expect(page.getByRole("menuitem", { name: /^Rectangle/ })).toBeVisible();
+    if (gap) {
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(gap); // the shape menu is still fading out
+    }
+    await label.click({ force: true });
+    await expect(page.getByRole("menuitem", { name: /Tablet/i }), `opened ${gap} ms after the other menu`).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toHaveCount(0);
+  }
+});
+
 test.describe("Task E: No ghost frame and Desktop / Tablet / Mobile presets", () => {
   test("empty page + Frame tool = exactly one visible frame and no page sheet", async ({ page }) => {
     await ready(page);
