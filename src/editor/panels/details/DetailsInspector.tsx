@@ -10,7 +10,7 @@ import { TypographySection } from "./sections/TypographySection";
 import { ImageSection } from "./sections/ImageSection";
 import { InputSection, InputMore } from "./sections/InputSection";
 import { ToggleSection } from "./sections/ToggleSection";
-import { DividerSection } from "./sections/DividerSection";
+import { DividerSection, DividerMore } from "./sections/DividerSection";
 import { BackgroundSection } from "./sections/BackgroundSection";
 import { IconSection } from "./sections/IconSection";
 import { ShapeSection } from "./sections/ShapeSection";
@@ -67,7 +67,6 @@ import {
   ThemeTokensOptions,
   ImageOptions,
   StatesOptions,
-  DividerOptions,
   BackgroundOptions,
   IconOptions,
   ShapeOptions,
@@ -232,7 +231,7 @@ function getInspectorSections(
             id: "divider",
             title: "Divider",
             children: <DividerSection {...sectionProps} />,
-            moreContent: <DividerOptions {...sectionProps} />,
+            moreContent: <DividerMore {...sectionProps} />,
           },
         ]
       : []),

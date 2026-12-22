@@ -563,11 +563,7 @@ export const Menu: React.FC<MenuProps> = ({
         // retargeting it left its exit timer to hide it a moment later. It opens fresh below.)
         menuEl.style.left = `${Math.max(pad, left)}px`;
         menuEl.style.top = `${Math.max(pad, top)}px`;
-        animateRetarget(menuEl, handoff, new DOMRect(left, top, menuW, menuH), layRef.current);
-        // the glide moves it into place; it must also be shown (menus are hidden until open), or a menu opened while
-        // another was still open or fading stays invisible though it is open
-        menuEl.removeAttribute("data-lv");
-        menuEl.classList.add("ll-open");
+        animateRetarget(menuEl, handoff, new DOMRect(left, top, menuW, menuH), layRef.current); // also marks it open
       } else {
         s.reset();
         subSurfRef.current?.reset();

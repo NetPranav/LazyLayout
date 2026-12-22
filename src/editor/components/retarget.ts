@@ -190,6 +190,10 @@ export function animateRetarget(
 ): Animation | null {
   const blur = options.blur ?? true;
   const reduced = prefersReducedMotion();
+  // Surfaces (menus, selects, popovers) are hidden until they are marked open. One that takes over another's place is
+  // moved here instead of being opened by its spring, so it is marked open here, or it would stay invisible while open.
+  element.removeAttribute("data-lv");
+  element.classList.add("ll-open");
 
   if (reduced) {
     element.style.left = `${toRect.left}px`;
