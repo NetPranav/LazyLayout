@@ -12,9 +12,10 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Studio | LazyLayout",
-  description:
-    "Visual motion editor with dockable panels, a timeline sequencer, and live preview.",
+  title: "Studio",
+  description: "The LazyLayout studio: design on a canvas, animate on a timeline, export the code.",
+  // the app is not a page to land on from a search (robots.txt keeps crawlers out too)
+  robots: { index: false, follow: false },
 };
 
 export default function EditorLayout({
