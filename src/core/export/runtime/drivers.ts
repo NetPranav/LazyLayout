@@ -491,21 +491,28 @@ function createLive(cfg) {
 
 /* Effectors: each copy of a repeater or cloner varied by the pointer's distance or by where the page is scrolled. */
 function createEffectors(cfg) {
-  return { step: function (live) {
+  /* changedOnly (the page): leave out copies at rest that were at rest last time too, since nothing about them changes */
+  return { step: function (live, changedOnly) {
     var out = [];
     cfg.forEach(function (e) {
       var count = e.copies.length + 1;
+      /* only the copies the effect reaches now, and those it reached last time (they go back to rest), are written:
+         thousands of copies at rest cost one distance each, not a style each */
+      var was = e.active || {}, now = {}, bounded = changedOnly && (e.falloff === "linear" || e.falloff === "smoothstep"); /* zero beyond the radius */
+      if (changedOnly) e.active = now;
       e.copies.forEach(function (c) {
         var f = 0;
-        if (e.mode === "pointer") { if (live.pointer) f = falloffOf(e.falloff, Math.hypot(c.cx - live.pointer.x, c.cy - live.pointer.y), e.radius); }
+        if (e.mode === "pointer") { if (live.pointer && (!bounded || (Math.abs(c.cx - live.pointer.x) <= e.radius && Math.abs(c.cy - live.pointer.y) <= e.radius))) f = falloffOf(e.falloff, Math.hypot(c.cx - live.pointer.x, c.cy - live.pointer.y), e.radius); }
         else if (live.progress !== null && count > 1) f = falloffOf(e.falloff, Math.abs(c.i - clamp(live.progress, 0, 1) * (count - 1)), e.spread);
-        if (f === 0) { out.push({ layer: e.layer, i: c.i, transform: c.t, opacity: c.o, filter: "" }); return; }
+        if (f === 0) { if (!changedOnly || was[c.i] || !e.started) out.push({ layer: e.layer, i: c.i, transform: c.t, opacity: c.o, filter: "" }); return; }
+        now[c.i] = true;
         var hue = e.hue * f + 0;
         out.push({ layer: e.layer, i: c.i,
           transform: "translate(" + r4(e.offsetX * f + 0) + "px, " + r4(e.offsetY * f + 0) + "px) " + c.t + " scale(" + r4(1 + (e.scale - 1) * f) + ")",
           opacity: r4(c.o * (1 + (e.fade - 1) * f)),
           filter: hue !== 0 ? "hue-rotate(" + Math.round(hue * 100) / 100 + "deg)" : "" });
       });
+      if (changedOnly) e.started = true;
     });
     return out;
   } };
@@ -638,7 +645,7 @@ const GLUE = `/* The page: the pointer, the scroll and the clock in, CSS out. */
       var key = (p2 ? Math.round(p2.x * 10) + "," + Math.round(p2.y * 10) : "") + "|" + (sc2.max > 0 ? Math.round(Math.min(1, Math.max(0, sc2.y / sc2.max)) * 1000) : "");
       if (key !== lastKey) { /* only when the pointer or the scroll moved */
         lastKey = key;
-        effectors.step({ pointer: p2 ? { x: p2.x, y: p2.y } : null, progress: sc2.max > 0 ? Math.min(1, Math.max(0, sc2.y / sc2.max)) : null }).forEach(function (r) {
+        effectors.step({ pointer: p2 ? { x: p2.x, y: p2.y } : null, progress: sc2.max > 0 ? Math.min(1, Math.max(0, sc2.y / sc2.max)) : null }, true).forEach(function (r) {
           var el = copy(r.layer, r.i); if (!el) return;
           var next = r.transform + "|" + r.opacity + "|" + r.filter;
           if (wrote[r.layer + ":" + r.i] === next) return;

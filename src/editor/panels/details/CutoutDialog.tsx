@@ -1,5 +1,6 @@
 "use client";
 
+import { Checkbox } from "@/editor/components/Checkbox";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/editor/components/Button";
@@ -274,6 +275,23 @@ export const CutoutDialog: React.FC<{ layerId: string; fill?: CutoutFill; onClos
     el.addEventListener("pointerup", up);
   };
 
+  const pickAtDepth = (map: NonNullable<typeof depth>, x: number, y: number) => {
+    if (!picture) return;
+    const near = depthAt(map, picture.pixels.width, picture.pixels.height, x, y);
+    applyPicked(refine(connectedFrom(depthBand(map, near, depthRange / 100), picture.pixels.width, picture.pixels.height, x, y)));
+  };
+  const [pendingDepthPick, setPendingDepthPick] = useState<{ x: number; y: number } | null>(null);
+  const pickRef = useRef(pickAtDepth);
+  useLayoutEffect(() => {
+    pickRef.current = pickAtDepth;
+  });
+  useEffect(() => {
+    if (!depth || !pendingDepthPick) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the click waited for the depth estimate
+    setPendingDepthPick(null);
+    if (how === "depth") pickRef.current(depth, pendingDepthPick.x, pendingDepthPick.y);
+  }, [depth, pendingDepthPick, how]);
+
   const onCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
     if (how === "draw" || justDrew.current) {
       justDrew.current = false;
@@ -284,9 +302,9 @@ export const CutoutDialog: React.FC<{ layerId: string; fill?: CutoutFill; onClos
     const x = ((e.clientX - r.left) / r.width) * picture.pixels.width;
     const y = ((e.clientY - r.top) / r.height) * picture.pixels.height;
     if (how === "depth") {
-      if (!depth) return; // still being estimated
-      const near = depthAt(depth, picture.pixels.width, picture.pixels.height, x, y);
-      applyPicked(refine(connectedFrom(depthBand(depth, near, depthRange / 100), picture.pixels.width, picture.pixels.height, x, y)));
+      // a click while the depth is still being estimated is kept and picked as soon as it is ready
+      if (!depth) setPendingDepthPick({ x, y });
+      else pickAtDepth(depth, x, y);
       return;
     }
     const picked = wandSelect(picture.pixels, [{ x, y }], tolerance, contiguous);
@@ -569,10 +587,9 @@ export const CutoutDialog: React.FC<{ layerId: string; fill?: CutoutFill; onClos
                 </Button>
               ))}
             </div>
-            <label className={`${rowClass} ll:font-sans ll:text-small`} title="A shape you draw (or a depth you pick) settles onto the real edge of the object, within Reach of the line.">
-              <input type="checkbox" checked={snap} onChange={(e) => setSnap(e.target.checked)} aria-label="Snap to edges" />
-              Snap to edges
-            </label>
+            <div className={rowClass} title="A shape you draw (or a depth you pick) settles onto the real edge of the object, within Reach of the line.">
+              <Checkbox checked={snap} onChange={setSnap} aria-label="Snap to edges" label={<span className="ll:font-sans ll:text-small">Snap to edges</span>} />
+            </div>
             {snap && (
               <div className={rowClass}>
                 <span className={labelClass}>Reach</span>
@@ -585,18 +602,16 @@ export const CutoutDialog: React.FC<{ layerId: string; fill?: CutoutFill; onClos
                 <div style={{ flex: 1, minWidth: 120 }}><Slider ariaLabel="Depth range" min={2} max={40} value={depthRange} onChange={setDepthRange} /></div>
               </div>
             )}
-            <label className={`${rowClass} ll:font-sans ll:text-small`} title="Colours the picture by how near each part is: cool is far, warm is near. An estimate from haze, height and detail, so it suits landscapes best.">
-              <input type="checkbox" checked={showDepth} onChange={(e) => setShowDepth(e.target.checked)} aria-label="Show depth" />
-              Show depth {(how === "depth" || showDepth) && !depth ? "(estimating…)" : ""}
-            </label>
+            <div className={rowClass} title="Colours the picture by how near each part is: cool is far, warm is near. An estimate from haze, height and detail, so it suits landscapes best.">
+              <Checkbox checked={showDepth} onChange={setShowDepth} aria-label="Show depth" label={<span className="ll:font-sans ll:text-small">Show depth {(how === "depth" || showDepth) && !depth ? "(estimating…)" : ""}</span>} />
+            </div>
             <div className={rowClass}>
               <span className={labelClass}>Tolerance</span>
               <div style={{ flex: 1, minWidth: 120 }}><Slider ariaLabel="Tolerance" min={1} max={80} value={tolerance} onChange={setTolerance} /></div>
             </div>
-            <label className={`${rowClass} ll:font-sans ll:text-small`}>
-              <input type="checkbox" checked={contiguous} onChange={(e) => setContiguous(e.target.checked)} aria-label="Only connected pixels" />
-              Only connected pixels
-            </label>
+            <div className={rowClass}>
+              <Checkbox checked={contiguous} onChange={setContiguous} aria-label="Only connected pixels" label={<span className="ll:font-sans ll:text-small">Only connected pixels</span>} />
+            </div>
             <div className={rowClass}>
               <span className={labelClass}>Edge</span>
               <div style={{ flex: 1, minWidth: 120 }}><Slider ariaLabel="Edge" min={-12} max={12} value={edge} onChange={setEdge} /></div>
@@ -605,10 +620,9 @@ export const CutoutDialog: React.FC<{ layerId: string; fill?: CutoutFill; onClos
               <span className={labelClass}>Softness</span>
               <div style={{ flex: 1, minWidth: 120 }}><Slider ariaLabel="Softness" min={0} max={12} value={soft} onChange={setSoft} /></div>
             </div>
-            <label className={`${rowClass} ll:font-sans ll:text-small`}>
-              <input type="checkbox" checked={crop} onChange={(e) => setCrop(e.target.checked)} aria-label="Crop to the subject" />
-              Crop to the subject
-            </label>
+            <div className={rowClass}>
+              <Checkbox checked={crop} onChange={setCrop} aria-label="Crop to the subject" label={<span className="ll:font-sans ll:text-small">Crop to the subject</span>} />
+            </div>
             <div className={rowClass} title="Adds copies of the picture on top of it, each showing only what is nearer than a depth. Put something between two of them and the nearer one covers it.">
               <span className={labelClass}>Depth layers</span>
               <div style={{ flex: 1, minWidth: 120 }}><Slider ariaLabel="Depth layers" min={2} max={6} value={layerCount} onChange={setLayerCount} /></div>

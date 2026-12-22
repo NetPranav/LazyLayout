@@ -197,6 +197,30 @@ describe("the exported drivers script runs like the editor (D4)", () => {
       });
     });
 
+    CASES.forEach((props, n) => {
+      it(`case ${n + 1}: writing only what changed leaves every copy with the same CSS as writing all of them`, () => {
+        const d = createDocumentFromLayers([effectorLayer("e", props)]);
+        const c = vm.createContext({ Math, Array, JSON, Object });
+        vm.runInContext(buildDriversExport(d).source!, c);
+        type Row = { i: number; transform: string; opacity: number; filter: string };
+        const ctx = c as unknown as { createEffectors: (c: unknown) => { step: (live: unknown, changedOnly?: boolean) => Row[] }; EFFECTORS: unknown[] };
+        const full = ctx.createEffectors(ctx.EFFECTORS);
+        const page = ctx.createEffectors(ctx.EFFECTORS);
+        const shown = new Map<number, string>();
+        let fewer = false;
+        for (let i = 0; i < 150; i++) {
+          // the pointer wanders, leaves the page and comes back; the scroll goes down and up
+          const live = props["effector.mode"] === "pointer" ? { pointer: i % 50 > 44 ? null : { x: 200 + 260 * Math.sin(i * 0.31), y: 120 + 160 * Math.cos(i * 0.23) }, progress: null } : { pointer: null, progress: Math.abs(Math.sin(i * 0.05)) };
+          const all = full.step(live);
+          const changed = page.step(live, true);
+          if (changed.length < all.length) fewer = true;
+          for (const r of changed) shown.set(r.i, `${r.transform}|${r.opacity}|${r.filter}`);
+          for (const r of all) assert.equal(shown.get(r.i), `${r.transform}|${r.opacity}|${r.filter}`, `input ${i}, copy ${r.i}`);
+        }
+        if (props["effector.falloff"] === "linear" || props["effector.falloff"] === "smoothstep") assert.ok(fewer, "copies at rest are left alone");
+      });
+    });
+
     it("an effector that is not live (a ramp, noise) is not in the script: it is already drawn into the page", () => {
       const l = effectorLayer("e", { "repeat.count": 5, "repeat.x": 40, "effector.mode": "index", "effector.scale": 2 });
       assert.equal(exportableEffectors(createDocumentFromLayers([l])).length, 0);

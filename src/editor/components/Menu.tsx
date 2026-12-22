@@ -172,6 +172,11 @@ export const Menu: React.FC<MenuProps> = ({
   }, [inSub]);
 
   const [isRendered, setIsRendered] = useState(open);
+  // the latest `open`, for the close timer: a menu opened again before its fade-out ends must not be removed by it
+  const openRef = useRef(open);
+  useLayoutEffect(() => {
+    openRef.current = open;
+  }, [open]);
   const [prevOpen, setPrevOpen] = useState(open);
   if (open !== prevOpen) {
     setPrevOpen(open);
@@ -634,6 +639,7 @@ export const Menu: React.FC<MenuProps> = ({
       const t = setTimeout(() => {
         // Focus goes back only if nothing else has taken it during the fade: otherwise a closing menu would pull it
         // out of whatever came next (a text being edited closes itself, a colour picker stops hearing Escape).
+        if (openRef.current) return; // opened again meanwhile (a slow machine can run this timer after the reopen)
         const active = document.activeElement;
         const untaken = !active || active === document.body || menuEl.contains(active);
         setIsRendered(false);
