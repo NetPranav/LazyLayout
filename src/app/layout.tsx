@@ -16,10 +16,11 @@
  * ============================================================================
  */
 
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono, Inter, JetBrains_Mono } from "next/font/google";
 import "@/editor/styles/globals.css";
 import "@/editor/styles/animations.css";
+import { SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, SITE_URL, PUBLISHER } from "./site";
 
 const geistSans = Geist({
   subsets: ["latin"],
@@ -27,28 +28,74 @@ const geistSans = Geist({
   display: "swap",
 });
 
+// Mono sets small labels only: loaded with the page, not preloaded ahead of the headline's font.
 const geistMono = Geist_Mono({
   subsets: ["latin"],
   variable: "--font-geist-mono",
   display: "swap",
+  preload: false,
 });
 
+// Inter and JetBrains Mono are only used inside the editor: not preloaded, so the public pages load two fonts, not four.
 const inter = Inter({
   subsets: ["latin"],
   variable: "--font-inter",
   display: "swap",
+  preload: false,
 });
 
 const jetbrainsMono = JetBrains_Mono({
   subsets: ["latin"],
   variable: "--font-jetbrains-mono",
   display: "swap",
+  preload: false,
 });
 
+// Site verification for Google Search Console and Bing Webmaster Tools: set the codes they give you as environment
+// variables on the host (Vercel), and the tags appear on every page.
+const googleVerification = process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION;
+const bingVerification = process.env.NEXT_PUBLIC_BING_SITE_VERIFICATION;
+
 export const metadata: Metadata = {
-  title: "LazyLayout | AI-Native Motion Design Studio",
-  description:
-    "Visually author interactive motion, effects, and components with GSAP, Framer Motion, SVG, and CSS, and compile to production-grade code.",
+  metadataBase: new URL(SITE_URL),
+  title: { default: SITE_TITLE, template: `%s | ${SITE_NAME}` },
+  description: SITE_DESCRIPTION,
+  applicationName: SITE_NAME,
+  publisher: PUBLISHER.name,
+  category: "technology",
+  keywords: [
+    "web design tool",
+    "website animation",
+    "motion design",
+    "no-code animation",
+    "interactive website builder",
+    "scroll animation",
+    "export to Next.js",
+    "export to React",
+    "visual web editor",
+  ],
+  alternates: { canonical: "/" },
+  openGraph: {
+    type: "website",
+    siteName: SITE_NAME,
+    url: "/",
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+    locale: "en_US",
+  },
+  twitter: { card: "summary_large_image", title: SITE_TITLE, description: SITE_DESCRIPTION },
+  robots: { index: true, follow: true, googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1, "max-video-preview": -1 } },
+  verification: {
+    ...(googleVerification ? { google: googleVerification } : {}),
+    ...(bingVerification ? { other: { "msvalidate.01": bingVerification } } : {}),
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#F3F0E9" },
+    { media: "(prefers-color-scheme: dark)", color: "#1E1E1E" },
+  ],
 };
 
 export default function RootLayout({
