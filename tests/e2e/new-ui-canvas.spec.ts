@@ -535,6 +535,8 @@ test.describe("arranging: what is on top is what you see", () => {
     const ids = await threeColours(page);
     const choose = async (label: RegExp) => {
       await page.waitForTimeout(300); // a person takes a moment to reach the menu
+      // the menu just used fades out while the next opens: wait until only the new one has an Arrange row
+      await expect(page.getByRole("menuitem", { name: /^Arrange/ })).toHaveCount(1);
       await page.getByRole("menuitem", { name: /^Arrange/ }).hover({ force: true });
       const item = page.getByRole("menuitem", { name: label });
       if (!(await item.isVisible().catch(() => false))) await page.getByRole("menuitem", { name: /^Arrange/ }).click();
