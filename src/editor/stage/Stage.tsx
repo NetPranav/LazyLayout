@@ -696,6 +696,11 @@ export const Stage: React.FC<StageProps> = ({
     // elsewhere in the page, but React still passes its events through here): their presses aren't strokes
     const target = e.target as Element | null;
     if (target?.closest?.("[data-stage-chrome]") || (target && !e.currentTarget.contains(target))) return;
+    // A press on the canvas takes focus from whatever outside it had it, as a click anywhere does. The canvas's own
+    // handlers prevent the press's default, which also keeps focus where it was: a tool button kept it, and the arrow
+    // keys then moved along the toolbar instead of nudging the selected layer.
+    const focused = document.activeElement;
+    if (focused instanceof HTMLElement && focused !== document.body && !e.currentTarget.contains(focused)) focused.blur();
     justDragged.current = false;
     dropMenu.current = false; // a menu event from an earlier drag has come by now, if the system sends one
     if (e.button === 2) {
