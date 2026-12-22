@@ -2,7 +2,8 @@
 
 import { withProjectPages } from "@/core/pages/sitePages";
 import { buildSiteExportSync, type LayerLines, type SiteFile, type Styling, type Target } from "@/core/export/site";
-import { exportCurrentSite } from "@/core/export/site/editorExport";
+import { exportCurrentSections, exportCurrentSite } from "@/core/export/site/editorExport";
+import type { SectionTarget } from "@/core/export/section";
 import { ZipPacker } from "@/compiler/export/ZipPacker";
 import type { MotionDocument } from "@/core/document/schema";
 import type { PageDefinition } from "@/core/store/useProjectStore";
@@ -152,6 +153,8 @@ export function compileSitePreview(input: {
   styling: Styling;
   projectName?: string;
   pages?: Record<string, PageDefinition>;
+  /** Only these pages (frame ids); left out: all of them. */
+  frames?: readonly string[] | null;
 }): CompiledSiteResult {
   const t0 = typeof performance !== "undefined" ? performance.now() : Date.now();
   const resolvedStyling = effectiveStyling(input.target, input.styling);
@@ -160,6 +163,7 @@ export function compileSitePreview(input: {
     styling: resolvedStyling,
     projectName: input.projectName || "LazyLayout site",
     loading: loadingSpecsOf(input.pages),
+    frames: input.frames ?? null,
     warnMissingAssets: false,
     layerLines: true,
   });
@@ -185,11 +189,13 @@ export async function downloadSiteArchive(options: {
   styling: Styling;
   projectName?: string;
   include?: ReadonlySet<string>;
+  frames?: readonly string[] | null;
 }): Promise<{ filename: string; fileCount: number; warnings: string[] }> {
   const resolvedStyling = effectiveStyling(options.target, options.styling);
   const site = await exportCurrentSite({
     target: options.target,
     styling: resolvedStyling,
+    frames: options.frames ?? null,
     ...(options.projectName ? { projectName: options.projectName } : {}),
   });
   const packer = new ZipPacker();
@@ -207,4 +213,36 @@ export async function downloadSiteArchive(options: {
   const filename = `${slug}-${options.target}.zip`;
   packer.download(filename);
   return { filename, fileCount, warnings: site.warnings };
+}
+
+/** A section is written for the framework the site uses: React for Next.js and Vite (Next.js keeps `"use client"`). */
+export function sectionOptionsFor(target: Target): { target: SectionTarget; folder: string; useClient: boolean } {
+  if (target === "next") return { target: "react", folder: "components/lazylayout", useClient: true };
+  if (target === "vite") return { target: "react", folder: "src/components/lazylayout", useClient: false };
+  if (target === "vue") return { target: "vue", folder: "src/components/lazylayout", useClient: false };
+  if (target === "svelte") return { target: "svelte", folder: "src/components/lazylayout", useClient: false };
+  return { target: "html", folder: "lazylayout", useClient: false };
+}
+
+/**
+ * Download one section as a ZIP shaped like the project root: unzip it into the app's folder and the component lands in
+ * its components folder, its pictures and fonts in `public/lazylayout/<section>/`. Nothing to install.
+ */
+export async function downloadSectionArchive(options: {
+  target: Target;
+  sectionId: string;
+  include?: ReadonlySet<string>;
+}): Promise<{ filename: string; fileCount: number; warnings: string[] }> {
+  const sec = await exportCurrentSections([options.sectionId], sectionOptionsFor(options.target));
+  const packer = new ZipPacker();
+  let fileCount = 0;
+  for (const f of sec.files) {
+    if (options.include && !options.include.has(f.path)) continue;
+    if (typeof f.content === "string") packer.addFile(f.path, f.content);
+    else packer.addBinary(f.path, f.content);
+    fileCount++;
+  }
+  const filename = `${sec.sections[0]?.slug ?? "section"}-${options.target}.zip`;
+  packer.download(filename);
+  return { filename, fileCount, warnings: sec.warnings };
 }

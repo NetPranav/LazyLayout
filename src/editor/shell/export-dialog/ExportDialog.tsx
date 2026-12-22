@@ -8,18 +8,25 @@ import { IconButton } from "@/editor/components/IconButton";
 import { Button } from "@/editor/components/Button";
 import { Select } from "@/editor/components/Select";
 import { Checkbox } from "@/editor/components/Checkbox";
+import { SegmentedControl } from "@/editor/components/SegmentedControl";
 import { useMounted } from "@/editor/components/useMounted";
 import { springAnim } from "@/editor/motion/ease";
 import { isMotionOff } from "@/editor/motion/reducedMotion";
 import { SyntaxHighlighter } from "@/editor/panels/code-view/SyntaxHighlighter";
 import { exportCurrentFile, exportRepoZip, npmInstallCommand } from "@/editor/panels/code-view/codeExport";
 import { effectiveStyling, useCodeExportConfigStore, type Styling, type Target } from "@/editor/panels/code-view/codeExportConfigStore";
-import { primaryEntryFile } from "@/editor/panels/code-view/siteExportAdapter";
+import { downloadSectionArchive, primaryEntryFile } from "@/editor/panels/code-view/siteExportAdapter";
+import { chosenPages, exportedPages } from "@/core/export/site/plan";
+import { sectionCandidates } from "@/core/export/section";
+import { withProjectPages } from "@/core/pages/sitePages";
+import { useDocument } from "@/core/store/useDocumentStore";
+import { useProjectStore } from "@/core/store/useProjectStore";
+import { useSelectionStore } from "@/core/store/useSelectionStore";
 import { consoleStore } from "@/editor/panels/console/consoleStore";
 import { useExportUiStore } from "@/core/store/useExportUiStore";
 import { ExportFileTree } from "./ExportFileTree";
 import { formatBytes, useExportFiles } from "./exportFiles";
-import { openExportDialog, useExportDialogStore, type ExportFormat } from "./useExportDialogStore";
+import { openExportDialog, useExportDialogStore, type ExportFormat, type ExportScope } from "./useExportDialogStore";
 import "./export-dialog.css";
 
 const FORMAT_OPTIONS = [
@@ -27,6 +34,16 @@ const FORMAT_OPTIONS = [
   { value: "file", label: "Current file" },
   { value: "npm", label: "Copy npm install" },
 ] as const;
+
+const SECTION_FORMAT_OPTIONS = [
+  { value: "zip", label: "Section .zip" },
+  { value: "file", label: "Section file" },
+] as const;
+
+const SCOPE_OPTIONS: Array<{ value: ExportScope; label: string; title: string }> = [
+  { value: "site", label: "Whole site", title: "Every page as a route of a new app" },
+  { value: "section", label: "One section", title: "One frame or layer as one file to drop into an app you already have" },
+];
 
 const SETUP_OPTIONS: Array<{ value: Target; label: string }> = [
   { value: "next", label: "Next.js (App Router)" },
@@ -64,6 +81,33 @@ const ExportSheet: React.FC = () => {
   const setIncluded = useExportDialogStore((s) => s.setIncluded);
   const setFormat = useExportDialogStore((s) => s.setFormat);
   const close = useExportDialogStore((s) => s.close);
+  const scope = useExportDialogStore((s) => s.scope);
+  const skippedFrames = useExportDialogStore((s) => s.skippedFrames);
+  const sectionId = useExportDialogStore((s) => s.sectionId);
+  const setScope = useExportDialogStore((s) => s.setScope);
+  const setFrameIncluded = useExportDialogStore((s) => s.setFrameIncluded);
+  const setSection = useExportDialogStore((s) => s.setSection);
+
+  // Whole site: every page (or, with no pages, every top-level frame from left to right) becomes a route; a page left
+  // out is not exported, and if the home page is left out the first one kept becomes "/".
+  const doc = useDocument((d) => d);
+  const projectPages = useProjectStore((s) => s.pages);
+  const selectedIds = useSelectionStore((s) => s.selectedIds);
+  const siteDoc = useMemo(() => withProjectPages(doc, projectPages), [doc, projectPages]);
+  const loadingRoots = useMemo(() => new Set(Object.values(projectPages ?? {}).filter((p) => p.kind === "loading").map((p) => p.rootElementId)), [projectPages]);
+  const sitePages = useMemo(() => exportedPages(siteDoc).filter((p) => !loadingRoots.has(p.id)), [siteDoc, loadingRoots]);
+  const frames = useMemo(
+    () => (skippedFrames.some((id) => sitePages.some((p) => p.id === id)) ? sitePages.filter((p) => !skippedFrames.includes(p.id)).map((p) => p.id) : null),
+    [sitePages, skippedFrames],
+  );
+  const routes = useMemo(() => new Map(chosenPages(siteDoc, frames).map((p) => [p.id, p.route] as const)), [siteDoc, frames]);
+  // One section: the selected layer, or any top-level frame, or a section inside one
+  const candidates = useMemo(() => sectionCandidates(doc, selectedIds), [doc, selectedIds]);
+  const section = sectionId && doc.layers[sectionId] ? sectionId : (candidates[0]?.id ?? null);
+  const request = useMemo(
+    () => (scope === "section" ? { scope: "section" as const, sectionId: section } : { scope: "site" as const, frames }),
+    [scope, section, frames],
+  );
 
   const target = useCodeExportConfigStore((s) => s.target);
   const styling = useCodeExportConfigStore((s) => s.styling);
@@ -71,7 +115,7 @@ const ExportSheet: React.FC = () => {
   const setStyling = useCodeExportConfigStore((s) => s.setStyling);
   const resolvedStyling = effectiveStyling(target, styling);
 
-  const { files, tree, warnings } = useExportFiles(true);
+  const { files, tree, warnings } = useExportFiles(true, request);
   const excludedSet = useMemo(() => new Set(excluded), [excluded]);
   const current = useMemo(
     () => files.find((f) => f.path === selectedPath) ?? primaryEntryFile(files),
@@ -188,7 +232,7 @@ const ExportSheet: React.FC = () => {
     }
   };
 
-  const canRun = format === "zip" ? included.length > 0 : format === "file" ? current !== null : true;
+  const canRun = format === "zip" ? included.length > 0 : format === "file" ? current !== null : scope === "site";
 
   const run = () => {
     if (phase !== "idle" || !canRun) return;
@@ -196,9 +240,22 @@ const ExportSheet: React.FC = () => {
     later(() => {
       void (async () => {
         try {
-          if (format === "zip") {
-            const name = await exportRepoZip(new Set(included.map((f) => f.path)));
+          if (format === "zip" && scope === "section" && section) {
+            const r = await downloadSectionArchive({ target, sectionId: section, include: new Set(included.map((f) => f.path)) });
+            consoleStore.appendLog("info", "export", `${r.filename} downloaded: ${r.fileCount} files. Unzip it into your app's folder.`);
+          } else if (format === "zip") {
+            const name = await exportRepoZip(new Set(included.map((f) => f.path)), frames);
             consoleStore.appendLog("info", "export", `${name} downloaded: ${included.length} files`);
+          } else if (format === "file" && scope === "section" && current) {
+            // the section file as the dialog shows it
+            const name = current.path.split("/").pop() || "section.txt";
+            const url = URL.createObjectURL(new Blob([current.content], { type: "text/plain;charset=utf-8" }));
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = name;
+            a.click();
+            URL.revokeObjectURL(url);
+            consoleStore.appendLog("info", "export", `Downloaded ${name}`);
           } else if (format === "file" && current) {
             const r = exportCurrentFile(current.path);
             consoleStore.appendLog(r.ok ? "info" : "warn", "export", r.ok ? `Downloaded ${r.name}` : "No generated file to download");
@@ -262,7 +319,7 @@ const ExportSheet: React.FC = () => {
           <IconButton aria-label="Close" tooltip={false} icon={<Icon icon={X} size={16} />} onClick={requestClose} />
         </div>
 
-        {files.length === 0 ? (
+        {files.length === 0 && sitePages.length === 0 && candidates.length === 0 ? (
           <div className="ll:flex-1 ll:grid ll:place-items-center ll:text-body ll:text-muted">Nothing to export yet.</div>
         ) : (
           <div className="ll-xd-body">
@@ -271,6 +328,20 @@ const ExportSheet: React.FC = () => {
                 <ExportFileTree tree={tree} selectedPath={current?.path ?? null} excluded={excluded} onSelect={select} onSetIncluded={setIncluded} />
               </div>
               <div className="ll:flex ll:flex-col ll:gap-2 ll:p-3 ll:border-t ll:border-border ll:shrink-0">
+                <ExportScopeControls
+                  scope={scope}
+                  onScope={(v) => {
+                    setScope(v);
+                    if (v === "section" && format === "npm") setFormat("zip");
+                  }}
+                  sitePages={sitePages}
+                  skipped={skippedFrames}
+                  routes={routes}
+                  onFrame={setFrameIncluded}
+                  candidates={candidates}
+                  section={section}
+                  onSection={setSection}
+                />
                 <div className="ll:flex ll:items-center ll:justify-between ll:gap-2 ll:text-small ll:text-muted">
                   <span>Setup</span>
                   {target === "html" && <span>Plain CSS</span>}
@@ -289,7 +360,7 @@ const ExportSheet: React.FC = () => {
                 <Select
                   options={stylingOptionsFor(target)}
                   value={resolvedStyling}
-                  disabled={target === "html"}
+                  disabled={target === "html" || scope === "section"}
                   onChange={(next) => {
                     setStyling(next as Styling);
                     if (excluded.length > 0) setIncluded(excluded, true);
@@ -350,7 +421,7 @@ const ExportSheet: React.FC = () => {
 
         <div className="ll-xd-foot ll:px-4 ll:py-3 ll:border-t ll:border-border ll:shrink-0">
           <Select
-            options={FORMAT_OPTIONS}
+            options={scope === "section" ? SECTION_FORMAT_OPTIONS : FORMAT_OPTIONS}
             value={format}
             onChange={(v) => setFormat(v as ExportFormat)}
             aria-label="Export format"
@@ -381,6 +452,46 @@ const ExportSheet: React.FC = () => {
     </div>
   );
 };
+
+/** What to export: the whole site (with a page list to leave pages out) or one section, and the rule that goes with it. */
+const ExportScopeControls: React.FC<{
+  scope: ExportScope;
+  onScope: (scope: ExportScope) => void;
+  sitePages: Array<{ id: string; name: string }>;
+  skipped: readonly string[];
+  routes: ReadonlyMap<string, string>;
+  onFrame: (id: string, included: boolean) => void;
+  candidates: Array<{ id: string; label: string }>;
+  section: string | null;
+  onSection: (id: string) => void;
+}> = ({ scope, onScope, sitePages, skipped, routes, onFrame, candidates, section, onSection }) => (
+  <div className="ll:flex ll:flex-col ll:gap-2">
+    <span className="ll:text-small ll:text-muted">What to export</span>
+    <SegmentedControl options={SCOPE_OPTIONS} value={scope} onChange={onScope} size="sm" ariaLabel="What to export" />
+    {scope === "site" ? (
+      sitePages.length > 1 && (
+        <>
+        <div role="group" aria-label="Pages to export" className="ll:flex ll:flex-col ll:gap-1 ll:max-h-32 ll:overflow-y-auto">
+          {sitePages.map((p) => (
+            <div key={p.id} className="ll:flex ll:items-center ll:justify-between ll:gap-2">
+              <Checkbox checked={!skipped.includes(p.id)} onChange={(v) => onFrame(p.id, v)} label={p.name} aria-label={`Export ${p.name}`} />
+              <span className="ll:font-mono ll:text-micro ll:text-muted ll:truncate">{routes.get(p.id) ?? "left out"}</span>
+            </div>
+          ))}
+        </div>
+        <p className="ll:m-0 ll:text-micro ll:text-muted">Each page is a route. Leave out the home page and the first one kept becomes /.</p>
+        </>
+      )
+    ) : candidates.length === 0 ? (
+      <p className="ll:m-0 ll:text-micro ll:text-muted">Draw a frame first: a section is a frame or a layer in one.</p>
+    ) : (
+      <>
+        <Select options={candidates.map((c) => ({ value: c.id, label: c.label }))} value={section ?? undefined} onChange={onSection} size="sm" aria-label="Section to export" className="ll:w-full" searchable={candidates.length > 8} />
+        <p className="ll:m-0 ll:text-micro ll:text-muted">One file, its styles kept inside it, nothing to install. Pictures go in public/lazylayout/.</p>
+      </>
+    )}
+  </div>
+);
 
 /** The Export sheet: pick the generated files, preview each, and download the repo as a .zip (or one file, or the install command). */
 export const ExportDialog: React.FC = () => {

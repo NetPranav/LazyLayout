@@ -19,10 +19,10 @@ import { buildSmoothScrollSource } from "../runtime/smoothScroll";
 import { buildVariantsSource } from "../runtime/variants";
 import { buildEffectsSource } from "../runtime/effects";
 import { pageTransitionsScript } from "../runtime/pageTransitions";
-import { exportedPages } from "./plan";
+import { chosenPages } from "./plan";
 
 export type { LayerLines, SiteFile, Styling, Target, SitePlan };
-export { buildPlan, exportedPages } from "./plan";
+export { buildPlan, chosenPages, exportedPages } from "./plan";
 
 export interface SiteExportOptions {
   target: Target;
@@ -34,6 +34,8 @@ export interface SiteExportOptions {
   loading?: { rootId: string; toRootId: string | null }[];
   /** Write a grid of identical plain dots as one element (default true); false draws every dot, for a test to compare the two. */
   dotGrids?: boolean;
+  /** Only these pages (frame ids); null or left out: every page (see `PlanOptions.frames`). */
+  frames?: readonly string[] | null;
 }
 
 export interface SiteExport {
@@ -53,7 +55,7 @@ export interface SiteExportSyncOptions extends Omit<SiteExportOptions, "readAsse
 
 function prepareSiteExport(doc: MotionDocument, options: Omit<SiteExportOptions, "readAsset">) {
   const styling: Styling = options.target === "html" ? "css" : options.styling;
-  const plan = buildPlan(doc, { dotGrids: options.dotGrids, styling: options.styling, hrefs: options.target === "html" ? "files" : "routes", components: options.target !== "html", loading: options.loading });
+  const plan = buildPlan(doc, { dotGrids: options.dotGrids, styling: options.styling, hrefs: options.target === "html" ? "files" : "routes", components: options.target !== "html", loading: options.loading, frames: options.frames });
   const warnings = [...plan.warnings];
   if (options.target !== "next" && (options.loading?.length ?? 0) > 0) warnings.push("Loading pages are written for the Next.js target only (as loading.tsx); this export leaves them out.");
   const loadingRoutes = plan.pages.filter((p) => p.kind === "loading").map((p) => p.route);
@@ -106,7 +108,7 @@ function finalizeSiteExport(
   // Scroll animations (Design track D11): one script for the clips that scrub, reveal or pin
   if (scroll.clips.length > 0) addScript("lazylayout-scroll.js", buildScrollClipsSource(scroll.clips));
   // Smooth scrolling (Design track D14): one small script for the site, when a page frame asks for it
-  const tau = Math.max(0, ...exportedPages(doc).map((p) => { const v = doc.layers[p.id]?.properties["scroll.smooth"]; return typeof v === "number" && Number.isFinite(v) ? v : 0; }));
+  const tau = Math.max(0, ...chosenPages(doc, options.frames).map((p) => { const v = doc.layers[p.id]?.properties["scroll.smooth"]; return typeof v === "number" && Number.isFinite(v) ? v : 0; }));
   if (tau > 0) addScript("lazylayout-smooth.js", buildSmoothScrollSource({ tau }));
   // Components that switch on click, hover or press
   if (plan.variantSwaps) {

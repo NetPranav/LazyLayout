@@ -4,9 +4,11 @@ import { useEffect, useMemo, useState } from "react";
 import { useProjectStore } from "@/core/store/useProjectStore";
 import { useProjectMetaStore } from "@/core/store/useProjectMetaStore";
 import { useDocument } from "@/core/store/useDocumentStore";
-import { exportCurrentSite } from "@/core/export/site/editorExport";
+import { exportCurrentSections, exportCurrentSite } from "@/core/export/site/editorExport";
+import { buildSectionExport } from "@/core/export/section";
 import type { SiteFile } from "@/core/export/site";
 import { useCodeExportConfigStore, effectiveStyling } from "@/editor/panels/code-view/codeExportConfigStore";
+import { sectionOptionsFor } from "@/editor/panels/code-view/siteExportAdapter";
 import {
   categoryOfPath,
   compileSitePreview,
@@ -83,8 +85,11 @@ function mapSiteFiles(siteFiles: readonly SiteFile[]): { files: ExportFile[]; tr
   return { files, tree: compiledFilesToTree(asCompiled) };
 }
 
-/** The generated repository's files (including IndexedDB assets and warnings), reacting live to document & target/styling changes. */
-export function useExportFiles(active: boolean): {
+/** What the dialog exports: the whole site (its pages, or only the frames chosen) or one layer as a section file. */
+export type ExportRequest = { scope: "site"; frames: readonly string[] | null } | { scope: "section"; sectionId: string | null };
+
+/** The generated files (including IndexedDB assets and warnings), reacting live to document, target, styling and scope changes. */
+export function useExportFiles(active: boolean, request: ExportRequest = { scope: "site", frames: null }): {
   files: ExportFile[];
   tree: FileItem[];
   warnings: string[];
@@ -96,16 +101,23 @@ export function useExportFiles(active: boolean): {
   const target = useCodeExportConfigStore((s) => s.target);
   const styling = useCodeExportConfigStore((s) => s.styling);
 
+  const frames = request.scope === "site" ? request.frames : null;
+  const sectionId = request.scope === "section" ? request.sectionId : null;
   const preview = useMemo(() => {
     if (!active) return { files: [] as ExportFile[], tree: [] as FileItem[], warnings: [] as string[] };
-    const syncRes = compileSitePreview({ doc, target, styling, projectName, pages });
+    if (request.scope === "section") {
+      if (!sectionId) return { files: [] as ExportFile[], tree: [] as FileItem[], warnings: [] as string[] };
+      const sec = buildSectionExport(doc, [sectionId], sectionOptionsFor(target));
+      return { ...mapSiteFiles(sec.files), warnings: sec.warnings };
+    }
+    const syncRes = compileSitePreview({ doc, target, styling, projectName, pages, frames });
     const asSite: SiteFile[] = syncRes.files.map((f) => ({
       path: f.path,
       content: f.isBinary ? new Uint8Array(f.bytes ?? 0) : f.content,
     }));
     const mapped = mapSiteFiles(asSite);
     return { ...mapped, warnings: syncRes.warnings };
-  }, [active, doc, target, styling, projectName, pages]);
+  }, [active, doc, target, styling, projectName, pages, request.scope, frames, sectionId]);
 
   const [asyncResult, setAsyncResult] = useState<{
     key: string;
@@ -115,7 +127,7 @@ export function useExportFiles(active: boolean): {
   } | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const requestKey = `${target}:${effectiveStyling(target, styling)}:${projectName}:${Object.keys(doc.layers).length}`;
+  const requestKey = `${request.scope}:${sectionId ?? ""}:${(frames ?? []).join(",")}:${target}:${effectiveStyling(target, styling)}:${projectName}:${Object.keys(doc.layers).length}`;
 
   useEffect(() => {
     if (!active) return undefined;
@@ -123,11 +135,13 @@ export function useExportFiles(active: boolean): {
     /* eslint-disable react-hooks/set-state-in-effect -- async site export reads IndexedDB assets on open/change */
     setBusy(true);
     /* eslint-enable react-hooks/set-state-in-effect */
-    void exportCurrentSite({
-      target,
-      styling: effectiveStyling(target, styling),
-      projectName,
-    })
+    const build =
+      request.scope === "section"
+        ? sectionId
+          ? exportCurrentSections([sectionId], sectionOptionsFor(target))
+          : Promise.resolve({ files: [], warnings: [] })
+        : exportCurrentSite({ target, styling: effectiveStyling(target, styling), projectName, frames });
+    void build
       .then((site) => {
         if (!live) return;
         const mapped = mapSiteFiles(site.files);
@@ -139,7 +153,7 @@ export function useExportFiles(active: boolean): {
     return () => {
       live = false;
     };
-  }, [active, doc, pages, projectName, target, styling, requestKey]);
+  }, [active, doc, pages, projectName, target, styling, requestKey, request.scope, sectionId, frames]);
 
   if (!active) return { files: [], tree: [], warnings: [], busy: false };
   if (asyncResult && asyncResult.key === requestKey) {
