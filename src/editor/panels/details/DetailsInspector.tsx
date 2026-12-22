@@ -99,7 +99,7 @@ const a11yAddRef: AddRef = {};
 
 export function getInspectorDesignSections(
   inspector: ReturnType<typeof useSelectionInspector>,
-  onOpenBlueprint?: () => void
+  _onOpenBlueprint?: (graphId?: string) => void
 ): DesignSectionConfig[] {
   // Empty state: when no element is selected, show the Page inspector sections (prototype parity)
   if (!inspector.hasSelection) {
@@ -526,7 +526,7 @@ export function getInspectorDesignSections(
 export function getInspectorExtraSections(
   inspector: ReturnType<typeof useSelectionInspector>,
   kind: "animation" | "data-logic",
-  onOpenBlueprint?: () => void
+  onOpenBlueprint?: (graphId?: string) => void
 ): DesignSectionConfig[] {
   if (!inspector.hasSelection) return [];
   const sectionProps = {
@@ -575,9 +575,12 @@ export function getInspectorExtraSections(
 }
 
 /** Those sections as a block under a Motion or Code inspector. */
-export const InspectorExtras: React.FC<{ kind: "animation" | "data-logic" }> = ({ kind }) => {
+export const InspectorExtras: React.FC<{
+  kind: "animation" | "data-logic";
+  onOpenBlueprint?: (graphId?: string) => void;
+}> = ({ kind, onOpenBlueprint }) => {
   const inspector = useSelectionInspector();
-  const sections = getInspectorExtraSections(inspector, kind);
+  const sections = getInspectorExtraSections(inspector, kind, onOpenBlueprint);
   if (sections.length === 0) return null;
   return (
     <div className="ll:flex ll:flex-col ll:w-full ll:border-t ll:border-border" data-testid={`inspector-extras-${kind}`}>

@@ -20,6 +20,7 @@ import { useInspectorDimension } from "@/editor/panels/details/inspectorDimensio
 import { getSurfaceSections } from "@/editor/panels/details/sections/SurfaceSections";
 import { useViewportStore } from "@/core/render/scene3d/viewportStore";
 import { useDocument } from "@/core/store/useDocumentStore";
+import { useLogicWorkspaceStore } from "@/editor/panels/blueprint/useLogicWorkspaceStore";
 import { LazyProperties3d as Properties3d } from "./lazyPanels";
 
 export interface RightPanelConnectedProps {
@@ -106,6 +107,13 @@ export const RightPanelConnected: React.FC<RightPanelConnectedProps> = ({
   // 3D selection (or active 3D scene editing mode) in viewport store mounts Properties3d editor
   const has3dSelection = Boolean(effective3dId && (dimension === "3d" || Boolean(editingSceneId) || !inspector.hasSelection));
 
+  const openBlueprintForSelection = React.useCallback(
+    (graphId?: string) => {
+      useLogicWorkspaceStore.getState().openLogic(graphId ?? null, inspector.selectedId ?? null);
+    },
+    [inspector.selectedId],
+  );
+
   // the 2D / 3D switch: the same selection, its Figma-style or its Blender-style settings
   const designSections =
     dimension === "3d" && inspector.hasSelection
@@ -118,7 +126,7 @@ export const RightPanelConnected: React.FC<RightPanelConnectedProps> = ({
           onUpdateProp: inspector.onUpdateProp,
           onUpdateProps: inspector.onUpdateProps,
         })
-      : getInspectorDesignSections(inspector);
+      : getInspectorDesignSections(inspector, openBlueprintForSelection);
 
   if (mode === "motion") {
     return (
@@ -132,7 +140,7 @@ export const RightPanelConnected: React.FC<RightPanelConnectedProps> = ({
     return (
       <RightPanelFrame mode={mode} {...aiSharedProps}>
         <CodeInspector />
-        <InspectorExtras kind="data-logic" />
+        <InspectorExtras kind="data-logic" onOpenBlueprint={openBlueprintForSelection} />
       </RightPanelFrame>
     );
   }
