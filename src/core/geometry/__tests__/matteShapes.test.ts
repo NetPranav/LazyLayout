@@ -11,6 +11,33 @@ function doc(spec: Record<string, { archetype: string; parent: string | null; pr
 }
 const abs = (x: number, y: number, w: number, h: number, extra: Props = {}): Props => ({ positioning: "absolute", "frame.x": x, "frame.y": y, "frame.width": w, "frame.height": h, ...extra });
 
+describe("a vector path as a matte", () => {
+  // a triangle in the path's 200 x 200 space, drawn in a 100 x 50 frame
+  const tri = (extra: Props = {}) => doc({
+    root: { archetype: "container", parent: null, props: {}, children: ["p"] },
+    p: { archetype: "svgPath", parent: "root", props: abs(10, 20, 100, 50, { "svg.path": "M0 0L200 0L100 200Z", "svg.fill": "#000", ...extra }) },
+  });
+
+  it("is its own outline, stretched to its frame, not its box", () => {
+    const layers = tri();
+    const shapes = matteSourceShapes(layers, "p", (id) => layers[id].properties)!;
+    assert.equal(shapes.length, 1);
+    assert.ok(shapes[0].path, "the outline is kept");
+    const d = matteShapesPath(shapes, { x: 0, y: 0 });
+    assert.match(d, /^M 10 20 /);
+    // the corners: top left, top right and the bottom middle of the frame
+    for (const corner of ["110 20", "60 70"]) assert.ok(d.includes(corner), corner);
+    assert.ok(!d.includes("10 70"), "no box corner at the bottom left");
+  });
+
+  it("an unfilled or open path is still its box", () => {
+    for (const extra of [{ "svg.fill": "none" }, { "svg.path": "M0 0L200 0L100 200" }]) {
+      const layers = tri(extra);
+      assert.equal(matteSourceShapes(layers, "p", (id) => layers[id].properties)![0].path, undefined);
+    }
+  });
+});
+
 describe("a matte made of many shapes", () => {
   it("one dot with a grid clone is every dot", () => {
     const layers = doc({

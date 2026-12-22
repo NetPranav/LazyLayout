@@ -226,6 +226,19 @@ describe("Phase 49: the targets", () => {
     assert.ok(pkg.devDependencies.tailwindcss);
   });
 
+  it("a page whose name starts with a digit (\"1 White\") gets a component name code accepts", async () => {
+    setDocument(createDocumentFromLayers([page("home", "1 White", 0, ["head"]), box("head", "home", "Heading", { "content.text": "Hi" }, "text"), page("two", "2 Sparkle", 1560, ["abox"]), box("abox", "two", "AboutBox")]));
+    const next = await files(getDocument(), "next", "css");
+    assert.match(text(next, "app/page.tsx"), /export default function Page1White\(\)/);
+    const vite = await files(getDocument(), "vite", "css");
+    assert.ok(vite.some((x) => x.path === "src/pages/Page2Sparkle.tsx"));
+    assert.match(text(vite, "src/App.tsx"), /import Page1White from "\.\/pages\/Page1White"/);
+    for (const file of [...next, ...vite].filter((x) => /\.tsx$/.test(x.path))) {
+      const out = ts.transpileModule(String(file.content), { reportDiagnostics: true, fileName: file.path, compilerOptions: { jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } });
+      assert.equal(out.diagnostics?.length ?? 0, 0, file.path);
+    }
+  });
+
   it("the generated React code is valid TSX (parsed by the TypeScript compiler)", async () => {
     for (const target of ["next", "vite"] as const) {
       for (const styling of ["css", "modules", "tailwind"] as const) {

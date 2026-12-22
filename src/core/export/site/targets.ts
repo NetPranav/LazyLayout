@@ -62,7 +62,11 @@ export function assetFileName(id: string, mime: string): string {
 }
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "site";
-const pascal = (s: string) => s.replace(/[^a-zA-Z0-9]+/g, " ").trim().split(" ").filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join("") || "Page";
+/** A page's name as a component name: `Pricing plans` is `PricingPlans`; one that would start with a digit (`1 White`) gets `Page` before it, as no name in code may. */
+const pascal = (s: string) => {
+  const name = s.replace(/[^a-zA-Z0-9]+/g, " ").trim().split(" ").filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join("") || "Page";
+  return /^[0-9]/.test(name) ? `Page${name}` : name;
+};
 
 /** Replaces `{{asset:<id>}}` with the path the file has from where the text lives. */
 export function withAssetPaths(text: string, prefix: string, files: Map<string, string>): string {
