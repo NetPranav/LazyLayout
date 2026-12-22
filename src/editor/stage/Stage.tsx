@@ -967,6 +967,7 @@ export const Stage: React.FC<StageProps> = ({
 
   const handleToolPointerCancel = () => {
     gesture.current = null;
+    rightPan.current = null; // or the next menu event (the keyboard's menu key) would be held for a release that never comes
     setDrawPreview(null);
   };
 
