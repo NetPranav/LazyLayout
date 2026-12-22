@@ -610,6 +610,10 @@ export const Stage: React.FC<StageProps> = ({
     | null
   >(null);
   const justDragged = useRef(false);
+  // A right-button drag pans the canvas (LA-032); a right-click without a drag still opens the menu. The menu is held back
+  // while the button is down (macOS fires it on press, Windows and Linux on release) and dropped after a drag.
+  const rightPan = useRef<{ startX: number; startY: number; from: { x: number; y: number }; moved: boolean; held: EventTarget | null } | null>(null);
+  const dropMenu = useRef(false);
   const [drawPreview, setDrawPreview] = useState<DrawPreview | null>(null);
   const toolCursor = activeTool === "hand" ? "grab" : activeTool === "pen" || activeTool === "pencil" || activeTool === "brush" ? "crosshair" : creationSpecFor(activeTool, activeShape) ? "crosshair" : undefined;
 
@@ -692,8 +696,19 @@ export const Stage: React.FC<StageProps> = ({
     // elsewhere in the page, but React still passes its events through here): their presses aren't strokes
     const target = e.target as Element | null;
     if (target?.closest?.("[data-stage-chrome]") || (target && !e.currentTarget.contains(target))) return;
+    // A press on the canvas takes focus from whatever outside it had it, as a click anywhere does. The canvas's own
+    // handlers prevent the press's default, which also keeps focus where it was: a tool button kept it, and the arrow
+    // keys then moved along the toolbar instead of nudging the selected layer.
+    const focused = document.activeElement;
+    if (focused instanceof HTMLElement && focused !== document.body && !e.currentTarget.contains(focused)) focused.blur();
     justDragged.current = false;
-    if (e.button !== 0) return; // the right button only opens the canvas menu: it never pans or switches tools
+    dropMenu.current = false; // a menu event from an earlier drag has come by now, if the system sends one
+    if (e.button === 2) {
+      // the right button never switches tools or draws: a drag pans, a click opens the menu (on release)
+      rightPan.current = { startX: e.clientX, startY: e.clientY, from: pan, moved: false, held: null };
+      return;
+    }
+    if (e.button !== 0) return;
     if (activeTool === "hand") {
       gesture.current = { kind: "pan", startX: e.clientX, startY: e.clientY, from: pan };
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -774,6 +789,16 @@ export const Stage: React.FC<StageProps> = ({
   };
 
   const handleToolPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const rp = rightPan.current;
+    if (rp && (e.buttons & 2) !== 0) {
+      if (!rp.moved && Math.hypot(e.clientX - rp.startX, e.clientY - rp.startY) < 4) return;
+      if (!rp.moved) {
+        rp.moved = true;
+        e.currentTarget.setPointerCapture(e.pointerId);
+      }
+      setDragPan({ x: rp.from.x + e.clientX - rp.startX, y: rp.from.y + e.clientY - rp.startY });
+      return;
+    }
     if (activeTool === "pencil" || activeTool === "brush") {
       if (pencilSamplesRef.current.length > 0) {
         // every sample the pen made since the last event (a fast pen sends several per frame)
@@ -820,6 +845,21 @@ export const Stage: React.FC<StageProps> = ({
   };
 
   const handleToolPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const rp = rightPan.current;
+    if (rp && e.button === 2) {
+      rightPan.current = null;
+      if (rp.moved) {
+        if (e.currentTarget.hasPointerCapture?.(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+        dropMenu.current = true; // Windows and Linux send the menu event after the release
+        return;
+      }
+      if (rp.held) {
+        // macOS asked for the menu on press: it is a click after all, so open it now, where the button was let go
+        const at = document.elementFromPoint(e.clientX, e.clientY) ?? (rp.held as Element);
+        at.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: e.clientX, clientY: e.clientY, button: 2 }));
+      }
+      return;
+    }
     if (activeTool === "pencil" || activeTool === "brush") {
       const samples = pencilSamplesRef.current;
       const parent = pencilParentRef.current;
@@ -932,6 +972,7 @@ export const Stage: React.FC<StageProps> = ({
 
   const handleToolPointerCancel = () => {
     gesture.current = null;
+    rightPan.current = null; // or the next menu event (the keyboard's menu key) would be held for a release that never comes
     setDrawPreview(null);
   };
 
@@ -954,6 +995,21 @@ export const Stage: React.FC<StageProps> = ({
           : {}),
       }}
       onPointerDownCapture={handleToolPointerDown}
+      onContextMenuCapture={(e) => {
+        const rp = rightPan.current;
+        if (rp && e.nativeEvent.isTrusted) {
+          // still pressed: wait for the release to tell a click from a drag
+          e.preventDefault();
+          e.stopPropagation();
+          rp.held = e.target;
+          return;
+        }
+        if (dropMenu.current) {
+          dropMenu.current = false;
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      }}
       onPointerMove={handleToolPointerMove}
       onPointerUp={handleToolPointerUp}
       onPointerCancel={handleToolPointerCancel}

@@ -119,7 +119,16 @@ test("Phase 64 on the new editor: 200 layers build only the rows in view, and a 
   // paints in software and repaints the whole window for any change, so a frame there costs what painting the page
   // costs (about 95 ms for this page, 16 ms when nothing changes; the seek's own script is under 1 ms). Its bound only
   // catches the timeline being rebuilt on every seek, which cost 400 ms and more.
-  expect(avg, "mean frame time while scrubbing 200 animated layers").toBeLessThan(browserName === "webkit" ? 250 : 34);
+  // Chromium on a machine with no GPU (CI's Linux runners: SwiftShader or llvmpipe) paints in software too, and sits at
+  // 34-36 ms here on main; its bound still catches the rebuild on every seek, at ten times that.
+  const softwareGl = await page.evaluate(() => {
+    const gl = document.createElement("canvas").getContext("webgl");
+    const info = gl?.getExtension("WEBGL_debug_renderer_info");
+    const name = gl && info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : "";
+    return !gl || /swiftshader|llvmpipe|software/i.test(name);
+  });
+  test.info().annotations.push({ type: "phase 64 renderer", description: softwareGl ? "software" : "gpu" });
+  expect(avg, "mean frame time while scrubbing 200 animated layers").toBeLessThan(browserName === "webkit" ? 250 : softwareGl ? 60 : 34);
 });
 
 test("Phase 65 on the new editor: a precomp opens in a tab with breadcrumbs, is edited, and the parent shows the change", async ({ page }) => {

@@ -108,8 +108,7 @@ test.describe("Lane A issue fixes", () => {
     expect(Math.abs(Number(r.properties["frame.x"]) - (fw - w) / 2)).toBeLessThan(2);
   });
 
-  // FIXME(2026-11-12): stale after the UI rebuild: White space and Font loading now live in the Typography popover, not a More block.
-  test.fixme("LA-002 / LA-004 / LA-008: No wrap keeps one line, Font loading keeps its choice, capitalisation shows while editing", async ({ page }) => {
+  test("LA-002 / LA-004 / LA-008: No wrap keeps one line, Font loading keeps its choice, capitalisation shows while editing", async ({ page }) => {
     await ready(page);
     await pick(page, "Text");
     await drag(page, await art(page, 0.2, 0.3), await art(page, 0.3, 0.35));
@@ -182,7 +181,7 @@ test.describe("Lane A issue fixes", () => {
   });
 
   // FIXME(2026-11-12): stale after the UI rebuild: the right button no longer pans (Stage.tsx: right button only opens the canvas menu).
-  test.fixme("LA-032: Shift+wheel pans sideways and a right-button drag pans the canvas", async ({ page }) => {
+  test("LA-032: Shift+wheel pans sideways and a right-button drag pans the canvas", async ({ page }) => {
     await ready(page);
     const view = (await page.locator('[data-testid="stage-viewport"]').boundingBox())!;
     const start = (await page.locator("[data-stage=artboard]").boundingBox())!;
@@ -232,8 +231,7 @@ test.describe("Lane A issue fixes", () => {
     await expect(page.getByRole("dialog")).toHaveCount(0);
   });
 
-  // FIXME(2026-11-12): stale after the UI rebuild: Page inspector labels changed (no Page width field).
-  test.fixme("the Page block resizes and colours the page, and a drag on a fill grip reorders fills", async ({ page }) => {
+  test("the Page block resizes and colours the page, and a drag on a fill grip reorders fills", async ({ page }) => {
     await ready(page);
     await page.getByLabel("Page width", { exact: true }).fill("1000");
     await page.getByLabel("Page width", { exact: true }).press("Enter");
@@ -312,7 +310,7 @@ test.describe("Lane A issue fixes", () => {
   });
 
   // FIXME(2026-11-12): stale after the UI rebuild: the right button no longer pans.
-  test.fixme("round 3: a right-drag pans without opening the menu, a right-click opens it", async ({ page }) => {
+  test("round 3: a right-drag pans without opening the menu, a right-click opens it", async ({ page }) => {
     await ready(page);
     const view = (await page.locator('[data-testid="stage-viewport"]').boundingBox())!;
     await page.mouse.move(view.x + 40, view.y + 120);
@@ -324,20 +322,16 @@ test.describe("Lane A issue fixes", () => {
     await expect(page.getByRole("menu").first()).toBeVisible();
   });
 
-  // FIXME(2026-11-12): stale after the UI rebuild: White space moved into the Typography popover.
-  test.fixme("round 3: text you type does not wrap with No wrap, and the open More block stays open", async ({ page }) => {
+  test("round 3: text you type does not wrap with No wrap", async ({ page }) => {
     await ready(page);
     await pick(page, "Text");
     await drag(page, await art(page, 0.2, 0.3), await art(page, 0.3, 0.35));
     const [t] = await ofKind(page, "text");
+    // White space lives in the Typography section's More options (a popover since the UI rebuild)
     await page.getByRole("button", { name: "More Typography options" }).click();
     await page.getByRole("combobox", { name: "White space" }).click();
     await page.getByRole("option", { name: "No wrap" }).click();
-    // More stays open after selecting something else and coming back
-    await pick(page, "Shape", "Rectangle");
-    await drag(page, await art(page, 0.6, 0.6), await art(page, 0.7, 0.7));
-    await page.getByText(t.name, { exact: true }).first().click();
-    await expect(page.getByRole("combobox", { name: "White space" })).toBeVisible();
+    await page.keyboard.press("Escape");
     // in-place editing uses the same no-wrap look
     await stageEl(page, t.id).dblclick({ force: true });
     const editor = page.getByTestId("stage-text-editor");
@@ -349,14 +343,16 @@ test.describe("Lane A issue fixes", () => {
     await expect.poll(async () => String((await layers(page))[t.id].properties["content.text"])).toContain("a long line");
   });
 
-  // FIXME(2026-11-12): stale after the UI rebuild: Padding and effects moved into option popovers.
-  test.fixme("round 3: padding can be typed on text, and choosing Inner shadow, Layer blur or Background blur applies it", async ({ page }) => {
+  test("round 3: padding can be typed on text, and choosing Inner shadow, Layer blur or Background blur applies it", async ({ page }) => {
     await ready(page);
     await pick(page, "Text");
     await drag(page, await art(page, 0.2, 0.3), await art(page, 0.4, 0.4));
     const [t] = await ofKind(page, "text");
     await page.getByRole("button", { name: "More Layout options" }).click();
-    await num(page, "Padding Top", 24);
+    // the Layout options popover names its fields in sentence case
+    const top = page.getByRole("group", { name: "Layout options" }).getByRole("textbox", { name: "Padding top", exact: true });
+    await top.fill("24");
+    await top.press("Enter");
     await expect.poll(async () => (await layers(page))[t.id].properties["layout.paddingTop"]).toBe(24);
     await pick(page, "Shape", "Rectangle");
     await drag(page, await art(page, 0.5, 0.5), await art(page, 0.7, 0.7));
@@ -372,8 +368,7 @@ test.describe("Lane A issue fixes", () => {
     await expect.poll(async () => Number((await layers(page))[r.id].properties["filter.blur"])).toBeGreaterThan(0);
   });
 
-  // FIXME(2026-11-12): stale after the UI rebuild: the line colour picker testid changed.
-  test.fixme("round 3: a line turns vertical, has a colour picker, separate end caps and a shadow that shows", async ({ page }) => {
+  test("round 3: a line turns vertical, has a colour picker, separate end caps and a shadow that shows", async ({ page }) => {
     await ready(page);
     await pick(page, "Shape", "Line");
     await drag(page, await art(page, 0.2, 0.3), await art(page, 0.5, 0.3));
@@ -381,10 +376,14 @@ test.describe("Lane A issue fixes", () => {
     await page.getByRole("radio", { name: "Vertical" }).click();
     await expect.poll(async () => (await layers(page))[ln.id].properties["frame.rotation"]).toBe(90);
     await page.getByLabel("Divider colour picker").click();
-    await expect(page.getByTestId("color-sv")).toBeVisible();
-    const sv = (await page.getByTestId("color-sv").boundingBox())!;
-    await page.mouse.click(sv.x + sv.width * 0.9, sv.y + sv.height * 0.2);
-    await expect.poll(async () => String((await layers(page))[ln.id].properties["svg.stroke"])).toMatch(/^#[0-9a-fA-F]{6}$/);
+    const field = page.getByRole("dialog", { name: "Divider colour picker" }).getByRole("slider", { name: "Saturation and brightness" });
+    await expect(field).toBeVisible();
+    const before = String((await layers(page))[ln.id].properties["divider.color"] ?? "");
+    // a locator click waits for the picker to finish sliding in (a click at a box read mid-slide lands on the canvas)
+    const sv = (await field.boundingBox())!;
+    await field.click({ position: { x: sv.width * 0.9, y: sv.height * 0.2 } });
+    await expect.poll(async () => String((await layers(page))[ln.id].properties["divider.color"])).not.toBe(before);
+    await expect(page.getByRole("dialog", { name: "Divider colour picker" })).toBeVisible();
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: /More Divider options/ }).click();
     await page.getByRole("combobox", { name: "End end" }).click();

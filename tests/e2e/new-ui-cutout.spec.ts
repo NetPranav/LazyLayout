@@ -265,14 +265,14 @@ test("a loose shape drawn around the mountain settles onto its edge with Snap to
   // marking comes first: nothing can be applied until the area is selected
   await expect(dialog.getByRole("button", { name: "Add as new layer" })).toBeDisabled();
   await expect(dialog.getByRole("button", { name: "Select", exact: true })).toBeDisabled();
-  await dialog.getByLabel("Snap to edges").evaluate((el: HTMLInputElement) => { el.checked = false; el.dispatchEvent(new Event("change", { bubbles: true })); });
+  await dialog.getByLabel("Snap to edges").uncheck();
   await draw();
   await expect(dialog.getByRole("button", { name: "Select", exact: true })).toBeEnabled();
   await expect(dialog.getByRole("button", { name: "Add as new layer" }), "still marking").toBeDisabled();
   await expect.poll(() => keptPercent(page), "as drawn, the shape keeps the strip of sky around the mountain").toBeGreaterThanOrEqual(45);
 
   await dialog.getByRole("button", { name: "Reset", exact: true }).click();
-  await dialog.getByLabel("Snap to edges").evaluate((el: HTMLInputElement) => { el.checked = true; el.dispatchEvent(new Event("change", { bubbles: true })); });
+  await dialog.getByLabel("Snap to edges").check();
   await draw();
   await expect.poll(() => keptPercent(page), "snapped, it keeps the mountain and no more").toBeLessThanOrEqual(49);
   expect(await keptPercent(page)).toBeGreaterThanOrEqual(43);
@@ -294,15 +294,16 @@ test("a loose shape drawn around the mountain settles onto its edge with Snap to
 test("Depth: the picture's depth is estimated, shown, picked from, and split into depth layers placed exactly over it", async ({ page }) => {
   test.setTimeout(180_000);
   const { dialog, mountain } = await openMountain(page);
-  await dialog.getByLabel("Show depth").evaluate((el: HTMLInputElement) => { el.checked = true; el.dispatchEvent(new Event("change", { bubbles: true })); });
+  await dialog.getByLabel("Show depth").check();
   await expect(dialog.getByText(/estimating/), "the estimate finishes").toHaveCount(0, { timeout: 20_000 });
 
   // pick everything at about the depth of the foot of the mountain
   await dialog.getByRole("radio", { name: "Depth", exact: true }).click();
   const c = (await page.getByTestId("cutout-canvas").boundingBox())!;
   await page.mouse.click(c.x + c.width * 0.5, c.y + c.height * 0.93);
-  await expect.poll(() => keptPercent(page), "something near is picked, not everything and not nothing").toBeGreaterThan(3);
-  expect(await keptPercent(page)).toBeLessThan(95);
+  // everything is kept until the pick lands, so wait for it to drop below 95 % (a slow machine takes a moment)
+  await expect.poll(() => keptPercent(page), { message: "something near is picked, not everything and not nothing", timeout: 15_000 }).toBeLessThan(95);
+  expect(await keptPercent(page)).toBeGreaterThan(3);
   await dialog.getByRole("button", { name: "Reset", exact: true }).click();
 
   // depth layers: the picture stays as the farthest; two nearer ones are added, aligned with it

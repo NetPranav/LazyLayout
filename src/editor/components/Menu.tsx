@@ -563,7 +563,7 @@ export const Menu: React.FC<MenuProps> = ({
         // retargeting it left its exit timer to hide it a moment later. It opens fresh below.)
         menuEl.style.left = `${Math.max(pad, left)}px`;
         menuEl.style.top = `${Math.max(pad, top)}px`;
-        animateRetarget(menuEl, handoff, new DOMRect(left, top, menuW, menuH), layRef.current);
+        animateRetarget(menuEl, handoff, new DOMRect(left, top, menuW, menuH), layRef.current); // also marks it open
       } else {
         s.reset();
         subSurfRef.current?.reset();
