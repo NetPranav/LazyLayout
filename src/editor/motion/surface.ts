@@ -407,6 +407,14 @@ export class Surf {
     this.exitY = 0;
   }
 
+  /**
+   * Called as a surface opens. If it is still leaving (closed a moment ago, and opened again before its fade ended),
+   * the leave is stopped: its fade holds the surface invisible and its timer would reset it, so it opened unseen.
+   */
+  revive(): void {
+    if (this.el.hasAttribute("data-lv")) this.reset();
+  }
+
   open(options: SurfaceOptions = {}): void {
     const s = shp();
     this.up = !!options.up;
