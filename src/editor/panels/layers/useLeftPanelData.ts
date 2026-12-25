@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useCallback, useState } from "react";
+import { useEffect, useMemo, useCallback, useState, useRef } from "react";
 import { invokeCommand } from "@/core/commands";
 import { registerEditingCommands } from "@/core/editing/editCommands";
 import { registerSelectionCommands } from "@/core/selection/selectionCommands";
@@ -127,6 +127,15 @@ export function useLeftPanelData(
       store.expandAll(DEFAULT_EXPANDED_IDS);
     }
   }, []);
+  // A project that opens with one page frame on the canvas shows what is in it.
+  const openedFor = useRef<string | null>(null);
+  useEffect(() => {
+    const rootId = pages[activePageId]?.rootElementId;
+    if (!rootId || !layers[rootId] || openedFor.current === rootId) return;
+    openedFor.current = rootId;
+    const only = layers[rootId].children;
+    if (only.length === 1 && layers[only[0]]?.children.length) useLayersUiStore.getState().expandAll([only[0]]);
+  }, [pages, activePageId, layers]);
 
   // 4. Derive LayerItem trees (all layers and filtered page layers)
   // With more than one page the tree follows the active page.
