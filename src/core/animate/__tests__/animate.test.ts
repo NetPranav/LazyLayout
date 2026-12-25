@@ -145,6 +145,14 @@ describe("several layers", () => {
     assert.equal(staggerOf(found), 0.5);
     assert.ok(found.every((a) => a.settings.time === 1.2));
   });
+  it("a layer selected together with its parent moves once, with the parent", () => {
+    const parent = getDocument().layers[box].parentId!;
+    const at = getDocument();
+    setDocument({ ...at, layers: { ...at.layers, [box]: { ...at.layers[box], parentId: second }, [second]: { ...at.layers[second], children: [box] }, [parent]: { ...at.layers[parent], children: [words, second] } } });
+    applyLook([second, box], "fx_look_hover_lift");
+    assert.equal(looksOn(getDocument(), second).length, 1);
+    assert.equal(looksOn(getDocument(), box).length, 0);
+  });
   it("names motion made by hand and leaves it alone", () => {
     applyLook([box], "fx_look_appear_up");
     assert.equal(handMadeClips(getDocument(), box).length, 0);

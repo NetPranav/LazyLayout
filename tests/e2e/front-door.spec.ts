@@ -18,7 +18,9 @@ const doc = (page: Page) => page.evaluate(() => JSON.parse(JSON.stringify((windo
 const card = (page: Page) => page.getByTestId("right-panel").locator('[data-section-id="animate"]');
 const when = (page: Page, name: string) => card(page).getByRole("group", { name: "When it moves" }).getByRole("button", { name }).click();
 const look = (page: Page, name: string) => card(page).getByRole("group", { name: "How it moves" }).getByRole("button", { name, exact: true });
-const pick = (page: Page, name: string, add = false) => page.getByRole("treeitem", { name, exact: true }).click(add ? { modifiers: ["Shift"] } : {});
+/** A layer in the list: its row says more than its name. */
+const row = (page: Page, name: string) => page.getByRole("treeitem", { name: new RegExp(`^(Expand |Collapse )?${name}`) }).first();
+const pick = (page: Page, name: string, add = false) => row(page, name).click(add ? { modifiers: ["Shift"] } : {});
 const drawn = (page: Page, id: string) => page.getByTestId("stage-page").locator(`[data-element-id="${id}"]`).first();
 /** How many different pictures of the layer there are over a time. */
 const poses = (el: Locator, ms = 700) => el.evaluate(async (node, wait) => {
@@ -76,13 +78,13 @@ test("several layers come one after another; text comes word by word", async ({ 
   await pick(page, "Headline");
   await look(page, "Pop").click();
   await card(page).getByText("Words", { exact: true }).click();
-  await expect(page.getByRole("treeitem", { name: "Design", exact: true })).toBeVisible();
+  await expect(row(page, "Design")).toBeVisible();
   d = await doc(page);
   const words = Object.values(d.effects).filter((fx) => fx.effectId === "fx_look_appear_pop");
   expect(words).toHaveLength(6);
   // one undo: the whole headline is back
   await page.keyboard.press("Control+z");
-  await expect(page.getByRole("treeitem", { name: "Headline", exact: true })).toBeVisible();
+  await expect(row(page, "Headline")).toBeVisible();
 });
 
 test("Show me: a pose becomes the hover, and the design is untouched", async ({ page }) => {
@@ -148,7 +150,7 @@ test("a finished piece opens moving, and hovering the real card in Preview lifts
   await page.getByRole("button", { name: "Cards", exact: true }).click();
   await expect(page).toHaveURL(/\/editor\?projectId=/);
   await waitSaved(page);
-  await page.getByRole("treeitem", { name: "Studio card", exact: true }).click();
+  await row(page, "Studio card").click();
   await expect(look(page, "Slide up")).toHaveAttribute("aria-pressed", "true");
   const id = Object.values((await doc(page)).layers).find((l) => l.name === "Studio card")!.id;
   await page.getByRole("button", { name: "Preview", exact: true }).click();

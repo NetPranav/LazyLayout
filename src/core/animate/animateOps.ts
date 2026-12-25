@@ -61,11 +61,16 @@ export function changedByHand(doc: Pick<MotionDocument, "layers" | "clips">, app
   return keys(clip.tracks) !== keys((applied.look.build(contextOf(doc, applied.layerId), applied.settings).clip?.tracks ?? []) as never);
 }
 
-/** What the card works on: a group of split words or letters stands for its pieces. */
+/** What the card works on: a group of split words or letters stands for its pieces. A layer whose parent is selected too goes with its parent, or it would move twice. */
 export function targetsOf(doc: Pick<MotionDocument, "layers">, ids: readonly string[]): string[] {
+  const chosen = new Set(ids.filter((id) => doc.layers[id]?.parentId)); // not the canvas itself
+  const goesWithParent = (id: string) => {
+    for (let up = doc.layers[id]?.parentId; up; up = doc.layers[up]?.parentId ?? null) if (chosen.has(up)) return true;
+    return false;
+  };
   const out = ids.flatMap((id) => {
     const layer = doc.layers[id];
-    if (!layer) return [];
+    if (!layer || goesWithParent(id)) return [];
     return isLettersGroup(layer, doc.layers) || isPieces(layer) ? layer.children.filter((c) => doc.layers[c]?.archetype === "text") : [id];
   });
   return [...new Set(out)];

@@ -117,7 +117,7 @@ export const AnimateCard: React.FC<{ onFineTune?: () => void }> = ({ onFineTune 
 
   useEffect(() => () => { clearTimeout(hoverTimer.current); stopPlaying(); }, []);
 
-  if (ids.length === 0) {
+  if (ids.every((id) => doc.layers[id].parentId === null)) {
     return <p className="ll:m-0 ll:text-small ll:text-secondary">Select something on the page, then choose when it moves.</p>;
   }
   if (session.layerId && ids.includes(session.layerId)) {

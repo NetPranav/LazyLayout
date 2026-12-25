@@ -88,6 +88,7 @@ test.describe("Phase 53 · Animation grammar: close schema gaps in editor", () =
     await buttonAfterReload.click();
     await page.getByRole("tab", { name: "Motion" }).click();
 
+    await openFineTune(page);
     const reloadedCategory = page.getByRole("combobox", { name: "Category", exact: true });
     const reloadedTrigger = page.getByRole("combobox", { name: "Trigger" });
     await expect(reloadedCategory).toBeVisible();

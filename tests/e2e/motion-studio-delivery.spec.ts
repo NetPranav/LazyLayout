@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { readFile } from "node:fs/promises";
-import { chooseOption, openFileMenu, openMotionInteractions, waitSaved } from "./support/editor";
+import { chooseOption, openFileMenu, openFineTune, openMotionInteractions, waitSaved } from "./support/editor";
 
 const SOURCE = `
   <style>#hero { width: 300px; padding: 24px; background: #d9e4ec; color: #162538; }</style>
@@ -146,6 +146,7 @@ test("Motion opens, reloads, and previews separate Normal, Hover, and Click time
     api.__LL_DOC__.commands.updateProps(id, { "appearance.opacity": opacity });
   }, { id: cta, opacity });
   await expect(compositions.getByRole("tab", { name: "Normal" })).toHaveAttribute("aria-selected", "true");
+  await openFineTune(page);
   await chooseOption(page, "Open interaction timeline", "On hover");
   const hover = compositions.getByRole("tab", { name: /On hover.*cta/i });
   await expect(hover).toHaveAttribute("aria-selected", "true");

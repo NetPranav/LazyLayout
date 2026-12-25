@@ -88,6 +88,7 @@ test("Phase 61 on the new editor: a ten-step timeline journey, the document chec
 
   // 7. A marker at the playhead (3 s).
   const markersBefore = (await comp(page)).markers.length;
+  await page.getByTestId("bottom-panel").focus();
   await page.keyboard.press("m"); // on the timeline and its menu; the canvas toolbar no longer repeats it
   await expect.poll(async () => (await comp(page)).markers.length).toBe(markersBefore + 1);
   expect((await comp(page)).markers.at(-1)!.time).toBeCloseTo(3, 1);

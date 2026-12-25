@@ -5,6 +5,8 @@ import { useFocusScope } from "@/core/commands/useFocusScope";
 import { transport } from "@/core/time/transport";
 import { useTimelineUiStore } from "@/core/store/useTimelineUiStore";
 import { useSelectionStore } from "@/core/store/useSelectionStore";
+import { getDocument } from "@/core/store/documentState";
+import { useProjectStore } from "@/core/store/useProjectStore";
 import { installAutoKey } from "@/core/timeline/keyframeOps";
 import {
   useMotionModel,
@@ -334,15 +336,25 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
   );
 
   // Split layers into hierarchical tree matching Layers panel (hero -> headline, subtitle, button, image)
+  // With more than one page, only the layers of the page being edited, like the Layers list.
+  const pageRootId = useProjectStore((s) => (Object.keys(s.pages).length > 1 ? s.pages[s.activePageId]?.rootElementId : undefined));
   const treeLayers = useMemo(() => {
-    const heroLayer = comp.layers.find((l) => l.id === "hero");
-    const childLayers = comp.layers.filter((l) => l.id !== "hero");
+    const all = getDocument().layers;
+    const onPage = (id: string) => {
+      if (!pageRootId || !all[pageRootId]) return true;
+      let up: string | null | undefined = id;
+      while (up && up !== pageRootId) up = all[up]?.parentId;
+      return up === pageRootId;
+    };
+    const shown = comp.layers.filter((l) => onPage(l.id));
+    const heroLayer = shown.find((l) => l.id === "hero");
+    const childLayers = shown.filter((l) => l.id !== "hero");
 
     return {
       hero: heroLayer,
       children: childLayers,
     };
-  }, [comp.layers]);
+  }, [comp.layers, pageRootId]);
 
   // Focus Dimming: if a layer is selected, others dim to 45%
   const hasSelection = selectedIds.length > 0;

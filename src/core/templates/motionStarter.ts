@@ -27,9 +27,18 @@ export function createStudioStarter(projectId: string, recipe: StudioRecipe) {
     "frame.width": 1440, "frame.height": 900, "frame.widthUnit": "px", "frame.heightUnit": "px",
   });
   if (!piece) return project;
-  Object.assign(root.properties, { "appearance.background.color": PAPER });
+  // the canvas holds pages; the piece is one page, so its parts are layers and not artboards of their own
+  const page = createLayer({
+    id: createId("container"), archetype: "container", name: "Page", parentId: root.id,
+    properties: {
+      positioning: "absolute", "frame.x": 0, "frame.y": 0, "frame.width": 1440, "frame.height": recipe === "scroll" ? 2700 : 900,
+      "layout.padding": 0, "appearance.background.color": PAPER, "appearance.radius": 0,
+    },
+  });
+  doc.layers[page.id] = page;
+  root.children.push(page.id);
 
-  const add = (archetype: ArchetypeId, name: string, [x, y, width, height]: [number, number, number, number], properties: Record<string, PropValue>, parent = root) => {
+  const add = (archetype: ArchetypeId, name: string, [x, y, width, height]: [number, number, number, number], properties: Record<string, PropValue>, parent = page) => {
     const layer = createLayer({
       id: createId(archetype), archetype, name, parentId: parent.id,
       properties: { positioning: "absolute", "frame.x": x, "frame.y": y, "frame.width": width, "frame.height": height, ...properties },
@@ -38,7 +47,7 @@ export function createStudioStarter(projectId: string, recipe: StudioRecipe) {
     parent.children.push(layer.id);
     return layer;
   };
-  const text = (name: string, content: string, box: [number, number, number, number], size: number, color = INK, parent = root) =>
+  const text = (name: string, content: string, box: [number, number, number, number], size: number, color = INK, parent = page) =>
     add("text", name, box, { "content.text": content, "typography.fontSize": size, "typography.fontWeight": size > 30 ? "600" : "400", "typography.color": color, "typography.lineHeight": 1.2 }, parent);
   const box = (name: string, at: [number, number, number, number], color: string, radius = 16) =>
     add("container", name, at, { "appearance.background.color": color, "appearance.radius": radius, "layout.padding": 0 });
@@ -78,7 +87,6 @@ export function createStudioStarter(projectId: string, recipe: StudioRecipe) {
     if (float) float.delay = 0.8;
   }
   if (recipe === "scroll") {
-    Object.assign(root.properties, { "frame.height": 2700 });
     text("Title", "Scroll down", [140, 380, 900, 100], 84);
     const rise = box("Rises", [140, 1050, 540, 360], GREEN);
     const drift = box("Drifts", [780, 1000, 420, 480], "#d9e4ec");
