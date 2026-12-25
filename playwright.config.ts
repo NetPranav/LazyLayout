@@ -18,6 +18,9 @@ export default defineConfig({
   timeout: 60_000,
   use: {
     baseURL: "http://localhost:3000",
+    // The inspector shows a section when the layer uses it (Front door track, FD4). The tests of each section want them all;
+    // `front-door.spec.ts` starts without this and tests the panel as a new person finds it.
+    storageState: { cookies: [], origins: ["3000", "3003", "3004", "3322"].map((port) => ({ origin: `http://localhost:${port}`, localStorage: [{ name: "ll.inspector.everySection", value: "1" }] })) },
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },

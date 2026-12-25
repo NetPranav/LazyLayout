@@ -12,7 +12,7 @@
  */
 
 import { test, expect, type Page } from "@playwright/test";
-import { openEditor, waitSaved } from "./support/editor";
+import { openEditor, waitSaved, openFineTune } from "./support/editor";
 
 test.use({ viewport: { width: 1600, height: 1000 } });
 
@@ -39,9 +39,10 @@ test.describe("Phase 53 · Animation grammar: close schema gaps in editor", () =
     await page.getByRole("tab", { name: "Motion" }).click();
 
     // 3. Give it an animation via preset
-    const fadeInBtn = page.getByRole("button", { name: "Fade in" });
+    const fadeInBtn = page.getByRole("button", { name: "Fade in", exact: true });
     await expect(fadeInBtn).toBeVisible({ timeout: 10_000 });
     await fadeInBtn.click();
+    await openFineTune(page);
 
     // 4. Set Category to Exit
     const categoryCombobox = page.getByRole("combobox", { name: "Category", exact: true });

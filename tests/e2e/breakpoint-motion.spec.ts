@@ -5,7 +5,7 @@
  * settings off.
  */
 import { test, expect, type Page } from "@playwright/test";
-import { openEditor } from "./support/editor";
+import { openEditor, openFineTune } from "./support/editor";
 
 type L = { id: string; properties: Record<string, unknown>; overrides?: Record<string, Record<string, unknown>> };
 type Win = {
@@ -43,6 +43,7 @@ test("Phase 88: a calmer animation on Mobile plays only there", async ({ page })
     return layerId;
   });
   await page.evaluate((i) => (window as unknown as Win).__LL_SELECT__(i), id);
+  await openFineTune(page);
   const section = page.locator('[data-section="motion-at"]');
   await section.scrollIntoViewIfNeeded();
   await expect(section.getByRole("status")).toContainText("At every size");
@@ -101,6 +102,7 @@ test("Phase 93: showing the canvas as reduced motion drops the movement and keep
     return el.evaluate((e) => ({ x: Math.round(new DOMMatrixReadOnly(getComputedStyle(e as HTMLElement).transform).m41), o: Number(getComputedStyle(e as HTMLElement).opacity) }));
   };
   expect(await state(1)).toEqual({ x: 50, o: 0.5 });
+  await openFineTune(page);
   await page.locator('[data-section="motion-at"]').scrollIntoViewIfNeeded();
   await page.getByLabel("Show the canvas as reduced motion", { exact: true }).click();
   expect(await state(1), "no movement, the fade as written").toEqual({ x: 0, o: 0.5 });

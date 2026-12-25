@@ -102,18 +102,17 @@ test("the selected layer gets an editable interaction from the Motion inspector"
   await waitSaved(page);
   await page.getByRole("treeitem", { name: /^cta\b/i }).click();
   const inspector = page.getByTestId("right-panel");
-  const hoverLift = inspector.getByRole("button", { name: "Hover lift", exact: true });
-  await expect(hoverLift).toHaveCount(0);
+  const lift = inspector.getByRole("button", { name: "Lift", exact: true });
   await expect(inspector.getByLabel("Button type", { exact: true })).toBeVisible();
   await expect(inspector.getByLabel("Smooth scrolling", { exact: true })).toHaveCount(0);
   await page.getByRole("tab", { name: "Motion", exact: true }).click();
-  await expect(inspector.getByRole("tab", { name: "Properties" })).toHaveAttribute("aria-selected", "true");
-  await inspector.getByRole("tab", { name: "Interactions" }).click();
+  await expect(inspector.getByRole("tab", { name: "Animate" })).toHaveAttribute("aria-selected", "true");
   await expect(inspector.getByLabel("Smooth scrolling", { exact: true })).toBeVisible();
   await expect(inspector.getByLabel("Focus ring hex", { exact: true })).toBeVisible();
   await expect(inspector.getByLabel("Button type", { exact: true })).toHaveCount(0);
-  await hoverLift.click();
-  await expect(hoverLift).toBeDisabled();
+  await inspector.getByRole("group", { name: "When it moves" }).getByRole("button", { name: "Hover" }).click();
+  await lift.click();
+  await expect(lift).toHaveAttribute("aria-pressed", "true");
   const site = await page.evaluate(async () => {
     const api = (window as unknown as { __LL_EXPORT__: { build: (options: object) => Promise<{ files: { path: string; text: string }[] }> } }).__LL_EXPORT__;
     return api.build({ target: "html", styling: "css" });
@@ -215,10 +214,10 @@ test("dragging a layer at the next playhead position records a different pose", 
   await expect.poll(async () => (await drawn.boundingBox())!.x - start.x).toBeGreaterThan(40);
 });
 
-test("the button recipe opens with hover, press and focus already wired", async ({ page }) => {
+test("the finished button opens with hover, press and focus already wired", async ({ page }) => {
   await page.addInitScript(() => { (window as unknown as { __LL_TEST__: boolean }).__LL_TEST__ = true; });
   await page.goto("/projects");
-  await page.getByRole("button", { name: "Interactive button recipe" }).click();
+  await page.getByRole("button", { name: "Button", exact: true }).click();
   await expect(page).toHaveURL(/\/editor\?projectId=/);
   await waitSaved(page);
   const actions = await page.evaluate(async () => {
