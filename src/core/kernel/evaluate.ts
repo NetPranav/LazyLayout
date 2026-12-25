@@ -356,6 +356,28 @@ export function sampleClip(
 }
 
 /** Merges categorized samples onto `base`, lowest grammar §6.2 priority first, so the highest priority wins any shared property. */
+/**
+ * A finished clip, split in two. Where it ended on the layer's own value it lets go, so a state (hover) or a loop can take over
+ * from there; anything else it holds. The exported page follows the same rule (`returnsToRest`).
+ */
+function heldAfter(props: ResolvedProps, own: ResolvedProps): { held: ResolvedProps; released: ResolvedProps } {
+  const held: ResolvedProps = {};
+  const released: ResolvedProps = {};
+  for (const [path, value] of Object.entries(props)) (value === (own[path] ?? getPropertyDefinition(path)?.default) ? released : held)[path] = value;
+  return { held, released };
+}
+
+/** A loop moves round whatever the layer's state makes of it: a floating button still lifts when it is hovered. */
+function aroundState(props: ResolvedProps, own: ResolvedProps, resolved: ResolvedProps): ResolvedProps {
+  let out = props;
+  for (const [path, value] of Object.entries(props)) {
+    const rest = own[path] ?? getPropertyDefinition(path)?.default;
+    const now = resolved[path];
+    if (typeof value === "number" && typeof rest === "number" && typeof now === "number" && now !== rest) (out === props ? (out = { ...props }) : out)[path] = value + now - rest;
+  }
+  return out;
+}
+
 function mergeByPriority(base: ResolvedProps, samples: CategorizedSample[]): ResolvedProps {
   const ranked = [...samples].sort((a, b) => {
     const ia = CATEGORY_PRIORITY_ORDER.indexOf(a.category);
@@ -729,15 +751,18 @@ function evaluateBaseProps(
       const k = motion.timeScale;
       const timing = clipTimeInComposition(comp, k === 1 ? clip : { ...clip, duration: clip.duration * k, delay: (clip.delay ?? 0) * k, repeatDelay: (clip.repeatDelay ?? 0) * k }, t);
       if (!timing) continue;
+      const sampled = far(sampleClip(
+        clip,
+        k === 1 ? timing.time : timing.time / k,
+        layer.properties,
+        inputs.diagnosticsSink,
+        inputs.spatialTolerance
+      ));
+      const after = timing.phase === "after" ? heldAfter(sampled, layer.properties) : null;
+      if (after) resolved = { ...after.released, ...resolved };
       samples.push({
         category: CLIP_TYPE_TO_CATEGORY[clip.type],
-        props: far(sampleClip(
-          clip,
-          k === 1 ? timing.time : timing.time / k,
-          layer.properties,
-          inputs.diagnosticsSink,
-          inputs.spatialTolerance
-        )),
+        props: after ? after.held : clip.type === "loop" ? aroundState(sampled, layer.properties, resolved) : sampled,
       });
     }
     resolved = mergeByPriority(resolved, samples);

@@ -1,9 +1,11 @@
 import { clipEnd, clipTime, MAIN_COMPOSITION_ID, MAIN_TRIGGERS } from "../../document/compositions";
 import { getDefaultProps, type PropValue } from "../../document/registry";
 import { getPropertyDefinition } from "../../document/properties";
-import type { MotionDocument } from "../../document/schema";
+import type { Clip, MotionDocument } from "../../document/schema";
 import { synthesizeSingleTransformMatrix } from "../../engine/EngineAdapters";
-import { sampleClip } from "../../kernel/evaluate";
+import { sampleClip, sampleTrack } from "../../kernel/evaluate";
+import { textFxOf } from "../../text/textFx";
+import type { TextMotion } from "../runtime/textMotion";
 import { getLayerParentRef } from "../../geometry/parentTransforms";
 import { blurOf, parseEffects } from "../../paint/effects";
 import { planMotionExport } from "../motion/plan";
@@ -59,7 +61,8 @@ function declarations(props: Record<string, PropValue>, paths: Set<string>, base
 }
 
 /** CSS for the always-playing composition. Unsupported clips are identified in the export preview and README. */
-export function buildTimedMotion(doc: MotionDocument, roots: ENode[]): { source: string; warnings: string[] } {
+export function buildTimedMotion(doc: MotionDocument, roots: ENode[]): { source: string; warnings: string[]; text: TextMotion[] } {
+  const text: TextMotion[] = [];
   const nodes = new Map<string, ENode[]>();
   walk(roots, (node) => {
     if (!node.layerId || node.component) return;
@@ -72,8 +75,10 @@ export function buildTimedMotion(doc: MotionDocument, roots: ENode[]): { source:
   const routedOut = new Map(planMotionExport(doc).skipped.map((entry) => [entry.clipId, entry.reason]));
   const warnings: string[] = [];
   const keyframes: string[] = [];
-  const animations = new Map<string, { names: string[]; properties: Set<string>; opacity?: number }>();
-  for (const clip of Object.values(doc.clips)) {
+  const animations = new Map<string, { names: string[]; properties: Map<string, number>; opacity?: number }>();
+  const startOf = (clip: Clip) => (main?.clips.find((entry) => entry.clipId === clip.id)?.offset ?? 0) + (clip.delay ?? 0);
+  // in the order they start, so a loop can take over a property from the entrance that has let go of it
+  for (const clip of Object.values(doc.clips).sort((a, b) => startOf(a) - startOf(b))) {
     const layer = doc.layers[clip.layerId];
     const targets = nodes.get(clip.layerId);
     if (!clip.enabled || !layer || !targets || SCROLL_TRIGGERS.has(clip.trigger)) continue;
@@ -109,7 +114,16 @@ export function buildTimedMotion(doc: MotionDocument, roots: ENode[]): { source:
         || (absolute && POSITION_PATHS.has(track.property)) || track.property === "appearance.opacity" || track.property === "filter.blur")
       && track.keyframes.every((key) => typeof key.value === "number" && Number.isFinite(key.value)));
     const supportedPaths = new Set(supported.map((track) => track.property));
-    const omitted = tracks.filter((track) => !supportedPaths.has(track.property));
+    const delay = (placement?.offset ?? 0) + (bar?.start ?? 0) + (clip.delay ?? 0);
+    // words that type, count or scramble: a small script writes them (`runtime/textMotion.ts`)
+    const words = tracks.find((track) => track.property === "text.fxProgress" && textFxOf((path) => layer.properties[path]));
+    if (words) {
+      const steps = Math.min(240, Math.max(1, Math.ceil(clip.duration * 60)));
+      const id = String(text.length + 1);
+      for (const node of targets) node.attrs["data-ll-words"] = id;
+      text.push({ id, delay, duration: clip.duration, repeat: clip.repeat ?? 0, direction: clip.direction ?? "normal", values: Array.from({ length: steps + 1 }, (_, i) => round(Number(sampleTrack(words, (clip.duration * i) / steps, own) ?? 1))) });
+    }
+    const omitted = tracks.filter((track) => track !== words && !supportedPaths.has(track.property));
     if (omitted.length) warnings.push(`Animation "${clip.name}" on "${layer.name}" has tracks outside timed CSS export (${omitted.map(({ property }) => property).join(", ")}).`);
     if (!supported.length) continue;
     const paths = supportedPaths;
@@ -124,8 +138,10 @@ export function buildTimedMotion(doc: MotionDocument, roots: ENode[]): { source:
     }
 
     const properties = [...paths].map((path) => TRANSFORM_PATHS.has(path) ? "transform" : path);
-    const layerAnimations = animations.get(layer.id) ?? { names: [], properties: new Set<string>() };
-    if (properties.some((property) => layerAnimations.properties.has(property))) {
+    const layerAnimations = animations.get(layer.id) ?? { names: [], properties: new Map<string, number>() };
+    // two clips may share a property when the first has finished, back on the layer's own value, before the second starts
+    const takesOver = properties.some((property) => layerAnimations.properties.has(property));
+    if (properties.some((property) => (layerAnimations.properties.get(property) ?? 0) > delay + 1e-6)) {
       warn("another timed clip controls the same CSS property on this layer");
       continue;
     }
@@ -149,7 +165,6 @@ export function buildTimedMotion(doc: MotionDocument, roots: ENode[]): { source:
     });
     const compact = stops.filter((stop, i) => stop.css !== stops[i - 1]?.css || stop.css !== stops[i + 1]?.css);
     keyframes.push(`@keyframes ${name} {\n${compact.map(({ offset, css }) => `  ${offset}% { ${css}; }`).join("\n")}\n}`);
-    const delay = (placement?.offset ?? 0) + (bar?.start ?? 0) + (clip.delay ?? 0);
     const end = clipEnd(clip);
     const last = Number.isFinite(end) ? sampleClip(clip, clipTime(clip, end).time, own) : null;
     const rest = new Map<string, number>([
@@ -157,8 +172,8 @@ export function buildTimedMotion(doc: MotionDocument, roots: ENode[]): { source:
     ]);
     const returnsToRest = !last || [...paths].every((path) => last[path] === (own[path] ?? rest.get(path) ?? 0));
     // Release animation precedence when the final pose equals the base, so hover and focus can take over.
-    layerAnimations.names.push(`${name} ${clip.duration}s linear ${delay}s ${clip.repeat === -1 ? "infinite" : (clip.repeat ?? 0) + 1} ${clip.direction ?? "normal"} ${returnsToRest ? "backwards" : "both"}`);
-    for (const property of properties) layerAnimations.properties.add(property);
+    layerAnimations.names.push(`${name} ${clip.duration}s linear ${delay}s ${clip.repeat === -1 ? "infinite" : (clip.repeat ?? 0) + 1} ${clip.direction ?? "normal"} ${takesOver ? (returnsToRest ? "none" : "forwards") : returnsToRest ? "backwards" : "both"}`);
+    for (const property of properties) layerAnimations.properties.set(property, returnsToRest && Number.isFinite(end) ? (placement?.offset ?? 0) + (bar?.start ?? 0) + end : Infinity);
     if (through3d) layerAnimations.opacity = typeof own["appearance.opacity"] === "number" ? own["appearance.opacity"] : 1;
     animations.set(layer.id, layerAnimations);
   }
@@ -168,5 +183,5 @@ export function buildTimedMotion(doc: MotionDocument, roots: ENode[]): { source:
     for (const node of nodes.get(layerId)!) node.attrs["data-ll-motion"] = id;
     rules.push(`  [data-ll-motion="${id}"] { ${animation.opacity === undefined ? "" : `${OPACITY_VAR}: ${animation.opacity}; opacity: var(${OPACITY_VAR}); `}animation: ${animation.names.join(", ")}; }`);
   }
-  return { source: rules.length ? [...([...animations.values()].some((a) => a.opacity !== undefined) ? [OPACITY_PROPERTY] : []), ...keyframes, `@media (prefers-reduced-motion: no-preference) {\n${rules.join("\n")}\n}`].join("\n\n") : "", warnings };
+  return { source: rules.length ? [...([...animations.values()].some((a) => a.opacity !== undefined) ? [OPACITY_PROPERTY] : []), ...keyframes, `@media (prefers-reduced-motion: no-preference) {\n${rules.join("\n")}\n}`].join("\n\n") : "", warnings, text };
 }

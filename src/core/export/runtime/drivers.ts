@@ -32,7 +32,7 @@ import { EXPRESSION_RUNTIME_SOURCE } from "./expressionRuntimeSource";
 import { TEXT_FX_SOURCE } from "./textFxSource";
 
 /** The properties a driver may drive in an export, and the CSS each becomes. */
-const EXPORTABLE = ["transform.x", "transform.y", "transform.rotate", "transform.scale", "transform.scaleX", "transform.scaleY", "appearance.opacity", "sequence.frame", "text.fxProgress"] as const;
+const EXPORTABLE = ["transform.x", "transform.y", "transform.rotate", "transform.rotateX", "transform.rotateY", "transform.scale", "transform.scaleX", "transform.scaleY", "appearance.opacity", "sequence.frame", "text.fxProgress"] as const;
 
 /** One driver, resolved to what the script needs: numbers only, spring terms already physical. */
 interface DriverJson {
@@ -630,6 +630,9 @@ const GLUE = `/* The page: the pointer, the scroll and the clock in, CSS out. */
         /* The layer's own value is already in its CSS, so position and rotation go on top as the difference, and scale as a ratio. */
         if (tx || ty) el.style.translate = (tx ? tx.value - tx.base : 0) + "px " + (ty ? ty.value - ty.base : 0) + "px";
         if (rot) el.style.rotate = rot.value - rot.base + "deg";
+        /* A tilt needs its own perspective, so it goes in front of the layer's transform (data-ll-tilt = perspective | transform). */
+        var rx = p["transform.rotateX"], ry = p["transform.rotateY"], own3 = (rx || ry) && el.getAttribute("data-ll-tilt");
+        if (own3) { var cut = own3.indexOf("|"), depth = +own3.slice(0, cut); el.style.transform = (depth > 0 ? "perspective(" + depth + "px) " : "") + "rotateX(" + (rx ? rx.value - rx.base : 0) + "deg) rotateY(" + (ry ? ry.value - ry.base : 0) + "deg) " + own3.slice(cut + 1); }
         if (sc || sx || sy) {
           var ratio = scaleRatio(sc);
           el.style.scale = sx || sy ? (ratio * scaleRatio(sx)) + " " + (ratio * scaleRatio(sy)) : String(ratio);

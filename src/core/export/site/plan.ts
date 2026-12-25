@@ -20,6 +20,7 @@ import { parseMarkup, walk, type ENode } from "./markup";
 import { collapseDotGrids } from "./dotGrid";
 import { renderLayerMarkup } from "./render";
 import { buildTimedMotion } from "./timedMotion";
+import type { TextMotion } from "../runtime/textMotion";
 import { motionKey, motionTransition } from "../../engine/motion/motionConfig";
 import { evaluateSpring, type PhysicalSpring } from "../../kernel/springs";
 import { transitionOf, transitionOverrides } from "../../states/transitions";
@@ -66,6 +67,8 @@ export interface PagePlan {
 
 export interface SitePlan {
   motionCss?: string;
+  /** Texts whose words change over time (typed, counted up), for the text script. */
+  textMotion?: TextMotion[];
   /** The effects that need a page script. */
   effects?: PageEffects;
   /** How pages are entered; null when no page has a transition. */
@@ -402,6 +405,17 @@ export function buildPlan(
           placement.push(["translate", `${number("transform.x")}px ${number("transform.y")}px`]);
         }
         if (row.props["transform.rotate"] !== undefined) placement.push(["rotate", `${number("transform.rotate")}deg`]);
+        // a loop on the layer's transform never lets go of it, so the state's scale goes on the property of its own
+        if (Object.values(doc.clips).some((c) => c.layerId === row.layerId && c.enabled && c.repeat === -1 && c.tracks.some((t) => t.property.startsWith("transform.")))) {
+          const ratio = (axis: string) => {
+            const at = (p: Record<string, unknown>) => ["transform.scale", axis].reduce((all, path) => all * (typeof p[path] === "number" ? (p[path] as number) : typeof own[path] === "number" ? (own[path] as number) : 1), 1);
+            return Math.round((at(row.props) / (at(own) || 1)) * 1e4) / 1e4;
+          };
+          if (["transform.scale", "transform.scaleX", "transform.scaleY"].some((path) => row.props[path] !== undefined)) {
+            for (const rule of rules) if (rule.selector === `.${className}${suffix}`) rule.decls = rule.decls.filter(([property]) => property !== "transform");
+            placement.push(["scale", `${ratio("transform.scaleX")} ${ratio("transform.scaleY")}`]);
+          }
+        }
         if (placement.length) rules.push({ selector: `.${className}${suffix}`, decls: placement });
       }
       for (const r of rules) {
@@ -447,6 +461,7 @@ export function buildPlan(
     const drivenLayerIds = exportableProps(doc).layerIds;
     const viewLayerIds = viewLayerIdsOf(exportedDrivers);
     const liveEffectorIds = new Set(exportableEffectors(doc).map((e) => e.layer));
+    const tiltedLayerIds = new Set(exportableProps(doc).props.filter((p) => p.prop === "transform.rotateX" || p.prop === "transform.rotateY").map((p) => p.layer));
     const scrollLayerIds = exportableScrollClips(doc).layerIds;
     const nodeOfLayer = new Map<string, ENode>();
     const finalize = (nodes: ENode[]): ENode[] =>
@@ -463,6 +478,8 @@ export function buildPlan(
         let out: ENode = { ...n, attrs, style: [], children: finalize(n.children), ...(layerId ? { layerId } : {}) };
         // a layer a driver moves is found by the driver script through this mark (only layers drivers carry get one)
         if (layerId && drivenLayerIds.has(layerId)) out.attrs["data-ll"] = layerId;
+        // a tilt is drawn with perspective, in front of the layer's own transform, so the script is told both
+        if (layerId && tiltedLayerIds.has(layerId)) out.attrs["data-ll-tilt"] = `${Number(layers[layerId]?.properties["transform.perspective"]) || 0}|${n.style.find(([property]) => property === "transform")?.[1] ?? ""}`;
         // a layer a driver reads the scroll position of (view) is found by its box
         if (layerId && viewLayerIds.has(layerId)) out.attrs["data-ll-view"] = layerId;
         // a text with motion carries its words and settings for the script to compute from
@@ -553,7 +570,7 @@ export function buildPlan(
   const variants = variantsIn(trees, switches);
   const motionCss = [variants.css, motion.source, transitions ? pageTransitionsCss(transitions, options.hrefs === "files") : ""].filter(Boolean).join("\n\n");
   warnings.push(...motion.warnings);
-  return { ...finishFonts(doc, pages, doc.layers, uploads, siteAssets, warnings, modeIds.slice(1), comps), motionCss, effects, transitions, variantSwaps: variants.used ? variants.swaps : null };
+  return { ...finishFonts(doc, pages, doc.layers, uploads, siteAssets, warnings, modeIds.slice(1), comps), motionCss, textMotion: motion.text, effects, transitions, variantSwaps: variants.used ? variants.swaps : null };
 }
 
 /** Tailwind: the declarations become utilities on the element; modes and media become variants. */

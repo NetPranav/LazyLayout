@@ -15,6 +15,7 @@ import { toSvelteMarkup } from "./serializeSvelte";
 import { toVueTemplate } from "./serializeVue";
 import { buildDriversExport } from "../runtime/drivers";
 import { buildScrollClipsSource, exportableScrollClips } from "../runtime/scrollClips";
+import { buildTextMotionSource } from "../runtime/textMotion";
 import { buildSmoothScrollSource } from "../runtime/smoothScroll";
 import { buildVariantsSource } from "../runtime/variants";
 import { buildEffectsSource } from "../runtime/effects";
@@ -105,6 +106,7 @@ function finalizeSiteExport(
   // Drivers (Design track D4): a standalone script with only the operators the project uses. It finds its layers by `data-ll`
   // each frame, so it also works for elements a framework draws after it has loaded.
   if (drivers.source) addScript("lazylayout-drivers.js", drivers.source);
+  if (plan.textMotion?.length) addScript("lazylayout-text.js", buildTextMotionSource(plan.textMotion));
   // Scroll animations (Design track D11): one script for the clips that scrub, reveal or pin
   if (scroll.clips.length > 0) addScript("lazylayout-scroll.js", buildScrollClipsSource(scroll.clips));
   // Smooth scrolling (Design track D14): one small script for the site, when a page frame asks for it
