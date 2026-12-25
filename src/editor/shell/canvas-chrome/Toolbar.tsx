@@ -13,8 +13,7 @@ import {
   Image as ImageIcon,
   Plus,
   Play,
-  Scissors,
-  Spline,
+  Sparkles,
   Pencil,
   Brush,
   Download,
@@ -37,6 +36,7 @@ import { consoleStore, useConsoleLogs } from "@/editor/panels/console";
 import { LogoMark } from "@/editor/components/LogoMark";
 import { IconButton } from "@/editor/components/IconButton";
 import { Button } from "@/editor/components/Button";
+import { invokeCommand } from "@/core/commands";
 import { Tooltip } from "@/editor/components/Tooltip";
 import { Menu, MenuItem, MenuSeparator } from "@/editor/components/Menu";
 import { getActivePreset } from "@/editor/motion/feel";
@@ -234,13 +234,11 @@ export const Toolbar: React.FC<ToolbarProps> = ({
 
   const shapeButtonRef = useRef<HTMLButtonElement | null>(null);
   const penButtonRef = useRef<HTMLButtonElement | null>(null);
-  const easingButtonRef = useRef<HTMLButtonElement | null>(null);
   const zoomButtonRef = useRef<HTMLButtonElement | null>(null);
 
   const [isShapeMenuOpen, setIsShapeMenuOpen] = useState(false);
   const [isPenMenuOpen, setIsPenMenuOpen] = useState(false);
   const [lastPenTool, setLastPenTool] = useState<PenFlyoutTool>("pen");
-  const [isEasingMenuOpen, setIsEasingMenuOpen] = useState(false);
   const [isZoomMenuOpen, setIsZoomMenuOpen] = useState(false);
   const [focusedIndex, setFocusedIndex] = useState(0);
 
@@ -248,7 +246,6 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   const [isRunningCode, setIsRunningCode] = useState(false);
 
   // Design: arrange tools need a selection. Motion: duplicating keys needs selected keys. Code: clearing needs log lines.
-  const selectedKeyCount = useMotionModel((st) => Object.keys(st.selectedKeys).length);
   const consoleLineCount = useConsoleLogs().length;
   // Easing shows the selected keyframes' easing (the first one); picking one sets it on all of them (one undo step).
   const selectedKeyEase = useMotionModel((st) => {
@@ -350,7 +347,6 @@ export const Toolbar: React.FC<ToolbarProps> = ({
 
     // Close any open popovers immediately (P closePop())
     setIsShapeMenuOpen(false);
-    setIsEasingMenuOpen(false);
     setIsZoomMenuOpen(false);
     document.querySelectorAll(".tbpop").forEach((p) => p.remove());
 
@@ -648,6 +644,19 @@ export const Toolbar: React.FC<ToolbarProps> = ({
               icon={<Icon icon={Plus} size={CANVAS_CHROME_SIZES.iconLg} />}
             />
 
+            {/* Animate: the card in the right panel (Front door track, FD1) */}
+            <Button
+              variant="primary"
+              data-tb="animate"
+              title="Animate: choose when it moves and how"
+              tabIndex={-1}
+              onClick={() => void invokeCommand("animate.open")}
+              leftIcon={<Icon icon={Sparkles} size={CANVAS_CHROME_SIZES.iconLg} />}
+              className="ll:mx-1"
+            >
+              Animate
+            </Button>
+
             {/* Ask AI (/) */}
             <IconButton
               ref={aiButtonRef}
@@ -666,7 +675,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           </div>
         )}
 
-        {/* MOTION MODE TOOLBAR: Select, Hand, [gsep], Add keyframe (disabled), Split, Easing ▾ */}
+        {/* MOTION MODE TOOLBAR: Select, Hand, Animate, Add keyframe. Everything about clips and keys is on the timeline itself. */}
         {mode === "motion" && (
           <div className="mtools ll-mtools ll:flex ll:items-center ll:gap-0.5">
             {/* Select (V) */}
@@ -703,6 +712,19 @@ export const Toolbar: React.FC<ToolbarProps> = ({
               aria-hidden="true"
             />
 
+            {/* Animate: the card in the right panel (Front door track, FD1) */}
+            <Button
+              variant="primary"
+              data-tb="animate"
+              title="Animate: choose when it moves and how"
+              tabIndex={-1}
+              onClick={() => void invokeCommand("animate.open")}
+              leftIcon={<Icon icon={Sparkles} size={CANVAS_CHROME_SIZES.iconLg} />}
+              className="ll:mx-1"
+            >
+              Animate
+            </Button>
+
             {/* Add keyframe (K) -> timelineOpsAdapter.addKeyframeAtPlayhead (core setKeyframeAt) */}
             <IconButton
               size="lg"
@@ -712,101 +734,6 @@ export const Toolbar: React.FC<ToolbarProps> = ({
               onClick={() => timelineOpsAdapter.addKeyframeAtPlayhead()}
               tabIndex={-1}
               icon={<Icon icon={KeyframeAddSvg} size={CANVAS_CHROME_SIZES.iconLg} />}
-            />
-
-            {/* Split clip (C) */}
-            <IconButton
-              size="lg"
-              data-tb="split"
-              data-mtool="split"
-              aria-label="Split clip (C)"
-              tooltip="Split Clip (C) — Cut active clip at current playhead"
-              pressed={activeTool === "split"}
-              tabIndex={focusedIndex === 2 ? 0 : -1}
-              onFocus={() => setFocusedIndex(2)}
-              onClick={() => {
-                if (onSplitClip) onSplitClip();
-                else timelineOpsAdapter.splitClipAtPlayhead();
-              }}
-              icon={<Icon icon={Scissors} size={CANVAS_CHROME_SIZES.iconLg} />}
-            />
-
-            {/* Easing - Item 2: no caret */}
-            <IconButton
-              ref={easingButtonRef}
-              id="easingbtn"
-              size="lg"
-              data-tb="ease"
-              aria-label="Easing"
-              tooltip="Easing — Choose animation timing curve and spring feel"
-              aria-haspopup="menu"
-              aria-expanded={isEasingMenuOpen}
-              pressed={isEasingMenuOpen}
-              tabIndex={focusedIndex === 3 ? 0 : -1}
-              onFocus={() => setFocusedIndex(3)}
-              onClick={() => setIsEasingMenuOpen((prev) => !prev)}
-              icon={<Icon icon={Spline} size={CANVAS_CHROME_SIZES.iconLg} />}
-            />
-
-            {/* Separator */}
-            <span
-              className="ll-gsep gsep"
-              aria-hidden="true"
-            />
-
-            {/* Add marker at the playhead (M) -> motionActions.addMarker */}
-            <IconButton
-              size="lg"
-              data-mact="marker"
-              aria-label="Add marker (M)"
-              tooltip="Add Marker (M) — Place a timeline marker at playhead"
-              tabIndex={focusedIndex === 20 ? 0 : -1}
-              onFocus={() => setFocusedIndex(20)}
-              onClick={() => motionActions.addMarker(useMotionModel.getState().playhead)}
-              icon={<ProtoIcon name="flag" size={CANVAS_CHROME_SIZES.iconLg} />}
-            />
-
-            {/* Work area starts here (I) -> motionActions.setWorkArea */}
-            <IconButton
-              size="lg"
-              data-mact="wa-in"
-              aria-label="Work area starts at playhead (B)"
-              tooltip="Set In Point (B) — Set work area start at playhead"
-              tabIndex={focusedIndex === 21 ? 0 : -1}
-              onFocus={() => setFocusedIndex(21)}
-              onClick={() => {
-                const st = useMotionModel.getState();
-                motionActions.setWorkArea(Math.min(st.playhead, st.wa.b - 1), st.wa.b);
-              }}
-              icon={<ProtoIcon name="wain" size={CANVAS_CHROME_SIZES.iconLg} />}
-            />
-
-            {/* Work area ends here (O) -> motionActions.setWorkArea */}
-            <IconButton
-              size="lg"
-              data-mact="wa-out"
-              aria-label="Work area ends at playhead (N)"
-              tooltip="Set Out Point (N) — Set work area end at playhead"
-              tabIndex={focusedIndex === 22 ? 0 : -1}
-              onFocus={() => setFocusedIndex(22)}
-              onClick={() => {
-                const st = useMotionModel.getState();
-                motionActions.setWorkArea(st.wa.a, Math.max(st.playhead, st.wa.a + 1));
-              }}
-              icon={<ProtoIcon name="waout" size={CANVAS_CHROME_SIZES.iconLg} />}
-            />
-
-            {/* Duplicate the selected keyframes (Ctrl+D) -> motionActions.duplicateKeys */}
-            <IconButton
-              size="lg"
-              data-mact="dupkeys"
-              aria-label="Duplicate keyframes (Ctrl+D)"
-              tooltip="Duplicate Keyframes (Ctrl+D) — Clone selected keyframes"
-              disabled={selectedKeyCount === 0}
-              tabIndex={focusedIndex === 23 ? 0 : -1}
-              onFocus={() => setFocusedIndex(23)}
-              onClick={() => motionActions.duplicateKeys()}
-              icon={<ProtoIcon name="dup" size={CANVAS_CHROME_SIZES.iconLg} />}
             />
           </div>
         )}
@@ -1083,28 +1010,6 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             </MenuItem>
           );
         })}
-      </Menu>
-
-      {/* Easing Menu (Motion mode) */}
-      <Menu
-        open={isEasingMenuOpen}
-        onClose={() => setIsEasingMenuOpen(false)}
-        anchorRef={easingButtonRef}
-        aria-label="Easing options"
-        width={CANVAS_CHROME_SIZES.easingMenuWidth}
-      >
-        {EASING_OPTIONS.map((opt) => (
-          <MenuItem
-            key={opt}
-            checked={activeEasing === opt}
-            onClick={() => {
-              applyEasing(opt);
-              setIsEasingMenuOpen(false);
-            }}
-          >
-            {opt}
-          </MenuItem>
-        ))}
       </Menu>
 
       {/* Zoom menu */}

@@ -17,7 +17,6 @@ import {
   FillSection,
   StrokeSection,
   EffectsSection,
-  AnimationSection,
   DataSection,
   LogicSection,
   AccessibilitySection,
@@ -283,13 +282,6 @@ export function DetailsLabView() {
           defaultOpen: true,
           onAdd: () => console.log("Add effect"),
           children: <EffectsSection {...sectionProps} />,
-        },
-        {
-          id: "animation",
-          title: "Animation",
-          defaultOpen: true,
-          onAdd: () => console.log("Add animation"),
-          children: <AnimationSection {...sectionProps} />,
         },
         {
           id: "data",

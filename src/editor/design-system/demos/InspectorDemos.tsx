@@ -35,7 +35,6 @@ import { Object3DSection, Object3DMore } from "@/editor/panels/details/sections/
 import { FillSection } from "@/editor/panels/details/sections/FillSection";
 import { StrokeSection } from "@/editor/panels/details/sections/StrokeSection";
 import { EffectsSection } from "@/editor/panels/details/sections/EffectsSection";
-import { AnimationSection } from "@/editor/panels/details/sections/AnimationSection";
 import { DataSection } from "@/editor/panels/details/sections/DataSection";
 import { LogicSection } from "@/editor/panels/details/sections/LogicSection";
 import { AccessibilitySection } from "@/editor/panels/details/sections/AccessibilitySection";
@@ -757,9 +756,6 @@ export function RepeatableRowsDemo() {
           </RightPanelSection>
           <RightPanelSection id="effects" title="Effects">
             <EffectsSection {...sectionProps} />
-          </RightPanelSection>
-          <RightPanelSection id="animation" title="Animation">
-            <AnimationSection {...sectionProps} />
           </RightPanelSection>
           <RightPanelSection id="data" title="Data">
             <DataSection {...sectionProps} />

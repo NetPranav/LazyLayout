@@ -750,6 +750,16 @@ const TimelineLaneInner: React.FC<TimelineLaneProps> = ({
                   }}
                   className={`clip ${isSelected ? "on" : ""} ll-clip ll:absolute ll:top-1 ll:bottom-1 ll:rounded-sm ll:overflow-hidden ll:cursor-grab ll:active:cursor-grabbing ll:group`}
                 >
+                  {/* Where it really moves: first key to last. The rest of the bar is only room. */}
+                  {(() => {
+                    const inside = allLayerKeyframes.filter((k) => k.t >= clip.s && k.t <= clip.e).map((k) => k.t);
+                    if (inside.length < 2) return null;
+                    const from = X(Math.min(...inside), pps, t0, 24, fps) - x0;
+                    const to = X(Math.max(...inside), pps, t0, 24, fps) - x0;
+                    if (to - from < 1) return null;
+                    return <i aria-hidden="true" data-testid="clip-moves" className="ll:absolute ll:top-0 ll:bottom-0 ll:rounded-sm ll:bg-primary ll:opacity-15 ll:pointer-events-none" style={{ left: `${from}px`, width: `${to - from}px` }} />;
+                  })()}
+
                   {/* Left trim handle */}
                   <i
                     data-trim="s"

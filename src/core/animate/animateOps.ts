@@ -52,6 +52,15 @@ export function handMadeClips(doc: Pick<MotionDocument, "clips" | "effects">, la
   return Object.values(doc.clips).filter((c) => c.layerId === layerId && !mine.has(c.id) && c.tracks.length > 0);
 }
 
+/** Whether a look's animation was edited on the timeline since: its settings no longer describe it. */
+export function changedByHand(doc: Pick<MotionDocument, "layers" | "clips">, applied: AppliedLook): boolean {
+  const clip = doc.clips[lookClipId(applied.id)];
+  if (!clip) return false;
+  const keys = (tracks: ReadonlyArray<{ property: string; keyframes: ReadonlyArray<{ time: number; value?: unknown }> }>) =>
+    JSON.stringify(tracks.map((t) => [t.property, t.keyframes.map((k) => [Math.round(k.time * 100), typeof k.value === "number" ? Math.round(k.value * 100) : k.value])]));
+  return keys(clip.tracks) !== keys((applied.look.build(contextOf(doc, applied.layerId), applied.settings).clip?.tracks ?? []) as never);
+}
+
 /** What the card works on: a group of split words or letters stands for its pieces. */
 export function targetsOf(doc: Pick<MotionDocument, "layers">, ids: readonly string[]): string[] {
   const out = ids.flatMap((id) => {
@@ -125,7 +134,9 @@ function erase(applied: AppliedLook, label: string, keepProps = false): void {
 function settle(layerId: string, label: string): void {
   const on = looksOn(getDocument(), layerId);
   const arrives = on.find((a) => a.look.moment === "appear");
-  const wait = arrives ? arrives.settings.delay + arrives.settings.time : 0;
+  // made by hand on the timeline: until its last key
+  const byHand = handMadeClips(getDocument(), layerId).filter((c) => c.enabled && c.trigger === "mount" && (c.repeat ?? 0) === 0);
+  const wait = Math.max(0, arrives ? arrives.settings.delay + arrives.settings.time : 0, ...byHand.map((c) => (c.delay ?? 0) + Math.max(0, ...c.tracks.map((t) => t.keyframes[t.keyframes.length - 1]?.time ?? 0))));
   for (const a of on) {
     const id = lookClipId(a.id);
     if (a.look.moment !== "loop" || (getDocument().clips[id]?.delay ?? 0) === wait) continue;
@@ -140,7 +151,18 @@ export interface ApplyOptions extends Partial<LookSettings> {
   /** Text only: animate it in pieces. The text becomes a group of one layer per piece, which "Join" turns back. */
   pieces?: Pieces;
 }
-export type ApplyResult = { ok: true; ids: string[]; layerIds: string[] } | { ok: false; message: string };
+export type ApplyResult = { ok: true; ids: string[]; layerIds: string[]; replaced: string[] } | { ok: false; message: string };
+/** An entrance made on the timeline that moves the same things gives way: a layer arrives one way. Undo brings it back. */
+function giveWay(layerId: string, look: Look, settings: LookSettings, label: string): string[] {
+  const tracks = new Set(look.build(contextOf(getDocument(), layerId), settings).clip?.tracks?.map((t) => t.property));
+  const names: string[] = [];
+  for (const clip of handMadeClips(getDocument(), layerId)) {
+    if (clip.trigger !== "mount" || (clip.repeat ?? 0) !== 0 || !clip.tracks.some((t) => tracks.has(t.property))) continue;
+    names.push(clip.name);
+    documentCommands.removeClip(clip.id, label);
+  }
+  return names;
+}
 export const DEFAULT_STAGGER: Record<Pieces, number> = { whole: 0.12, words: 0.09, letters: 0.035 };
 
 /** Puts a look on layers, one undo step. Several layers go one after another when the look is a way to appear. */
@@ -175,12 +197,14 @@ export function applyLook(ids: readonly string[], lookId: string, options: Apply
     if (look.id === "fx_look_pointer_follow" && targets.some((id) => !contextOf(doc, id).measured)) return { ok: false, message: "The layer has to be on the page for it to follow the pointer." };
     const step = look.moment === "appear" && targets.length > 1 ? (stagger ?? DEFAULT_STAGGER[pieces]) : 0;
     const base = settingsOf(look, given);
+    const replaced: string[] = [];
     targets.forEach((id, i) => {
+      if (look.moment === "appear") replaced.push(...giveWay(id, look, base, label));
       for (const old of looksOn(getDocument(), id)) if (old.look.moment === look.moment) erase(old, label);
       write(createId("fxi"), id, look, settingsOf(look, { ...base, delay: base.delay + i * step }), label);
       settle(id, label);
     });
-    return { ok: true, ids: targets, layerIds: groups };
+    return { ok: true, ids: targets, layerIds: groups, replaced };
   });
 }
 

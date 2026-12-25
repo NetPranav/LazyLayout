@@ -24,11 +24,15 @@ import { useInspectorDimension } from "@/editor/panels/details/inspectorDimensio
 import { getSurfaceSections } from "@/editor/panels/details/sections/SurfaceSections";
 import { useViewportStore } from "@/core/render/scene3d/viewportStore";
 import { useDocument } from "@/core/store/useDocumentStore";
+import { AnimateCard, openFineTune } from "@/editor/panels/animate/AnimateCard";
+import { AddSection } from "@/editor/panels/details/AddSection";
+import { splitByUse, useSectionUse } from "@/editor/panels/details/sectionUse";
+import { useMotionModel } from "@/editor/motion-model/store";
 import { LazyProperties3d as Properties3d } from "./lazyPanels";
 
 const MOTION_TABS = [
-  { id: "properties", label: "Properties" },
-  { id: "interactions", label: "Interactions" },
+  { id: "animate", label: "Animate" },
+  { id: "fine-tune", label: "Fine-tune" },
 ] as const;
 
 export interface RightPanelConnectedProps {
@@ -101,7 +105,17 @@ export const RightPanelConnected: React.FC<RightPanelConnectedProps> = ({
   };
 
   const inspector = useSelectionInspector();
-  const [motionTab, setMotionTab] = useState<"properties" | "interactions">("properties");
+  const [motionTab, setMotionTab] = useState<"animate" | "fine-tune">("animate");
+  // picking a keyframe or a clip on the timeline is asking for its settings
+  const picked = useMotionModel((s) => Object.keys(s.selectedKeys).sort().join());
+  const [seenKeys, setSeenKeys] = useState(picked);
+  if (picked !== seenKeys) {
+    setSeenKeys(picked);
+    if (picked) setMotionTab("fine-tune");
+  }
+  const use = useSectionUse();
+  const fineTune = () => { setMotionTab("fine-tune"); openFineTune(); };
+  const animateCard = <AnimateCard key={inspector.selectedIds.join()} onFineTune={fineTune} />;
   const dimension = useInspectorDimension((s) => s.dimension);
   const active3dId = useViewportStore((s) => s.selection.active);
   const set3dSelection = useViewportStore((s) => s.setSelection);
@@ -135,23 +149,23 @@ export const RightPanelConnected: React.FC<RightPanelConnectedProps> = ({
     const interactionSections = getInspectorInteractionSections(inspector);
     if (surfacePress) interactionSections.push({ ...surfacePress, title: "Press a 3D surface" });
 
+    const interactions = splitByUse(interactionSections, inspector.selectedIds, use);
+
     return (
       <RightPanelFrame
         mode={mode}
         workspaceTabs={<Tabs tabs={MOTION_TABS} activeTab={motionTab} onChange={setMotionTab} variant="boxed" size="sm" className="ll:shrink-0 ll:mx-2 ll:my-1" />}
         {...aiSharedProps}
       >
-        <div role="tabpanel" aria-label={motionTab === "properties" ? "Properties" : "Interactions"}>
-          {motionTab === "properties" ? (
+        <div role="tabpanel" aria-label={motionTab === "fine-tune" ? "Fine-tune" : "Animate"}>
+          {motionTab === "fine-tune" ? (
             <>
               <MotionInspector />
               <InspectorExtras kind="animation" />
             </>
           ) : (
             <>
-              {(!inspector.hasSelection || inspector.isMulti) && !objectId && (
-                <p className="ll:mx-4 ll:my-3 ll:text-small ll:text-muted">Select one layer to see its interactions.</p>
-              )}
+              <RightPanelSection id="animate" title="Animate">{animateCard}</RightPanelSection>
               {scene && objectId && (
                 <RightPanelSection id="motion-3d" title="3D objects">
                   {scene.objects.length > 1 && (
@@ -166,11 +180,12 @@ export const RightPanelConnected: React.FC<RightPanelConnectedProps> = ({
                   <Properties3d activeId={objectId} />
                 </RightPanelSection>
               )}
-              {interactionSections.map(({ id, title, onAdd, moreContent, headerAction, children }) => (
+              {interactions.shown.map(({ id, title, onAdd, moreContent, headerAction, children }) => (
                 <RightPanelSection key={id} id={id} title={title} onAdd={onAdd} moreContent={moreContent} headerAction={headerAction}>
                   {children}
                 </RightPanelSection>
               ))}
+              {inspector.hasSelection && <AddSection layerId={inspector.selectedId} waiting={interactions.waiting} />}
             </>
           )}
         </div>
@@ -201,10 +216,17 @@ export const RightPanelConnected: React.FC<RightPanelConnectedProps> = ({
   }
 
   // the 2D / 3D switch: the same selection, its Figma-style or its Blender-style settings
-  const designSections =
-    dimension === "3d" && inspector.hasSelection
-      ? surfaceSections().filter(({ id }) => id !== "surface-press")
-      : getInspectorDesignSections(inspector);
-
-  return <RightPanelFrame mode={mode} designSections={designSections} {...aiSharedProps} />;
+  if (dimension === "3d" && inspector.hasSelection) {
+    return <RightPanelFrame mode={mode} designSections={surfaceSections().filter(({ id }) => id !== "surface-press")} {...aiSharedProps} />;
+  }
+  const { shown, waiting } = splitByUse(getInspectorDesignSections(inspector), inspector.selectedIds, use);
+  const designSections = inspector.hasSelection ? [{ id: "animate", title: "Animate", children: animateCard }, ...shown] : shown;
+  return (
+    <RightPanelFrame
+      mode={mode}
+      designSections={designSections}
+      designFooter={inspector.hasSelection ? <AddSection layerId={inspector.selectedId} waiting={waiting} /> : undefined}
+      {...aiSharedProps}
+    />
+  );
 };

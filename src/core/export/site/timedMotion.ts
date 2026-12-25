@@ -60,6 +60,13 @@ function declarations(props: Record<string, PropValue>, paths: Set<string>, base
   return out.join("; ");
 }
 
+/** A clip that plays once ends at its last key: a longer bar would only keep a hover from taking the property over. */
+function untilLastKey(clip: Clip): Clip {
+  if ((clip.repeat ?? 0) !== 0 || (clip.direction ?? "normal") !== "normal") return clip;
+  const last = Math.max(0, ...clip.tracks.filter((t) => !t.muted).map((t) => t.keyframes[t.keyframes.length - 1]?.time ?? 0));
+  return last > 0 && last < clip.duration ? { ...clip, duration: last } : clip;
+}
+
 /** CSS for the always-playing composition. Unsupported clips are identified in the export preview and README. */
 export function buildTimedMotion(doc: MotionDocument, roots: ENode[]): { source: string; warnings: string[]; text: TextMotion[] } {
   const text: TextMotion[] = [];
@@ -78,7 +85,8 @@ export function buildTimedMotion(doc: MotionDocument, roots: ENode[]): { source:
   const animations = new Map<string, { names: string[]; properties: Map<string, number>; opacity?: number }>();
   const startOf = (clip: Clip) => (main?.clips.find((entry) => entry.clipId === clip.id)?.offset ?? 0) + (clip.delay ?? 0);
   // in the order they start, so a loop can take over a property from the entrance that has let go of it
-  for (const clip of Object.values(doc.clips).sort((a, b) => startOf(a) - startOf(b))) {
+  for (const stored of Object.values(doc.clips).sort((a, b) => startOf(a) - startOf(b))) {
+    const clip = untilLastKey(stored);
     const layer = doc.layers[clip.layerId];
     const targets = nodes.get(clip.layerId);
     if (!clip.enabled || !layer || !targets || SCROLL_TRIGGERS.has(clip.trigger)) continue;

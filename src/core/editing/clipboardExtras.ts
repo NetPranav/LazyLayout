@@ -184,6 +184,7 @@ export function cloneClipboardExtras(
   clipIdMap: Map<string, string>,
 ): InsertLayerExtras {
   const extras: InsertLayerExtras = {};
+  const effectIdMap = new Map<string, string>();
   const stateIdMap = new Map<string, string>();
   const stateIds = new Set(Object.keys(doc.states));
   const copiedLayerIds = new Set(idMap.values());
@@ -243,7 +244,10 @@ export function cloneClipboardExtras(
     extras.effects = payload.effects
       .filter((e) => idMap.has(e.layerId))
       .map((e) => {
-        const id = createUniqueId("fx", used);
+        // an effect finds its animation by its own id (`clip_<id>`), so the copy is named after the copied clip
+        const clip = clipIdMap.get(`clip_${e.id}`);
+        const id = clip?.startsWith("clip_") && !used.has(clip.slice(5)) ? clip.slice(5) : createUniqueId("fx", used);
+        effectIdMap.set(e.id, id);
         used.add(id);
         return { ...structuredClone(e), id, layerId: idMap.get(e.layerId)! };
       });
@@ -252,6 +256,8 @@ export function cloneClipboardExtras(
   if (payload.bindings?.length) {
     const used = new Set(Object.keys(doc.bindings));
     const list = payload.bindings.map((b) => cloneBinding(b, idMap, doc, used)).filter((b): b is Binding => b !== null);
+    // the drivers of a look are found by its id in their name (`look:<id>`)
+    for (const b of list) if (b.name?.startsWith("look:")) b.name = `look:${effectIdMap.get(b.name.slice(5)) ?? b.name.slice(5)}`;
     if (list.length > 0) extras.bindings = list;
   }
 

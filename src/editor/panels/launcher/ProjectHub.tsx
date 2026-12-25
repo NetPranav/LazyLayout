@@ -8,7 +8,7 @@ import { restoreAssets } from "@/core/assets/embed";
 import { MAX_LAZY_FILE_CHARS, parseLazyFile } from "@/core/storage/lazyFile";
 import { createDefaultBlankSnapshot, generateProjectId, ProjectDatabase, type ProjectRegistrySummary } from "@/core/storage/ProjectDatabase";
 import { importHtmlForMotion, MAX_HTML_IMPORT_CHARS } from "@/core/import/htmlMotion";
-import { createStudioStarter } from "@/core/templates/motionStarter";
+import { PIECES, createStudioStarter, type StudioRecipe } from "@/core/templates/motionStarter";
 import { Button } from "@/editor/components/Button";
 
 function editorPath(projectId: string): string {
@@ -33,7 +33,7 @@ export function ProjectHub() {
     return () => { current = false; };
   }, []);
 
-  async function start(file?: File, source?: string, recipe: "blank" | "button" = "blank") {
+  async function start(file?: File, source?: string, recipe: StudioRecipe = "blank") {
     setBusy(true);
     setError("");
     try {
@@ -74,8 +74,7 @@ export function ProjectHub() {
         <div className="ll:flex ll:flex-wrap ll:items-center ll:gap-3">
           <Button disabled={busy} onClick={() => void start()}>Blank project</Button>
           <Button disabled={busy} onClick={() => filePicker.current?.click()}>Open project file</Button>
-          <Button disabled={busy} onClick={() => void start(undefined, undefined, "button")}>Interactive button recipe</Button>
-          <Link href="/editor" className="ll:px-2 ll:text-body ll:text-secondary ll:underline ll:underline-offset-4 ll:hover:text-primary">Try the sample</Link>
+          <Link href="/editor" className="ll:px-2 ll:text-body ll:text-secondary ll:underline ll:underline-offset-4 ll:hover:text-primary">Look around the sample page</Link>
           <input
             ref={filePicker}
             type="file"
@@ -90,6 +89,19 @@ export function ProjectHub() {
         </div>
         {error && <p role="alert" className="ll:text-body ll:text-primary">{error}</p>}
       </header>
+      <section aria-labelledby="pieces" className="ll:grid ll:gap-3">
+        <h2 id="pieces" className="ll:text-title ll:font-semibold">Start from a finished piece</h2>
+        <p className="ll:text-body ll:text-secondary">It already moves. Open it, select a part, and change its look in Animate.</p>
+        <div className="ll:grid ll:grid-cols-2 ll:gap-3">
+          {PIECES.map((piece) => (
+            <button key={piece.id} type="button" disabled={busy} aria-label={piece.name} onClick={() => void start(undefined, undefined, piece.id)}
+              className="ll:grid ll:gap-1 ll:rounded-md ll:border ll:border-border ll:bg-surface-panel ll:p-4 ll:text-left ll:cursor-pointer ll:hover:bg-surface-hover ll:focus-visible:outline-2 ll:focus-visible:outline-primary">
+              <span className="ll:text-body ll:font-semibold ll:text-primary">{piece.name}</span>
+              <span className="ll:text-body ll:text-secondary">{piece.line}</span>
+            </button>
+          ))}
+        </div>
+      </section>
       <section aria-labelledby="import-html" className="ll:grid ll:gap-3">
         <h2 id="import-html" className="ll:text-title ll:font-semibold">Bring your HTML</h2>
         <label htmlFor="project-html" className="ll:text-body ll:text-secondary">Paste static HTML with inline CSS. Give static elements unique IDs to edit their motion. The editor imports an editable snapshot. Existing animations, transforms and filters stay in your source.</label>

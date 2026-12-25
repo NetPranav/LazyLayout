@@ -367,6 +367,12 @@ function heldAfter(props: ResolvedProps, own: ResolvedProps): { held: ResolvedPr
   return { held, released };
 }
 
+/** A clip that plays once is done when its last key is reached, however long its bar is. */
+function doneMoving(clip: Clip, time: number): boolean {
+  if ((clip.repeat ?? 0) !== 0 || (clip.direction ?? "normal") !== "normal" || clip.type === "loop") return false;
+  return clip.tracks.every((track) => time >= (track.keyframes[track.keyframes.length - 1]?.time ?? 0));
+}
+
 /** A loop moves round whatever the layer's state makes of it: a floating button still lifts when it is hovered. */
 function aroundState(props: ResolvedProps, own: ResolvedProps, resolved: ResolvedProps): ResolvedProps {
   let out = props;
@@ -758,7 +764,7 @@ function evaluateBaseProps(
         inputs.diagnosticsSink,
         inputs.spatialTolerance
       ));
-      const after = timing.phase === "after" ? heldAfter(sampled, layer.properties) : null;
+      const after = timing.phase === "after" || doneMoving(clip, timing.time) ? heldAfter(sampled, layer.properties) : null;
       if (after) resolved = { ...after.released, ...resolved };
       samples.push({
         category: CLIP_TYPE_TO_CATEGORY[clip.type],
