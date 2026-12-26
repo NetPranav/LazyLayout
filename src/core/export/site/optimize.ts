@@ -44,7 +44,7 @@ export function leanDecls(decls: readonly Decl[], tag: string): Decl[] {
   return decls.filter(([property, value], at) => {
     const noOp = NO_OPS[property];
     const family = noOp?.value.test(value) ? noOp.family : value === "inherit" && PLAIN.has(tag) ? INHERITED[property] : undefined;
-    return !family || decls.some(([other], i) => i !== at && family.test(other));
+    return !family || decls.some(([other], i) => i < at && family.test(other)); // what comes after it wins anyway
   });
 }
 

@@ -85,6 +85,7 @@ import {
   InspectorHeaderDemo,
   PageInspectorDemo,
   ElementInspectorTextDemo,
+  CodeBoxInspectorDemo,
   ElementInspectorButtonDemo,
   ElementInspectorFrameDemo,
   ElementInspectorImageDemo,
@@ -219,6 +220,7 @@ type NavSectionId =
   | "inspector-header"
   | "page-inspector"
   | "element-text"
+  | "element-code"
   | "element-button"
   | "element-frame"
   | "element-image"
@@ -348,6 +350,7 @@ const PANELS_NAV: readonly NavItem[] = [
   { id: "inspector-header", label: "Inspector Header" },
   { id: "page-inspector", label: "Page Inspector" },
   { id: "element-text", label: "Element: Text" },
+  { id: "element-code", label: "Element: Code" },
   { id: "element-button", label: "Element: Button" },
   { id: "element-frame", label: "Element: Frame" },
   { id: "element-image", label: "Element: Image" },
@@ -1628,6 +1631,7 @@ export function DesignSystemPage() {
             {activeSection === "inspector-header" && <InspectorHeaderDemo />}
             {activeSection === "page-inspector" && <PageInspectorDemo />}
             {activeSection === "element-text" && <ElementInspectorTextDemo />}
+            {activeSection === "element-code" && <CodeBoxInspectorDemo />}
             {activeSection === "element-button" && <ElementInspectorButtonDemo />}
             {activeSection === "element-frame" && <ElementInspectorFrameDemo />}
             {activeSection === "element-image" && <ElementInspectorImageDemo />}

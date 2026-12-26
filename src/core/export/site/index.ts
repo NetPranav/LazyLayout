@@ -80,7 +80,10 @@ function linkScript(files: SiteFile[], target: Target, name: string, source: str
       const up = "../".repeat(f.path.split("/").length - 1);
       f.content = inHead ? f.content.replace("</head>", `  <script src="${up}${name}"></script>\n  </head>`) : f.content.replace("</body>", `    <script src="${up}${name}" defer></script>\n  </body>`);
     } else if (target === "next" && f.path === "app/layout.tsx") {
-      f.content = f.content.replace("<body>{children}</body>", "<body>\n        {children}\n      </body>").replace("</body>", `  <script src="/${name}" defer />\n      </body>`);
+      // `next/script` starts it once React has taken the page over: a script that changes an element before that makes React
+      // draw the page again from nothing, and the script is left holding elements that are gone
+      if (!f.content.includes('from "next/script"')) f.content = `import Script from "next/script";\n${f.content}`;
+      f.content = f.content.replace("<body>{children}</body>", "<body>\n        {children}\n      </body>").replace("</body>", `  <Script src="/${name}" />\n      </body>`);
     } else if (target !== "html" && target !== "next" && f.path === "index.html") {
       f.content = f.content.replace("</body>", `    <script src="/${name}" defer></script>\n  </body>`);
     }

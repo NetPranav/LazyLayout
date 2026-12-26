@@ -15,6 +15,8 @@ describe("a light export", () => {
     assert.deepEqual(leanDecls(d, "div"), [["display", "flex"]]);
     // a longhand before it: the zero is what clears the other sides
     assert.deepEqual(leanDecls([["padding-left", "4px"], ["padding", "0px"]], "div"), [["padding-left", "4px"], ["padding", "0px"]]);
+    // first in the rule it says nothing; left in, a CSS minifier may fold it with what follows and lose a side
+    assert.deepEqual(leanDecls([["padding", "0px"], ["padding-inline", "8%"], ["padding-top", "12%"]], "div"), [["padding-inline", "8%"], ["padding-top", "12%"]]);
     // a heading and an input have styles of their own in the browser
     assert.deepEqual(leanDecls([["font-size", "inherit"]], "h1"), [["font-size", "inherit"]]);
     assert.deepEqual(leanDecls([["padding", "0px"]], "input"), [["padding", "0px"]]);

@@ -100,16 +100,22 @@ const SCRIPT = String.raw`
   }
   function measure() {
     vh = window.innerHeight;
+    /* every layer at rest first: one inside a pinned or moving layer would be measured where that one has taken it */
+    var kept = [];
     items.forEach(function (it) {
       if (!it.el) it.el = document.querySelector('[data-ll-scroll="' + it.c.layer + '"]');
-      var el = it.el; if (!el) return;
-      var keep = [el.style.translate, el.style.rotate, el.style.scale];
-      el.style.translate = ""; el.style.rotate = ""; el.style.scale = "";
-      var r = el.getBoundingClientRect();
+      var st = it.el && it.el.style; if (!st) return;
+      kept.push([st, st.translate, st.rotate, st.scale]);
+      st.translate = ""; st.rotate = ""; st.scale = "";
+    });
+    items.forEach(function (it) {
+      if (!it.el) return;
+      var r = it.el.getBoundingClientRect();
       it.top = r.top + window.scrollY; it.h = r.height;
-      el.style.translate = keep[0]; el.style.rotate = keep[1]; el.style.scale = keep[2];
       it.from = scrollAt(pos(it.c.start), it.top, it.h, vh); it.to = scrollAt(pos(it.c.end), it.top, it.h, vh);
     });
+    /* backwards: a layer with two clips was kept twice, and the first time holds its own values */
+    kept.reverse().forEach(function (k) { k[0].translate = k[1]; k[0].rotate = k[2]; k[0].scale = k[3]; });
   }
   function progress(it, y) { var span = it.to - it.from; return span > 0 ? Math.min(1, Math.max(0, (y - it.from) / span)) : (y >= it.from ? 1 : 0); }
   var last = performance.now(), awake = false, lastY = NaN;
