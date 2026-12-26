@@ -62,7 +62,7 @@ export interface TrackItem {
 export interface AssetItem {
   id: string;
   name: string;
-  kind?: "image" | "font" | "svg" | "icon" | "box" | string;
+  kind?: "image" | "font" | "svg" | "model" | "icon" | "box" | string;
   thumbUrl?: string;
   size?: string;
 }

@@ -27,6 +27,8 @@ export interface ENode {
   animationBaseFilter?: string;
   /** The layer keeps its children in 3D, used when exporting a timeline fade. */
   keeps3d?: boolean;
+  /** Written with no white space between its children: they are inline, so a space in the file would be a space on the page. */
+  tight?: boolean;
   /** Attributes written as JSX expressions (`{ src: 'props.image ?? "a.png"' }`): a component's picture property. */
   attrExprs?: Record<string, string>;
   /** The root of a component: its `className` joins the caller's (`props.className`). */

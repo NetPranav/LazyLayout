@@ -54,6 +54,7 @@ const MIME_EXT: Record<string, string> = {
   "font/ttf": "ttf",
   "font/otf": "otf",
   "application/font-woff2": "woff2",
+  "model/gltf-binary": "glb",
 };
 
 /** The file name an asset has in the export: its hash's start and its type. */

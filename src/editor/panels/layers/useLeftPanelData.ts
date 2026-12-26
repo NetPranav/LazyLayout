@@ -439,7 +439,7 @@ export function useLeftPanelData(
   useEffect(() => {
     let live = true;
     for (const entry of Object.values(docAssets ?? {})) {
-      if (entry.kind === "font" || assetUrls[entry.id]) continue;
+      if (entry.kind === "font" || entry.kind === "model" || assetUrls[entry.id]) continue;
       void getAssetStore().urlFor(entry.id).then((url) => {
         if (live && url) setAssetUrls((prev) => ({ ...prev, [entry.id]: url }));
       });
@@ -449,7 +449,7 @@ export function useLeftPanelData(
     };
   }, [docAssets, assetUrls]);
   const assets: AssetItem[] = useMemo(
-    () => Object.values(docAssets ?? {}).map((e) => ({ id: e.id, name: e.name, kind: e.kind === "font" ? "font" : e.kind === "svg" ? "svg" : "image", thumbUrl: assetUrls[e.id] })),
+    () => Object.values(docAssets ?? {}).map((e) => ({ id: e.id, name: e.name, kind: e.kind, thumbUrl: assetUrls[e.id] })),
     [docAssets, assetUrls],
   );
 
@@ -458,7 +458,7 @@ export function useLeftPanelData(
     const input = document.createElement("input");
     input.type = "file";
     input.multiple = true;
-    input.accept = "image/*,.svg,.woff,.woff2,.ttf,.otf";
+    input.accept = "image/*,.svg,.woff,.woff2,.ttf,.otf,.glb";
     input.onchange = () => {
       if (input.files?.length) void importFiles(Array.from(input.files));
     };
@@ -470,7 +470,7 @@ export function useLeftPanelData(
     const entry = getDocument().assets?.[asset.id];
     const rootId = activePageRootId();
     const root = rootId ? getDocument().layers[rootId] : undefined;
-    if (!entry || !root || entry.kind === "font") return;
+    if (!entry || !root || entry.kind === "font" || entry.kind === "model") return;
     const px = (v: unknown, fallback: number) => (typeof v === "number" && v > 100 ? v : fallback);
     const home = pictureHome({ x: px(root.properties["frame.width"], 1440) / 2, y: px(root.properties["frame.height"], 900) / 2 });
     if (home) placeImage(entry, home);

@@ -80,9 +80,12 @@ export function valueProblem(value: string): string | null {
   if (/[{}<>]/.test(value)) return "braces and angle brackets are not allowed";
   if (/\\/.test(value)) return "escape sequences are not allowed";
   if (/@import|expression\s*\(|javascript\s*:|vbscript\s*:|-moz-binding|behavior\s*:/i.test(value)) return "this value can run code";
-  for (const m of value.matchAll(/url\(\s*(['"]?)([^'")]*)\1\s*\)/gi)) {
-    const target = m[2].trim().toLowerCase();
-    const ok = target.startsWith("#") || target.startsWith("/") || target.startsWith("./") || target.startsWith("https://") || /^data:image\/(png|jpeg|jpg|gif|webp|avif);/.test(target);
+  // every url( ) is looked at, whichever quotes it uses and whatever quotes are inside; one that can't be read is refused
+  const urls = [...value.matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^'")\s]*))\s*\)/gi)];
+  if (urls.length !== (value.match(/url\s*\(/gi) ?? []).length) return "url() can't be read";
+  for (const m of urls) {
+    const target = (m[1] ?? m[2] ?? m[3] ?? "").trim().toLowerCase();
+    const ok = target.startsWith("#") || target.startsWith("/") || target.startsWith("./") || target.startsWith("https://") || /^data:image\/(png|jpeg|jpg|gif|webp|avif|svg\+xml)[;,]/.test(target);
     if (!ok) return "url() may point only to a picture (https, a relative path, an image data URL, or #id)";
   }
   let depth = 0;

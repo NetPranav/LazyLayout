@@ -24,7 +24,7 @@ export async function placeReferenceFiles(files: File[], at?: Parameters<typeof 
   const outcomes = await importFiles(files);
   const ids: string[] = [];
   outcomes.forEach((o, i) => {
-    if (!o.entry || o.entry.kind === "font") return;
+    if (!o.entry || o.entry.kind === "font" || o.entry.kind === "model") return;
     const id = placeReferenceEntry(o.entry, at ? { ...at, x: at.x + i * 24, y: at.y + i * 24 } : undefined);
     if (id) ids.push(id);
   });

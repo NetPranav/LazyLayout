@@ -41,7 +41,7 @@ describe("Phase 49: markup, styles and serialising", () => {
 
   it("a diff keeps what changed and resets what went away", () => {
     assert.deepEqual(diffDecls([["a", "1"], ["b", "2"]], [["a", "1"], ["b", "3"], ["c", "4"]]), [["b", "3"], ["c", "4"]]);
-    assert.deepEqual(diffDecls([["a", "1"], ["b", "2"]], [["a", "1"]]), [["b", "initial"]]);
+    assert.deepEqual(diffDecls([["a", "1"], ["b", "2"]], [["a", "1"]]), [["b", "unset"]]);
   });
 
   it("css text: rules, media blocks, nothing for empty ones", () => {

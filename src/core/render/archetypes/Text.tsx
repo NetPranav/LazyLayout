@@ -1,5 +1,5 @@
 import React from "react";
-import { layerBoxStyle } from "../geometry";
+import { layerBoxStyle, withStyleCode } from "../geometry";
 import { clampText } from "../limits";
 import type { ArchetypeRenderProps } from "../types";
 import { textTypography } from "./textStyle";
@@ -101,6 +101,7 @@ export const Text: React.FC<ArchetypeRenderProps> = ({ layer, resolved, ctx, nod
         data-archetype={ctx.inMeshTile ? undefined : "text"}
         {...a11yAttrs(resolved)}
         style={{
+          ...withStyleCode({
           ...box,
           margin: 0,
           ...textTypography(resolved),
@@ -108,6 +109,7 @@ export const Text: React.FC<ArchetypeRenderProps> = ({ layer, resolved, ctx, nod
           whiteSpace: paragraphs ? "normal" : space ?? (sizing === "autoWidth" ? "pre" : "pre-wrap"),
           overflowWrap: sizing === "autoWidth" || space === "nowrap" || space === "pre" ? "normal" : "anywhere",
           ...(sizing === "autoWidth" ? { width: "max-content" } : {}),
+          }, resolved),
           color: "transparent",
           WebkitTextFillColor: "transparent",
         }}
@@ -129,7 +131,7 @@ export const Text: React.FC<ArchetypeRenderProps> = ({ layer, resolved, ctx, nod
       data-archetype={ctx.inMeshTile ? undefined : "text"}
       data-text-shape={inShape ? "" : undefined}
       {...a11yAttrs(resolved)}
-      style={{
+      style={withStyleCode({
         ...box,
         margin: 0,
         ...textTypography(resolved),
@@ -148,7 +150,7 @@ export const Text: React.FC<ArchetypeRenderProps> = ({ layer, resolved, ctx, nod
         ...(depth > 0 ? { transformStyle: "preserve-3d" as const } : {}),
         ...(inShape ? { overflowWrap: "normal" as const, paddingTop: inShape.top, overflow: "hidden" } : {}),
         ...(columns > 1 ? { columnCount: Math.min(8, columns), columnGap: Math.max(0, resolved.num("typography.columnGap", 24)), columnFill: "auto" as const } : {}),
-      }}
+      }, resolved)}
     >
       {inShape && (
         <>

@@ -19,6 +19,7 @@ import { buildTextMotionSource } from "../runtime/textMotion";
 import { buildSmoothScrollSource } from "../runtime/smoothScroll";
 import { buildVariantsSource } from "../runtime/variants";
 import { buildEffectsSource } from "../runtime/effects";
+import { buildBehaviourSource, type BehaviourPlan } from "../runtime/behaviour";
 import { pageTransitionsScript } from "../runtime/pageTransitions";
 import { chosenPages } from "./plan";
 
@@ -31,6 +32,8 @@ export interface SiteExportOptions {
   projectName?: string;
   /** The bytes of an imported file by its id; null when it is missing. */
   readAsset?: (id: string) => Promise<AssetBytes | null>;
+  /** The 3D runtime's source (`public/runtime/scene3d.js`), asked for only when a page's behaviour code uses 3D. */
+  readRuntime?: () => Promise<string | null>;
   /** The project's loading pages (see `PlanOptions.loading`). Only the Next.js target writes them, as `loading.tsx`. */
   loading?: { rootId: string; toRootId: string | null }[];
   /** Write a grid of identical plain dots as one element (default true); false draws every dot, for a test to compare the two. */
@@ -91,6 +94,8 @@ function finalizeSiteExport(
   plan: SitePlan,
   warnings: string[],
   assets: Map<string, AssetBytes>,
+  behaviour: BehaviourPlan,
+  runtime3d: string | null,
 ): SiteExport {
   const drivers = buildDriversExport(doc);
   const scroll = exportableScrollClips(doc);
@@ -120,6 +125,13 @@ function finalizeSiteExport(
   // The pointer halftone and lenses
   const effects = buildEffectsSource(plan.effects);
   if (effects) addScript("lazylayout-effects.js", effects);
+  // Behaviour code: the scripts written for layers, last, so everything the others set up is there
+  const code = buildBehaviourSource(behaviour, (entry) => `assets/${assetFileName(entry.id, entry.mime)}`);
+  if (code) addScript("lazylayout-code.js", code);
+  if (behaviour.three) {
+    if (runtime3d) files.push({ path: options.target === "html" ? "lazylayout-3d.js" : "public/lazylayout-3d.js", content: runtime3d });
+    else warnings.push("The 3D runtime (lazylayout-3d.js) could not be read and is missing from this export.");
+  }
   // Page transitions: a framework app has them in its own code (`targets.ts`), a plain site in a script of the head
   if (options.target === "html" && plan.transitions) addScript("lazylayout-pages.js", pageTransitionsScript(plan.transitions), true);
   // Phase 130: stock photos' credits, as their licences ask (Phase 126 kept them with each photo)
@@ -136,12 +148,13 @@ function finalizeSiteExport(
 export async function buildSiteExport(doc: MotionDocument, options: SiteExportOptions): Promise<SiteExport> {
   const { styling, plan, warnings } = prepareSiteExport(doc, options);
   const assets = new Map<string, AssetBytes>();
+  const behaviour = plan.behaviour;
   for (const id of plan.assets) {
     const bytes = options.readAsset ? await options.readAsset(id) : null;
     if (bytes) assets.set(id, bytes);
     else warnings.push(`A picture or font (${id.slice(0, 8)}) is missing from this browser's asset store and was left out.`);
   }
-  return finalizeSiteExport(doc, options, styling, plan, warnings, assets);
+  return finalizeSiteExport(doc, options, styling, plan, warnings, assets, behaviour, behaviour.three && options.readRuntime ? await options.readRuntime() : null);
 }
 
 /** Synchronous site export for live Code mode preview; resolves asset filenames from `doc.assets` metadata when raw bytes aren't preloaded. */
@@ -158,7 +171,7 @@ export function buildSiteExportSync(doc: MotionDocument, options: SiteExportSync
       warnings.push(`A picture or font (${id.slice(0, 8)}) is missing from this browser's asset store and was left out.`);
     }
   }
-  const site = finalizeSiteExport(doc, options, styling, plan, warnings, assets);
+  const site = finalizeSiteExport(doc, options, styling, plan, warnings, assets, plan.behaviour, "/* The 3D runtime: three.js with the parts a page uses. The downloaded site has it whole. */\n");
   return { ...site, layerLines: options.layerLines ? takeLayerLines(site.files) : {} };
 }
 

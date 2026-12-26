@@ -1,5 +1,5 @@
 import React from "react";
-import { layerBoxStyle, px } from "../geometry";
+import { layerBoxStyle, px, withStyleCode } from "../geometry";
 import { clampNumber, safeImageSrc } from "../limits";
 import type { ArchetypeRenderProps } from "../types";
 import { useAssetUrl } from "../../assets/useAssetUrl";
@@ -15,17 +15,18 @@ export const Image: React.FC<ArchetypeRenderProps> = ({ layer, resolved, ctx, no
   const src = useAssetUrl(wanted); // an imported file loads from the asset store
   const alt = resolved.str("media.alt", layer.name);
   const fit = resolved.str("media.objectFit", "cover");
-  const plainFilters = [
-    `grayscale(${clampNumber(resolved.num("media.filter.grayscale", 0), 0, 1, 0)})`,
-    `blur(${clampNumber(resolved.num("media.filter.blur", 0), 0, 100, 0)}px)`,
-    `brightness(${clampNumber(resolved.num("media.filter.brightness", 1), 0, 5, 1)})`,
-    `contrast(${clampNumber(resolved.num("media.filter.contrast", 1), 0, 5, 1)})`,
-    `saturate(${clampNumber(resolved.num("media.filter.saturate", 1), 0, 5, 1)})`,
-  ].join(" ");
+  const amount = (path: string, rest: number, max: number) => clampNumber(resolved.num(`media.filter.${path}`, rest), 0, max, rest);
+  // A filter that changes nothing still costs the browser a picture of its own on every repaint, so an export leaves it out.
+  // The canvas keeps the whole list: an animation moves between two lists of the same functions.
+  const plainFilters = ([["grayscale", 0, 1, ""], ["blur", 0, 100, "px"], ["brightness", 1, 5, ""], ["contrast", 1, 5, ""], ["saturate", 1, 5, ""]] as const)
+    .map(([name, rest, max, unit]) => ({ name, rest, unit, value: amount(name, rest, max) }))
+    .filter((x) => ctx.mode !== "export" || x.value !== x.rest)
+    .map((x) => `${x.name}(${x.value}${x.unit})`)
+    .join(" ");
   // Phase 122: the adjustments and look, as an SVG filter after the plain ones; "show original" draws the picture as it is
   const edit = imageEditOf(resolved.get("media.adjust"), resolved.get("media.look"));
   const filterId = `${layer.id.replace(/[^A-Za-z0-9_-]/g, "_")}__image`;
-  const filters = edit.bypass ? "none" : edit.filtered ? `${plainFilters} url(#${filterId})` : plainFilters;
+  const filters = edit.bypass ? "none" : [plainFilters, edit.filtered ? `url(#${filterId})` : ""].filter(Boolean).join(" ") || undefined;
   const filterDefs = edit.filtered ? (
     <svg width="0" height="0" aria-hidden="true" style={{ position: "absolute", width: 0, height: 0 }}>
       <defs>
@@ -67,7 +68,7 @@ export const Image: React.FC<ArchetypeRenderProps> = ({ layer, resolved, ctx, no
       ref={nodeRef}
       data-element-id={ctx.inMeshTile ? undefined : layer.id}
       data-archetype={ctx.inMeshTile ? undefined : "image"}
-      style={{ ...box, overflow: "hidden", borderRadius: px(resolved.num("appearance.radius", 0)), display: "inline-block", lineHeight: 0 }}
+      style={withStyleCode({ ...box, overflow: "hidden", borderRadius: px(resolved.num("appearance.radius", 0)), display: "inline-block", lineHeight: 0 }, resolved)}
     >
       {src ? (
         // eslint-disable-next-line @next/next/no-img-element

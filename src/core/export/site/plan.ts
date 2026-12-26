@@ -66,6 +66,8 @@ export interface PagePlan {
 }
 
 export interface SitePlan {
+  /** The scripts written for layers (Behaviour code). */
+  behaviour: BehaviourPlan;
   motionCss?: string;
   /** Texts whose words change over time (typed, counted up), for the text script. */
   textMotion?: TextMotion[];
@@ -142,11 +144,34 @@ function normalizeComponentRoot(n: ENode): void {
 function overlay(under: readonly Decl[], over: readonly Decl[]): Decl[] {
   const m = new Map(under);
   for (const [k, v] of over) {
-    if (v === "initial") m.delete(k);
+    if (v === "unset") m.delete(k);
     else m.set(k, v);
   }
   return [...m];
 }
+
+/** The HTML tags a layer may be written with (Accessibility, HTML tag): boxes and text only, so nothing gains a behaviour it was not given. */
+const EXPORT_TAGS = new Set(["main", "section", "article", "aside", "header", "footer", "nav", "h1", "h2", "h3", "h4", "h5", "h6", "p", "span", "ul", "ol", "li", "strong", "em", "figure", "figcaption", "button"]);
+/** Tags that may hold only words and inline elements: a box inside one would make the browser close it early. */
+const WORDS_ONLY = new Set(["h1", "h2", "h3", "h4", "h5", "h6", "p", "span", "strong", "em", "button"]);
+const INLINE = new Set(["span", "strong", "em", "a", "br", "img"]);
+/** What the browser gives those tags by itself, taken off: a layer's look is all in its class. */
+const TAG_RESET = `:where(a) {\n  color: inherit;\n  text-decoration: inherit;\n}\n\n:where(h1, h2, h3, h4, h5, h6, p, figure, ul, ol, button) {\n  margin: 0;\n}\n\n:where(ul, ol, button) {\n  padding: 0;\n  list-style: none;\n}\n\n:where(button) {\n  border: 0;\n  background: none;\n  color: inherit;\n  font: inherit;\n  letter-spacing: inherit;\n  text-align: inherit;\n}`;
+const exportTag = (layer: Layer | undefined, node: ENode): string => {
+  const tag = layer?.properties["export.tag"];
+  if (typeof tag !== "string" || !EXPORT_TAGS.has(tag)) return node.tag;
+  if (WORDS_ONLY.has(tag)) {
+    let boxes = false;
+    const look = (nodes: readonly ENode[]) => nodes.forEach((n) => {
+      if (n.tag === "svg" || n.tag === "#text") return;
+      if (!INLINE.has(n.tag)) boxes = true;
+      look(n.children);
+    });
+    look(node.children);
+    if (boxes) return node.tag;
+  }
+  return tag;
+};
 
 const slugRoute = (route: string): string => route.replace(/^\/+|\/+$/g, "") || "index";
 
@@ -265,6 +290,10 @@ export function buildPlan(
   const siteAssets = new Set<string>();
   // a section's links lead to the pages of the site it came from (by their routes)
   const routeOf = new Map([...(options.only && options.onlyAs === "section" ? exportedPages(source) : []), ...pagesList].map((p) => [p.id, p.route]));
+  const behaviour = behaviourPlan(doc);
+  const coded = new Set(behaviour.layers.map((l) => l.id));
+  warnings.push(...behaviour.warnings);
+  for (const file of behaviour.files.values()) siteAssets.add(file.id);
   const transitions = options.only ? null : siteTransitionsOf(source, pagesList);
   const switches: VariantSwitch[] = [];
   const used = new Set<string>(); // class names, across the whole site
@@ -468,6 +497,8 @@ export function buildPlan(
       nodes.map((n) => {
         if (n.tag === "#text") return n;
         const key = keyOf.get(n)!;
+        // words side by side: a line break added between them in the file would show as a space
+        const tight = n.children.some((c) => c.style.some(([k, v]) => k === "display" && v.startsWith("inline") && v !== "inline-block"));
         const attrs = { ...n.attrs };
         const layerId = attrs["data-element-id"];
         const copyOf = attrs["data-repeat-of"];
@@ -475,7 +506,7 @@ export function buildPlan(
         // the editor's own attributes never reach shipped code
         for (const name of EDITOR_ONLY_ATTRIBUTES) delete attrs[name];
         const cls = classOf.get(key);
-        let out: ENode = { ...n, attrs, style: [], children: finalize(n.children), ...(layerId ? { layerId } : {}) };
+        let out: ENode = { ...n, attrs, ...(tight ? { tight } : {}), style: [], children: finalize(n.children), ...(layerId ? { layerId } : {}) };
         // a layer a driver moves is found by the driver script through this mark (only layers drivers carry get one)
         if (layerId && drivenLayerIds.has(layerId)) out.attrs["data-ll"] = layerId;
         // a tilt is drawn with perspective, in front of the layer's own transform, so the script is told both
@@ -492,6 +523,10 @@ export function buildPlan(
         if (layerId && scrollLayerIds.has(layerId)) out.attrs["data-ll-scroll"] = layerId;
         // and so is each copy of a layer whose copies react to the pointer or the scroll
         if (copyOf && copyIndex && liveEffectorIds.has(copyOf)) out.attrs["data-ll-copy"] = `${copyOf}:${copyIndex}`;
+        // a layer with behaviour code, and the layers its code asks for by name
+        if (layerId && coded.has(layerId)) out.attrs["data-ll-code"] = layerId;
+        if (layerId && behaviour.names.has(layers[layerId]?.name)) out.attrs["data-name"] = layers[layerId].name;
+        if (layerId && out.tag === "div") out.tag = exportTag(layers[layerId], out);
         if (cls) out.attrs.class = cls;
         if (layerId) {
           out.animationBaseFilter = n.style.find(([property]) => property === "filter")?.[1];
@@ -507,12 +542,17 @@ export function buildPlan(
             let blank = false;
             if (dest.kind === "url") {
               href = dest.url;
-              blank = true;
+              blank = !/^(?:\/|mailto:|tel:)/.test(dest.url); // another site opens beside this one; the same site and an address don't
             } else {
               const to = routeOf.get(dest.pageId);
               if (to) href = hrefBetween(fromRoute, to, hrefs, dest.kind === "anchor" ? dest.anchor : undefined);
             }
-            if (href) {
+            if (href && layer.properties["export.tag"] === "a" && (out.tag === "div" || out.tag === "a")) {
+              // the layer is the link itself: it takes the focus, and there is no element around it
+              out.tag = "a";
+              Object.assign(out.attrs, { href, ...(blank ? { target: "_blank", rel: "noopener noreferrer" } : {}) });
+              nodeOfLayer.set(layerId!, out);
+            } else if (href) {
               const wrap: ENode = { tag: "a", attrs: { class: "lnk", href, ...(blank ? { target: "_blank", rel: "noopener noreferrer" } : {}) }, style: [], children: [out] };
               nodeOfLayer.set(layerId!, out);
               out = wrap;
@@ -568,9 +608,13 @@ export function buildPlan(
   const effects = markEffects(trees, liveMattes);
   const motion = buildTimedMotion(doc, trees);
   const variants = variantsIn(trees, switches);
-  const motionCss = [variants.css, motion.source, transitions ? pageTransitionsCss(transitions, options.hrefs === "files") : ""].filter(Boolean).join("\n\n");
+  let tagged = false;
+  walk(trees, (n) => {
+    if ((EXPORT_TAGS.has(n.tag) && n.tag !== "span") || (n.tag === "a" && n.attrs.class !== "lnk")) tagged = true;
+  });
+  const motionCss = [tagged ? TAG_RESET : "", variants.css, motion.source, transitions ? pageTransitionsCss(transitions, options.hrefs === "files") : ""].filter(Boolean).join("\n\n");
   warnings.push(...motion.warnings);
-  return { ...finishFonts(doc, pages, doc.layers, uploads, siteAssets, warnings, modeIds.slice(1), comps), motionCss, textMotion: motion.text, effects, transitions, variantSwaps: variants.used ? variants.swaps : null };
+  return { ...finishFonts(doc, pages, doc.layers, uploads, siteAssets, warnings, modeIds.slice(1), comps), motionCss, behaviour, textMotion: motion.text, effects, transitions, variantSwaps: variants.used ? variants.swaps : null };
 }
 
 /** Tailwind: the declarations become utilities on the element; modes and media become variants. */
@@ -594,6 +638,7 @@ function applyTailwind(trees: ENode[][] | ENode[], blocks: CssBlock[]): void {
   });
 }
 
+import { behaviourPlan, type BehaviourPlan } from "../runtime/behaviour";
 import { fontPlan, googleFontsUrl, missingFamilies } from "../../fonts/families";
 import { EDITOR_ONLY_ATTRIBUTES } from "../../document/editorOnly";
 import { exportableDrivers, exportableEffectors, exportableProps, viewLayerIdsOf } from "../runtime/drivers";
@@ -601,7 +646,7 @@ import { exportableScrollClips } from "../runtime/scrollClips";
 import { textFxOf } from "../../text/textFx";
 import { CUSTOM_STYLE_PATH, customDeclaration } from "../../style/styleCode";
 
-function finishFonts(doc: MotionDocument, pages: PagePlan[], layers: Record<string, Layer>, uploads: { id: string; family: string; mime: string }[], siteAssets: Set<string>, warnings: string[], extraModes: string[], components: ComponentPlan[] = []): SitePlan {
+function finishFonts(doc: MotionDocument, pages: PagePlan[], layers: Record<string, Layer>, uploads: { id: string; family: string; mime: string }[], siteAssets: Set<string>, warnings: string[], extraModes: string[], components: ComponentPlan[] = []): Omit<SitePlan, "behaviour"> {
   const display: FontDisplay = doc.fontDisplay ?? "swap";
   // only the layers of the exported pages and components: a frame that isn't exported doesn't bring its fonts
   const inPages: Record<string, Layer> = {};

@@ -25,6 +25,10 @@ export async function exportCurrentSite(options: Omit<SiteExportOptions, "readAs
     ...options,
     loading: options.loading ?? loading,
     projectName: options.projectName ?? useProjectMetaStore.getState().projectName,
+    readRuntime: async () => {
+      const r = await fetch("/runtime/scene3d.js");
+      return r.ok ? r.text() : null;
+    },
     readAsset: async (id) => {
       const r = await store.get(id);
       return r ? { bytes: new Uint8Array(await r.blob.arrayBuffer()), mime: r.mime, name: r.name } : null;

@@ -220,6 +220,7 @@ One line per change, newest first: the date, what moved in, what moved out, and 
 
 | Date | Change | Decided by |
 |---|---|---|
+| 2026-12-26 | **Code on a layer** (owner exception to the hold below, asked for with the Kaapi rebuild): behaviour code, SVG code and `.glb` models on a layer, two boxes under Add more ([record 0026](./decisions/0026-behaviour-code.md)). The hold itself stays. | Owner |
 | 2026-12-25 | **The front door opens and new breadth stops.** In: the Front door track (FD1–FD9, [FRONT_DOOR_PLAN.md](./FRONT_DOOR_PLAN.md)), built by Lane A beside R0 as an owner exception to R0's "no new features". Held until five newcomers have done the [newcomer test](../TEAM/NEWCOMER_TEST.md): new 3D work, new inspector sections and new effect families (fixes go on). New rule: Law 26. | Owner |
 | 2026-12-08 | **All of R0 is built by Lane A**, including the packages that sit in Lane B's phase range (R0.3 – R0.5: Phases 64–77 and 81). No phase moves in or out of the release. | Owner |
 | 2026-11-15 | **Lane G opened by the owner:** Stage 7, AI & agents (Phases 241–250, R2/L8), starts Phase 241 now alongside active R0 (owner exception to Law 21, `Needs: 13, 50` already ✅ on `main`). | Owner |

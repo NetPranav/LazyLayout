@@ -62,7 +62,7 @@ export async function importFiles(files: readonly File[]): Promise<ImportOutcome
 
 /** Makes an image layer for an imported picture. `at` is where its centre goes, in canvas space; without it, the middle of the active frame. Returns the new layer's id, or null. */
 export function placeImage(entry: AssetEntry, at?: { x: number; y: number; parentId?: string | null; parentOrigin?: { x: number; y: number } }): string | null {
-  if (entry.kind === "font") return null;
+  if (entry.kind === "font" || entry.kind === "model") return null;
   const layers = getDocument().layers;
   const frames = listFrames(layers);
   const activeId = useCanvasViewStore.getState().activeFrameId;
@@ -145,7 +145,7 @@ export async function importAndPlace(files: readonly File[], at?: Parameters<typ
   const outcomes = await importFiles(files);
   let offset = 0;
   for (const o of outcomes) {
-    if (o.entry && o.entry.kind !== "font") {
+    if (o.entry && o.entry.kind !== "font" && o.entry.kind !== "model") {
       placeImage(o.entry, at ? { ...at, x: at.x + offset, y: at.y + offset } : undefined);
       offset += 24; // several pictures at once fan out instead of piling up
     }

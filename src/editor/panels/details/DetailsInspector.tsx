@@ -26,6 +26,7 @@ import { EffectsSection } from "./sections/EffectsSection";
 import { DataSection } from "./sections/DataSection";
 import { LogicSection } from "./sections/LogicSection";
 import { AccessibilitySection } from "./sections/AccessibilitySection";
+import { BehaviourCodeSection, SvgCodeSection } from "./sections/CodeBoxSection";
 import { StyleCodeSection } from "./sections/StyleCodeSection";
 import { DrivenBySection } from "./sections/DrivenBySection";
 import { LayerStatesSection } from "./sections/LayerStatesSection";
@@ -518,6 +519,12 @@ function getInspectorSections(
       id: "style-code",
       title: "Style code",
       children: <StyleCodeSection {...sectionProps} />,
+    },
+    ...(archetype === "svgGroup" ? [{ id: "svg-code", title: "SVG code", children: <SvgCodeSection {...sectionProps} /> }] : []),
+    {
+      id: "behaviour-code",
+      title: "Behaviour code",
+      children: <BehaviourCodeSection {...sectionProps} />,
     },
     {
       id: "accessibility",

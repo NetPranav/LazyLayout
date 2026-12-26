@@ -74,13 +74,13 @@ export function renderingOf(roots: readonly ENode[]): { rendering: Rendering; ke
 
 const asMap = (d: readonly Decl[]): Map<string, string> => new Map(d);
 
-/** The declarations of `next` that differ from `prev` (a property `prev` had and `next` doesn't is reset to its initial value). */
+/** The declarations of `next` that differ from `prev` (a property `prev` had and `next` doesn't is unset: the parent's value for one that is inherited, like a line height, and its initial value for the rest). */
 export function diffDecls(prev: readonly Decl[], next: readonly Decl[]): Decl[] {
   const a = asMap(prev);
   const out: Decl[] = [];
   for (const [k, v] of next) if (a.get(k) !== v) out.push([k, v]);
   const b = asMap(next);
-  for (const [k] of prev) if (!b.has(k)) out.push([k, "initial"]);
+  for (const [k] of prev) if (!b.has(k)) out.push([k, "unset"]);
   return out;
 }
 
