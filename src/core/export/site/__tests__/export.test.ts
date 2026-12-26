@@ -132,7 +132,7 @@ describe("Phase 49: the exported pages", () => {
     const mobile = media(css, 375);
     assert.match(tablet, /\.heading_[a-z0-9]+ \{\s*font-size: 24px;\s*\}/);
     assert.match(mobile, /\.heading_[a-z0-9]+ \{\s*font-size: 18px;\s*\}/);
-    assert.match(mobile, /\.cta_[a-z0-9]+ \{\s*display: none;\s*\}/);
+    assert.match(mobile, /\.cta_[a-z0-9]+(?:,[^{]*)? \{\s*display: none;\s*\}/);
     assert.doesNotMatch(tablet, /display: none/);
     assert.match(tablet, /\.aboutbox_[a-z0-9]+ \{\s*left: 40px;\s*\}/);
     assert.doesNotMatch(mobile, /left: 40px/); // already in force from Tablet
@@ -149,9 +149,9 @@ describe("Phase 49: the exported pages", () => {
     useBreakpointStore.getState().setActive(null);
     const css = text(await files(getDocument(), "html"), "styles.css");
     const tablet = media(css, 768);
-    assert.match(tablet, /\.cta_[a-z0-9]+ \{\s*display: none;/);
+    assert.match(tablet, /\.cta_[a-z0-9]+(?:,[^{]*)? \{\s*display: none;/);
     const mobile = media(css, 375);
-    assert.match(mobile, /\.cta_[a-z0-9]+ \{[^}]*display: inline-flex;/);
+    assert.match(mobile, /\.cta_[a-z0-9]+(?:,[^{]*)? \{[^}]*display: inline-flex;/);
   });
 
   it("colour modes: the other mode's values are under [data-mode], at each breakpoint on top of that breakpoint", async () => {

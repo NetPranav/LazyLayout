@@ -11,3 +11,17 @@
 - A property dropped at a breakpoint went to its initial value instead of the one it would inherit.
 - Fonts named further down a font list are exported too.
 - Style code accepts inline SVG pictures and mixed quotes in `url()`.
+
+### A lighter export
+
+**Changed**
+- Pictures below the first screen load as the visitor gets near them; the main picture of the first screen is asked for first, and pictures are decoded off the main thread. Pages used to ask for all their pictures at once.
+- Imported fonts of the first screen are fetched together with the page.
+- The stylesheet leaves out what the browser does anyway and writes rules with the same body once (278 KB became 95 KB on a page of 750 layers).
+- The page scripts for scroll scenes, typed and counted text and the halftone sleep when nothing moves.
+
+**Fixed**
+- Exported smooth scrolling keeps its setting exactly (the time constant was rounded too far).
+- The first class of a page could go to a `<link>` tag instead of a layer.
+- A long list in the Ship menu pushed Preview HTML export off the screen.
+- Pictures inside a group hidden from assistive technology are no longer flagged for missing alt text.

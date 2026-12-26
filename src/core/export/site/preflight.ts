@@ -12,8 +12,15 @@ export interface SitePreflightIssue {
 /** Checks that can be established from the design without building and loading the exported site. */
 export function sitePreflight(layers: Record<string, Layer>): SitePreflightIssue[] {
   const issues: SitePreflightIssue[] = [];
+  /** Hidden from assistive technology, itself or by a group it sits in. */
+  const hidden = (layer: Layer): boolean => {
+    for (let at: Layer | undefined = layer, depth = 0; at && depth < 200; at = at.parentId ? layers[at.parentId] : undefined, depth++) {
+      if (at.visible === false || at.properties["a11y.hidden"] === true) return true;
+    }
+    return false;
+  };
   for (const layer of Object.values(layers)) {
-    if (layer.visible === false || layer.properties["a11y.hidden"] === true) continue;
+    if (hidden(layer)) continue;
     const own = layer.properties;
     if (layer.archetype === "image" && typeof own["media.src"] === "string" && own["media.src"]
       && !(typeof own["media.alt"] === "string" && own["media.alt"].trim())) {

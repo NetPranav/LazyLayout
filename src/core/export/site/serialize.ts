@@ -51,6 +51,7 @@ const RENAME: Record<string, string> = {
   contenteditable: "contentEditable",
   crossorigin: "crossOrigin",
   srcset: "srcSet",
+  fetchpriority: "fetchPriority",
   "xlink:href": "xlinkHref",
   "xml:space": "xmlSpace",
   "accept-charset": "acceptCharset",

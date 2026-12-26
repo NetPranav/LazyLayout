@@ -63,6 +63,8 @@ export interface PagePlan {
   assets: Set<string>;
   /** `"loading"`: not a page but the `loading` file of the folder for `route` (the page it leads to). */
   kind?: "loading";
+  /** The font families of the first screen's text. */
+  families?: string[];
 }
 
 export interface SitePlan {
@@ -155,8 +157,18 @@ const EXPORT_TAGS = new Set(["main", "section", "article", "aside", "header", "f
 /** Tags that may hold only words and inline elements: a box inside one would make the browser close it early. */
 const WORDS_ONLY = new Set(["h1", "h2", "h3", "h4", "h5", "h6", "p", "span", "strong", "em", "button"]);
 const INLINE = new Set(["span", "strong", "em", "a", "br", "img"]);
-/** What the browser gives those tags by itself, taken off: a layer's look is all in its class. */
-const TAG_RESET = `:where(a) {\n  color: inherit;\n  text-decoration: inherit;\n}\n\n:where(h1, h2, h3, h4, h5, h6, p, figure, ul, ol, button) {\n  margin: 0;\n}\n\n:where(ul, ol, button) {\n  padding: 0;\n  list-style: none;\n}\n\n:where(button) {\n  border: 0;\n  background: none;\n  color: inherit;\n  font: inherit;\n  letter-spacing: inherit;\n  text-align: inherit;\n}`;
+/** A layer that is a link looks like the layer, not like a link. */
+const LINK_RESET = `:where(a) {\n  color: inherit;\n  text-decoration: inherit;\n}`;
+/**
+ * What the browser gives a tag by itself, taken off a layer written with that tag. It goes in the layer's own rule and never
+ * on the tag: a Button layer is a `<button>` too, and its centred label is part of how the canvas draws it.
+ */
+const BUTTON_LOOK: Decl[] = [["padding", "0"], ["border", "0"], ["background", "none"], ["color", "inherit"], ["font", "inherit"], ["letter-spacing", "inherit"], ["text-align", "inherit"]];
+const tagReset = (tag: string): Decl[] => [
+  ...(/^(h[1-6]|p|figure|ul|ol|button)$/.test(tag) ? [["margin", "0"] as Decl] : []),
+  ...(tag === "ul" || tag === "ol" ? [["padding", "0"], ["list-style", "none"]] as Decl[] : []),
+  ...(tag === "button" ? BUTTON_LOOK : []),
+];
 const exportTag = (layer: Layer | undefined, node: ENode): string => {
   const tag = layer?.properties["export.tag"];
   if (typeof tag !== "string" || !EXPORT_TAGS.has(tag)) return node.tag;
@@ -246,6 +258,7 @@ interface RootPlan {
   classOf: Map<string, string>;
   /** The key of the root's markup nodes by layer id (the first node that draws it). */
   nodeOfLayer: Map<string, ENode>;
+  families: string[];
 }
 
 /** The pages a site export writes: `exportedPages`, narrowed to `frames` when given, with a home page (`/`) always among them. */
@@ -340,13 +353,17 @@ export function buildPlan(
     const classOf = new Map<string, string>();
     const blocks: CssBlock[] = [];
     const baseRules: Rule[] = [];
+    const ruleOf = new Map<string, Rule>();
     walk(baseView.roots, (n) => {
       if (n.tag === "#text" || n.style.length === 0) return;
       const key = keyOf.get(n)!;
       const layerId = n.attrs["data-element-id"];
       const cls = classNameFor(layerId ? (layers[layerId]?.name ?? "el") : "el", layerId ?? key.replace(/[^a-zA-Z0-9]/g, ""), used);
       classOf.set(key, cls);
-      baseRules.push({ selector: `.${cls}`, decls: n.style });
+      // a layer's own code (the Code tab) is read by itself, without the site's reset, so it says everything
+      const rule: Rule = { selector: `.${cls}`, decls: n.style };
+      ruleOf.set(cls, rule);
+      baseRules.push(rule);
     });
     blocks.push({ wrapper: null, rules: baseRules });
     // Snap scrolling (Design track D11): the page's `scroll-snap-type` belongs to the scrolling element, which is the document
@@ -493,6 +510,7 @@ export function buildPlan(
     const tiltedLayerIds = new Set(exportableProps(doc).props.filter((p) => p.prop === "transform.rotateX" || p.prop === "transform.rotateY").map((p) => p.layer));
     const scrollLayerIds = exportableScrollClips(doc).layerIds;
     const nodeOfLayer = new Map<string, ENode>();
+    const first = kind === "page" ? firstScreen(baseView.roots, layers) : null;
     const finalize = (nodes: ENode[]): ENode[] =>
       nodes.map((n) => {
         if (n.tag === "#text") return n;
@@ -528,6 +546,13 @@ export function buildPlan(
         if (layerId && behaviour.names.has(layers[layerId]?.name)) out.attrs["data-name"] = layers[layerId].name;
         if (layerId && out.tag === "div") out.tag = exportTag(layers[layerId], out);
         if (cls) out.attrs.class = cls;
+        // the element's tag is known now: its rule loses what says nothing on that tag, and takes off what the tag brings
+        const rule = cls && !options.only ? ruleOf.get(cls) : undefined;
+        if (rule) {
+          const lean = leanDecls(rule.decls, out.tag);
+          rule.decls = out.tag === n.tag ? lean : [...tagReset(out.tag).filter(([k]) => !lean.some(([other]) => other === k)), ...lean];
+        }
+        if (out.tag === "img" && !options.only) out.attrs = { ...(first?.later.has(n) ? { loading: "lazy" } : n === first?.main ? { fetchpriority: "high" } : {}), decoding: "async", ...out.attrs };
         if (layerId) {
           out.animationBaseFilter = n.style.find(([property]) => property === "filter")?.[1];
           out.keeps3d = n.style.some(([property, value]) => property === "transform-style" && value === "preserve-3d");
@@ -562,7 +587,8 @@ export function buildPlan(
         return out;
       });
     switches.push(...variants);
-    return { tree: finalize(baseView.roots), blocks, classOf, nodeOfLayer };
+    const tree = finalize(baseView.roots);
+    return { tree, blocks, classOf, nodeOfLayer, families: first?.families ?? [] };
   };
 
   const pageAssets = new Map<string, Set<string>>();
@@ -594,7 +620,7 @@ export function buildPlan(
       applyTailwind([plan.tree], blocks);
       blocks = [];
     }
-    return { id: page.id, name: page.name, route: page.route, title: page.title, tree: plan.tree, blocks, assets: pageAssets.get(page.id)!, ...(loadingOf.has(page.id) ? { kind: "loading" as const } : {}) };
+    return { id: page.id, name: page.name, route: page.route, title: page.title, tree: plan.tree, blocks, assets: pageAssets.get(page.id)!, families: plan.families, ...(loadingOf.has(page.id) ? { kind: "loading" as const } : {}) };
   });
   const comps = [...components.values()];
   if (options.styling === "tailwind") {
@@ -608,11 +634,11 @@ export function buildPlan(
   const effects = markEffects(trees, liveMattes);
   const motion = buildTimedMotion(doc, trees);
   const variants = variantsIn(trees, switches);
-  let tagged = false;
+  let linked = false;
   walk(trees, (n) => {
-    if ((EXPORT_TAGS.has(n.tag) && n.tag !== "span") || (n.tag === "a" && n.attrs.class !== "lnk")) tagged = true;
+    if (n.tag === "a" && n.attrs.class !== "lnk") linked = true;
   });
-  const motionCss = [tagged ? TAG_RESET : "", variants.css, motion.source, transitions ? pageTransitionsCss(transitions, options.hrefs === "files") : ""].filter(Boolean).join("\n\n");
+  const motionCss = [linked ? LINK_RESET : "", variants.css, motion.source, transitions ? pageTransitionsCss(transitions, options.hrefs === "files") : ""].filter(Boolean).join("\n\n");
   warnings.push(...motion.warnings);
   return { ...finishFonts(doc, pages, doc.layers, uploads, siteAssets, warnings, modeIds.slice(1), comps), motionCss, behaviour, textMotion: motion.text, effects, transitions, variantSwaps: variants.used ? variants.swaps : null };
 }
@@ -638,6 +664,7 @@ function applyTailwind(trees: ENode[][] | ENode[], blocks: CssBlock[]): void {
   });
 }
 
+import { firstScreen, leanDecls } from "./optimize";
 import { behaviourPlan, type BehaviourPlan } from "../runtime/behaviour";
 import { fontPlan, googleFontsUrl, missingFamilies } from "../../fonts/families";
 import { EDITOR_ONLY_ATTRIBUTES } from "../../document/editorOnly";
