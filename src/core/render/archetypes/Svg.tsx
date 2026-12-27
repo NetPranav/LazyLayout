@@ -1,6 +1,7 @@
 import React, { useContext } from "react";
 import { modifiedGeometry } from "../../editing/layerOutline";
-import { layerBoxStyle } from "../geometry";
+import { layerBoxStyle, withStyleCode } from "../geometry";
+import { svgCodeOf } from "../svgCode";
 import { clampNumber, clampText, safeFragmentHref, safePathData } from "../limits";
 import type { ArchetypeRenderProps } from "../types";
 import { InSvgContext } from "./svgContext";
@@ -13,6 +14,7 @@ import type { BezPath } from "../../geometry/bezpath";
 import { drawDashes, drawSettings, hasDraw } from "../../paths/strokeDraw";
 import { subpathData } from "../../paths/morphMatch";
 import type { Layer } from "../../document/schema";
+import { a11yAttrs } from "../a11y";
 
 const pick = <T extends string>(value: string, allowed: readonly T[], fallback: T): T => ((allowed as readonly string[]).includes(value) ? (value as T) : fallback);
 const CAPS = ["butt", "round", "square"] as const;
@@ -209,8 +211,27 @@ export const SvgUse: React.FC<ArchetypeRenderProps> = (p) => {
   return <SvgShell {...p} inner={(ref) => (href ? <use ref={ref as React.Ref<SVGUseElement>} data-element-id={p.layer.id} href={href} /> : null)} />;
 };
 
-/** `svgGroup`: one `<svg>` that its children draw into. */
-export const SvgGroup: React.FC<ArchetypeRenderProps> = ({ layer, resolved, ctx, children, nodeRef }) => (
+/** `svgGroup`: one `<svg>` that its children draw into, or, with SVG code, the drawing that code describes. */
+export const SvgGroup: React.FC<ArchetypeRenderProps> = (props) => {
+  const code = svgCodeOf(props.resolved.get("svg.code"), props.layer.id);
+  if (!code) return <SvgChildren {...props} />;
+  const { layer, resolved, ctx, nodeRef } = props;
+  return (
+    <svg
+      ref={nodeRef}
+      data-element-id={layer.id}
+      data-archetype="svgGroup"
+      viewBox={code.viewBox}
+      preserveAspectRatio={code.preserveAspectRatio}
+      {...a11yAttrs(resolved)}
+      style={withStyleCode({ ...layerBoxStyle(layer, resolved, ctx, { shadow: "none" }), display: "block", overflow: "visible" }, resolved)}
+    >
+      {code.children}
+    </svg>
+  );
+};
+
+const SvgChildren: React.FC<ArchetypeRenderProps> = ({ layer, resolved, ctx, children, nodeRef }) => (
   <svg
     ref={nodeRef}
     data-element-id={layer.id}

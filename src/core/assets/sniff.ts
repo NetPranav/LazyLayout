@@ -4,7 +4,7 @@
  * refused, an SVG called `photo.jpg` is treated as an SVG (and cleaned). Pure: no DOM.
  */
 
-export type AssetKind = "image" | "svg" | "font";
+export type AssetKind = "image" | "svg" | "font" | "model";
 
 export interface Sniffed {
   kind: AssetKind;
@@ -26,6 +26,8 @@ export function sniffAsset(bytes: Uint8Array): Sniffed | null {
   if (ascii(bytes, 0, 4) === "wOFF") return { kind: "font", mime: "font/woff" };
   if (eq(bytes, 0, [0x00, 0x01, 0x00, 0x00]) || ascii(bytes, 0, 4) === "true") return { kind: "font", mime: "font/ttf" };
   if (ascii(bytes, 0, 4) === "OTTO") return { kind: "font", mime: "font/otf" };
+  // a binary glTF model (version 2): kept whole, and read only by the 3D runtime of an exported page
+  if (ascii(bytes, 0, 4) === "glTF" && bytes.length >= 12 && bytes[4] === 2) return { kind: "model", mime: "model/gltf-binary" };
   // SVG is text: after a BOM, whitespace and an XML declaration or comments, the first element must be <svg
   const head = new TextDecoder("utf-8", { fatal: false }).decode(bytes.slice(0, 4096)).replace(/^﻿/, "");
   if (/^\s*(?:<\?xml[^>]*\?>\s*)?(?:<!--[\s\S]*?-->\s*)*(?:<!DOCTYPE[^>]*(?:\[[\s\S]*?\])?[^>]*>\s*)?(?:<!--[\s\S]*?-->\s*)*<svg[\s>/]/i.test(head)) return { kind: "svg", mime: "image/svg+xml" };

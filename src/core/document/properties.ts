@@ -758,6 +758,8 @@ const DEFS = {
   "effector.spread": ranged(num(3, null, "paint", VISUAL, false), { min: 0.5, max: 200 }),
   /** Style code (Design track D3): CSS declarations written for this layer that are not a control, kept as written; see `core/style/styleCode.ts`. */
   "style.custom": typed(str("", null, "paint", ALL)),
+  /** Behaviour code: a script for this layer, run in the export preview and the exported page and never in the editor; see `core/export/runtime/behaviour.ts`. */
+  "code.js": typed(str("", null, "none", ALL)),
 
   // --- Button & FAB states (button_states) -----------------------------------
   "button.type": oneOf(["button", "submit", "reset"], "button", null, "none", only("button")),
@@ -844,6 +846,8 @@ const DEFS = {
   /** How overlapping parts of one path are filled; the boolean operations make compound paths that need `evenodd` (Phase 40). */
   "svg.fillRule": typed(oneOf(["nonzero", "evenodd"], "nonzero", "fill-rule", "paint", only("svgPath"))),
   "svg.href": str("", null, "paint", only("svgUse")),
+  /** SVG code: the drawing written as SVG markup, cleaned like an imported file; it draws in the page, so it takes the page's fonts and the layer's colour. See `core/render/svgCode.tsx`. */
+  "svg.code": typed(str("", null, "paint", only("svgGroup"))),
   "svg.viewBox": str("0 0 24 24", null, "layout", only("icon", "svgGroup")),
   "svg.filter.gaussianBlur": num(0, "filter", "paint", SVG_STROKED),
   "svg.filter.colorMatrix": str("", "filter", "paint", SVG_STROKED),

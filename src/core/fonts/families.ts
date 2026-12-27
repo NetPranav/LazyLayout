@@ -58,6 +58,11 @@ export function fontPlan(layers: Record<string, Layer>, assets: Record<string, A
     if (typeof raw !== "string") continue;
     const family = primaryFamily(raw);
     if (!family) continue;
+    // imported files further down the list are used too: a family split by script names its other files as fallbacks
+    for (const name of raw.split(",").slice(1)) {
+      const next = files.get((primaryFamily(name) ?? "").toLowerCase());
+      if (next) usedUploads.set(next.id, next);
+    }
     const file = files.get(family.toLowerCase());
     if (file) {
       usedUploads.set(file.id, file);

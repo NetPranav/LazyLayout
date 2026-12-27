@@ -27,6 +27,8 @@ export interface ENode {
   animationBaseFilter?: string;
   /** The layer keeps its children in 3D, used when exporting a timeline fade. */
   keeps3d?: boolean;
+  /** Written with no white space between its children: they are inline, so a space in the file would be a space on the page. */
+  tight?: boolean;
   /** Attributes written as JSX expressions (`{ src: 'props.image ?? "a.png"' }`): a component's picture property. */
   attrExprs?: Record<string, string>;
   /** The root of a component: its `className` joins the caller's (`props.className`). */
@@ -124,6 +126,12 @@ export function parseMarkup(html: string): ENode[] {
         else if (name) attrs[name] = unescapeAttr(value);
       }
       const selfClose = html[j] === "/";
+      // React writes a preload for every picture before the page itself: the page would start with them, and all the
+      // pictures would load at once. What the first screen needs is worked out from the page (`optimize.ts`).
+      if (tag === "link" && attrs.rel === "preload") {
+        i = html.indexOf(">", j) + 1;
+        continue;
+      }
       const node: ENode = { tag, attrs, style, children: [] };
       stack[stack.length - 1].children.push(node);
       i = html.indexOf(">", j) + 1;

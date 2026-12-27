@@ -266,13 +266,13 @@ export const ShipPopover: React.FC<ShipPopoverProps> = ({
             className="ll-ppop ll-menu ll:fixed ll:z-50 ll:w-menu-wide ll:bg-surface-raised ll:border ll:border-border ll:rounded-md ll:shadow-soft ll:overflow-hidden ll:outline-none ll:font-sans"
           >
             <div ref={layRef} className="ll-lay ll:flex ll:flex-col ll:gap-0">
-              {/* Issue rows */}
-              <div ref={listRef} className="ll:flex ll:flex-col">
+              {/* Issue rows. A long list scrolls, so the actions under it stay on the screen. */}
+              <div ref={listRef} className="ll:flex ll:flex-col ll:max-h-80 ll:overflow-y-auto">
                 {issues.length > 0 ? (
                   issues.map((issue) => (
                     <div
                       key={issue.id}
-                      className="srow ll-srow ll:flex ll:items-center ll:gap-2 ll:min-h-9 ll:px-3 ll:text-body ll:text-primary ll:border-t ll:border-border ll:first:border-t-0"
+                      className="srow ll-srow ll:flex ll:shrink-0 ll:items-center ll:gap-2 ll:min-h-9 ll:px-3 ll:text-body ll:text-primary ll:border-t ll:border-border ll:first:border-t-0"
                     >
                       <span className="ll:flex-1 ll:min-w-0">{issue.title}</span>
                       <button

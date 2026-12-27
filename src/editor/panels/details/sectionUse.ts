@@ -22,6 +22,7 @@ const PATHS: Record<string, readonly string[]> = {
   clone: ["clone."],
   repeat: ["repeat.", "copy."],
   "style-code": ["style.custom"],
+  "behaviour-code": ["code.js"],
   accessibility: ["a11y."],
   modifiers: ["shape.modifiers"],
   "morph-draw": ["morph.", "draw."],

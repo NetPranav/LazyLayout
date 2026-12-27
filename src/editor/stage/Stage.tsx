@@ -964,7 +964,7 @@ export const Stage: React.FC<StageProps> = ({
     const outcomes = await importFiles(files);
     let last: string | null = null;
     outcomes.forEach((o, i) => {
-      if (!o.entry || o.entry.kind === "font") return; // a font is only stored
+      if (!o.entry || o.entry.kind === "font" || o.entry.kind === "model") return; // a font or a model is only stored
       last = placeImage(o.entry, { x: at.x + i * 24, y: at.y + i * 24, parentId, parentOrigin: under ? { x: under.x, y: under.y } : { x: 0, y: 0 } }) ?? last;
     });
     if (last) selectStore(last, "element");

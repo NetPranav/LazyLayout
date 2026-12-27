@@ -44,6 +44,7 @@ import {
   ThemeTokensBody,
   ThemeTokensMore,
 } from "@/editor/panels/details/sections/PageSection";
+import { BehaviourCodeSection, SvgCodeSection } from "@/editor/panels/details/sections/CodeBoxSection";
 import type { Layer } from "@/core/document/schema";
 import type { PropValue } from "@/core/document/registry";
 
@@ -271,6 +272,27 @@ export function ElementInspectorTextDemo() {
           </RightPanelSection>
         </div>
       </div>
+    </div>
+  );
+}
+
+// Code on a layer: a script for the export, and a drawing as markup. Text that can't be read shows its mistake and is not kept.
+export function CodeBoxInspectorDemo() {
+  const [layer, setLayer] = useState<Layer>(() =>
+    makeMockLayer("layer-code", "Badge", "svgGroup", {
+      "code.js": 'll.frame((dt, time) => {\n  layer.style.rotate = time * 20 + "deg";\n}, { on: layer });',
+      "svg.code": '<svg viewBox="0 0 100 100">\n  <circle cx="50" cy="50" r="40" fill="currentColor"/>\n</svg>',
+    })
+  );
+  const update = (path: string, value: PropValue | null) => setLayer((prev) => ({ ...prev, properties: { ...prev.properties, [path]: value ?? "" } }));
+  return (
+    <div className={demoContainerClass}>
+      <RightPanelSection id="behaviour-code" title="Behaviour code">
+        <BehaviourCodeSection layer={layer} selectedId={layer.id} isMulti={false} onUpdateProp={update} />
+      </RightPanelSection>
+      <RightPanelSection id="svg-code" title="SVG code">
+        <SvgCodeSection layer={layer} selectedId={layer.id} isMulti={false} onUpdateProp={update} />
+      </RightPanelSection>
     </div>
   );
 }

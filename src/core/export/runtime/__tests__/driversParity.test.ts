@@ -260,7 +260,7 @@ describe("the React targets get the same script (D4)", () => {
     const out = await buildSiteExport(withDriver, { target: "next", styling: "css" });
     assert.ok(out.files.some((f) => f.path === "public/lazylayout-drivers.js"));
     const layout = out.files.find((f) => f.path === "app/layout.tsx")!.content as string;
-    assert.ok(layout.includes('<script src="/lazylayout-drivers.js" defer />'), layout);
+    assert.ok(layout.includes('<Script src="/lazylayout-drivers.js" />') && layout.includes('import Script from "next/script"'), layout);
   });
   it("no drivers: no script in any target", async () => {
     for (const target of ["html", "vite", "next"] as const) {
@@ -334,7 +334,7 @@ describe("smooth scrolling in the site export (D14)", () => {
     assert.ok(vite.files.some((f) => f.path === "public/lazylayout-smooth.js"));
     assert.ok((vite.files.find((f) => f.path === "index.html")!.content as string).includes('<script src="/lazylayout-smooth.js" defer></script>'));
     const next = await buildSiteExport(pageDoc(0.25), { target: "next", styling: "css" });
-    assert.ok((next.files.find((f) => f.path === "app/layout.tsx")!.content as string).includes('<script src="/lazylayout-smooth.js" defer />'));
+    assert.ok((next.files.find((f) => f.path === "app/layout.tsx")!.content as string).includes('<Script src="/lazylayout-smooth.js" />'));
     for (const target of ["html", "vite", "next"] as const) {
       const none = await buildSiteExport(pageDoc(0), { target, styling: "css" });
       assert.ok(!none.files.some((f) => f.path.includes("lazylayout-smooth")), target);

@@ -24,7 +24,7 @@ function nodeHtml(n: ENode, indent: string): string {
   // or indent would show in text that keeps its white space
   // SVG text (Phase 124: text on a path is a <text> holding a <textPath>) counts its white space as words, so it is
   // written inline even when its children are elements
-  if (n.children.length === 0 || SVG_TEXT.has(n.tag) || n.children.some((c) => c.tag === "#text")) return `${indent}${open}>${n.children.map(inlineHtml).join("")}</${n.tag}>\n`;
+  if (n.children.length === 0 || n.tight || SVG_TEXT.has(n.tag) || n.children.some((c) => c.tag === "#text")) return `${indent}${open}>${n.children.map(inlineHtml).join("")}</${n.tag}>\n`;
   return `${indent}${open}>\n${toHtml(n.children, `${indent}  `)}${indent}</${n.tag}>\n`;
 }
 
@@ -51,6 +51,7 @@ const RENAME: Record<string, string> = {
   contenteditable: "contentEditable",
   crossorigin: "crossOrigin",
   srcset: "srcSet",
+  fetchpriority: "fetchPriority",
   "xlink:href": "xlinkHref",
   "xml:space": "xmlSpace",
   "accept-charset": "acceptCharset",

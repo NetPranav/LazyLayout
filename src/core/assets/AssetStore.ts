@@ -52,7 +52,7 @@ export class AssetStore {
     if (file.size > this.maxBytes) throw new AssetError("too-big", `${assetName(name)} is larger than the ${Math.round(this.maxBytes / 1024 / 1024)} MB a file import accepts.`);
     let bytes = new Uint8Array(await file.arrayBuffer());
     const kind = sniffAsset(bytes);
-    if (!kind) throw new AssetError("unsupported", `${assetName(name)} isn't an image, an SVG or a font this editor can use.`);
+    if (!kind) throw new AssetError("unsupported", `${assetName(name)} isn't an image, an SVG, a font or a 3D model (.glb) this editor can use.`);
 
     let size: { width: number; height: number } | null = null;
     if (kind.kind === "svg") {

@@ -13,7 +13,7 @@ Current schema: **v6** (on `main`).
 
 ## Decision records (`DOCS/INITIAL/decisions/`)
 
-Next free number: **0026** (0008 is the threat model and 0009 the render host; 0010–0017 are named in ROADMAP §6, where 0014 is the MCP bridge and 0015–0017 were added by ROADMAP v4.1). (0006 is unused on purpose; v3 numbers clashed, see ROADMAP §6.)
+Next free number: **0027** (0008 is the threat model and 0009 the render host; 0010–0017 are named in ROADMAP §6, where 0014 is the MCP bridge and 0015–0017 were added by ROADMAP v4.1). (0006 is unused on purpose; v3 numbers clashed, see ROADMAP §6.)
 
 | Number | Lane | Title | PR |
 |---|---|---|---|
@@ -28,6 +28,7 @@ Next free number: **0026** (0008 is the threat model and 0009 the render host; 0
 | 0023 | F | AI services and privacy: browser and server models, one gateway (ROADMAP_3D 3D-201) | `0023-ai-services-privacy.md` (PR #184) |
 | 0024 | F | Photo to surface: proxy, depth, creases, text wrap (ROADMAP_3D 3D-209 – 3D-212) | `0024-photo-to-surface.md` (PR #184) |
 | 0025 | F | The anime pipeline: toon, ink, twos, smears, effects, shots (ROADMAP_3D 3D-216 – 3D-226) | `0025-anime-pipeline.md` (PR #184) |
+| 0026 | A | Behaviour code, SVG code and models on a layer (owner request, 2026-12-26) | `0026-behaviour-code.md` |
 | 0017 | E | Rigging and deformation (Phase 203) | `0017-rigging-and-deformation.md` |
 | 0018 | A | Surface rendering: one shared WebGL2 context, drawn into each surface's 2D canvas (Phases S2–S7) | |
 | 0019 | F | 3D document model: shared data blocks (ROADMAP_3D 3D-007) | `0019-3d-document-model.md` (PR #184) |

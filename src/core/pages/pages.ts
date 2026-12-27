@@ -48,6 +48,12 @@ export function safeUrl(input: string): string | null {
   }
 }
 
+/** A path on the same site ("/terms", "/menu.pdf"): a page or a file that is not in this project. Null for anything else. */
+export function sitePath(input: string): string | null {
+  const text = input.trim();
+  return text.length <= 2000 && /^\/(?![/\\])[^\s\\\u0000-\u001f\u007f]*$/.test(text) ? text : null;
+}
+
 export interface PageInfo {
   id: string;
   name: string;
@@ -117,7 +123,7 @@ export function resolveLink(doc: Pick<MotionDocument, "layers">, link: Link): De
       return l && l.parentId === null ? { kind: "frame", frameId: l.id } : null;
     }
     case "url": {
-      const url = safeUrl(link.target);
+      const url = safeUrl(link.target) ?? sitePath(link.target);
       return url ? { kind: "url", url } : null;
     }
   }
