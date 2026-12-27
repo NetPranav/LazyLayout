@@ -94,8 +94,9 @@ export const PagesManager: React.FC<PagesManagerProps> = ({ query = "", classNam
 
   const close = useCallback(() => {
     if (takeLayerPress()) return;
+    if (menu) return; // Escape, or a press outside, closes the page's menu first (the menu does that itself)
     setOpen(false);
-  }, []);
+  }, [menu]);
 
   const openList = () => {
     setRenamingId(null);
