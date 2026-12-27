@@ -280,9 +280,8 @@ export const Slider: React.FC<SliderProps> = ({
     ? {
         background:
           track === "checker"
-            ? `${trackBackground ?? "transparent"}, ${CHECKER}`
+            ? `${trackBackground ?? "linear-gradient(transparent, transparent)"}, ${CHECKER} 0 0 / 8px 8px`
             : trackBackground,
-        backgroundSize: track === "checker" ? "100% 100%, 8px 8px" : undefined,
       }
     : undefined;
 

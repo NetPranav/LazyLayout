@@ -79,16 +79,17 @@ test("Phase 61 on the new editor: a ten-step timeline journey, the document chec
 
   // 5-6. The work area from the playhead: start at 1 s, end at 3 s, saved in the composition.
   await page.evaluate(() => (window as unknown as Win).__LL_ENGINE__!.seek(1));
-  await page.getByRole("button", { name: "Work area starts at playhead (B)" }).click();
+  await page.keyboard.press("b"); // on the timeline and its menu; the canvas toolbar no longer repeats it
   await expect.poll(async () => (await comp(page)).workArea.start).toBeCloseTo(1, 1);
   await page.evaluate(() => (window as unknown as Win).__LL_ENGINE__!.seek(3));
-  await page.getByRole("button", { name: "Work area ends at playhead (N)" }).click();
+  await page.keyboard.press("n"); // on the timeline and its menu; the canvas toolbar no longer repeats it
   await expect.poll(async () => (await comp(page)).workArea.end).toBeCloseTo(3, 1);
   expect((await comp(page)).workArea.start).toBeCloseTo(1, 1);
 
   // 7. A marker at the playhead (3 s).
   const markersBefore = (await comp(page)).markers.length;
-  await page.getByRole("button", { name: "Add marker (M)" }).click();
+  await page.getByTestId("bottom-panel").focus();
+  await page.keyboard.press("m"); // on the timeline and its menu; the canvas toolbar no longer repeats it
   await expect.poll(async () => (await comp(page)).markers.length).toBe(markersBefore + 1);
   expect((await comp(page)).markers.at(-1)!.time).toBeCloseTo(3, 1);
 

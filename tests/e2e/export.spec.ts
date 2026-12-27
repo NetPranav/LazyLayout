@@ -94,7 +94,10 @@ const stageRects = (page: Page, pageId: string) =>
     return out;
   }, pageId);
 
-/** Pixels that differ between two screenshots inside a rectangle. */
+/**
+ * Pixels that differ between two screenshots inside a rectangle. One level of 255 is not a difference: the canvas draws a picture
+ * through its list of filters even when they change nothing, the export leaves such a list out, and the two round a gradient apart.
+ */
 function differing(a: PNG, b: PNG, rect: { x: number; y: number; w: number; h: number }): { n: number; area: number } {
   let n = 0;
   const x1 = Math.min(a.width, rect.x + rect.w);
@@ -102,7 +105,7 @@ function differing(a: PNG, b: PNG, rect: { x: number; y: number; w: number; h: n
   for (let y = Math.max(0, rect.y); y < y1; y++) {
     for (let x = Math.max(0, rect.x); x < x1; x++) {
       const i = (y * a.width + x) * 4;
-      if (a.data[i] !== b.data[i] || a.data[i + 1] !== b.data[i + 1] || a.data[i + 2] !== b.data[i + 2]) n++;
+      if ([0, 1, 2].some((c) => Math.abs(a.data[i + c] - b.data[i + c]) > 1)) n++;
     }
   }
   return { n, area: Math.max(1, (x1 - Math.max(0, rect.x)) * (y1 - Math.max(0, rect.y))) };
@@ -156,7 +159,8 @@ test.describe("Phase 49: static export looks like the canvas", () => {
         if (!r || r.w === 0 || r.h === 0) continue; // hidden at this width (or drawn as nothing)
         checked++;
         const d = differing(a, b, r);
-        if (d.n / d.area > 0.005) failures.push(`${w}px: ${id} differs in ${((100 * d.n) / d.area).toFixed(2)}% of its pixels`);
+        // 0.5% of a small button is 4 pixels, which edge smoothing alone can reach on another machine: 16 is the least that counts
+        if (d.n > Math.max(16, d.area * 0.005)) failures.push(`${w}px: ${id} differs in ${((100 * d.n) / d.area).toFixed(2)}% of its pixels`);
       }
       expect(checked, `cases checked at ${w}`).toBeGreaterThan(40);
     }

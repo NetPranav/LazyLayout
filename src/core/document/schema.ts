@@ -278,7 +278,7 @@ export type AssetSource = z.infer<typeof AssetSourceSchema>;
 export const AssetEntrySchema = z.object({
   id: z.string().regex(/^[0-9a-f]{64}$/, "An asset id is a SHA-256 in hex."),
   name: z.string().max(200),
-  kind: z.enum(["image", "svg", "font"]),
+  kind: z.enum(["image", "svg", "font", "model"]),
   mime: z.string().max(100),
   bytes: z.number().int().nonnegative(),
   width: z.number().positive().optional(),

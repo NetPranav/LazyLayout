@@ -140,3 +140,13 @@ describe("Style code (D3)", () => {
     });
   });
 });
+
+describe("url() in Style code", () => {
+  it("allows a picture written as an SVG data URL, and reads through mixed quotes", () => {
+    assert.equal(valueProblem(`url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E") 0 0 / 10px 100% repeat-x`), null);
+    assert.ok(valueProblem(`url("http://e.example/'x")`));
+    assert.ok(valueProblem(`url("javascript'x")`));
+    assert.ok(valueProblem(`url("data:text/html,'x")`));
+    assert.ok(valueProblem(`url("/a) , url(b)`));
+  });
+});

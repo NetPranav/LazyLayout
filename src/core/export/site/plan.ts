@@ -20,6 +20,7 @@ import { parseMarkup, walk, type ENode } from "./markup";
 import { collapseDotGrids } from "./dotGrid";
 import { renderLayerMarkup } from "./render";
 import { buildTimedMotion } from "./timedMotion";
+import type { TextMotion } from "../runtime/textMotion";
 import { motionKey, motionTransition } from "../../engine/motion/motionConfig";
 import { evaluateSpring, type PhysicalSpring } from "../../kernel/springs";
 import { transitionOf, transitionOverrides } from "../../states/transitions";
@@ -62,10 +63,16 @@ export interface PagePlan {
   assets: Set<string>;
   /** `"loading"`: not a page but the `loading` file of the folder for `route` (the page it leads to). */
   kind?: "loading";
+  /** The font families of the first screen's text. */
+  families?: string[];
 }
 
 export interface SitePlan {
+  /** The scripts written for layers (Behaviour code). */
+  behaviour: BehaviourPlan;
   motionCss?: string;
+  /** Texts whose words change over time (typed, counted up), for the text script. */
+  textMotion?: TextMotion[];
   /** The effects that need a page script. */
   effects?: PageEffects;
   /** How pages are entered; null when no page has a transition. */
@@ -139,11 +146,44 @@ function normalizeComponentRoot(n: ENode): void {
 function overlay(under: readonly Decl[], over: readonly Decl[]): Decl[] {
   const m = new Map(under);
   for (const [k, v] of over) {
-    if (v === "initial") m.delete(k);
+    if (v === "unset") m.delete(k);
     else m.set(k, v);
   }
   return [...m];
 }
+
+/** The HTML tags a layer may be written with (Accessibility, HTML tag): boxes and text only, so nothing gains a behaviour it was not given. */
+const EXPORT_TAGS = new Set(["main", "section", "article", "aside", "header", "footer", "nav", "h1", "h2", "h3", "h4", "h5", "h6", "p", "span", "ul", "ol", "li", "strong", "em", "figure", "figcaption", "button"]);
+/** Tags that may hold only words and inline elements: a box inside one would make the browser close it early. */
+const WORDS_ONLY = new Set(["h1", "h2", "h3", "h4", "h5", "h6", "p", "span", "strong", "em", "button"]);
+const INLINE = new Set(["span", "strong", "em", "a", "br", "img"]);
+/** A layer that is a link looks like the layer, not like a link. */
+const LINK_RESET = `:where(a) {\n  color: inherit;\n  text-decoration: inherit;\n}`;
+/**
+ * What the browser gives a tag by itself, taken off a layer written with that tag. It goes in the layer's own rule and never
+ * on the tag: a Button layer is a `<button>` too, and its centred label is part of how the canvas draws it.
+ */
+const BUTTON_LOOK: Decl[] = [["padding", "0"], ["border", "0"], ["background", "none"], ["color", "inherit"], ["font", "inherit"], ["letter-spacing", "inherit"], ["text-align", "inherit"]];
+const tagReset = (tag: string): Decl[] => [
+  ...(/^(h[1-6]|p|figure|ul|ol|button)$/.test(tag) ? [["margin", "0"] as Decl] : []),
+  ...(tag === "ul" || tag === "ol" ? [["padding", "0"], ["list-style", "none"]] as Decl[] : []),
+  ...(tag === "button" ? BUTTON_LOOK : []),
+];
+const exportTag = (layer: Layer | undefined, node: ENode): string => {
+  const tag = layer?.properties["export.tag"];
+  if (typeof tag !== "string" || !EXPORT_TAGS.has(tag)) return node.tag;
+  if (WORDS_ONLY.has(tag)) {
+    let boxes = false;
+    const look = (nodes: readonly ENode[]) => nodes.forEach((n) => {
+      if (n.tag === "svg" || n.tag === "#text") return;
+      if (!INLINE.has(n.tag)) boxes = true;
+      look(n.children);
+    });
+    look(node.children);
+    if (boxes) return node.tag;
+  }
+  return tag;
+};
 
 const slugRoute = (route: string): string => route.replace(/^\/+|\/+$/g, "") || "index";
 
@@ -218,6 +258,7 @@ interface RootPlan {
   classOf: Map<string, string>;
   /** The key of the root's markup nodes by layer id (the first node that draws it). */
   nodeOfLayer: Map<string, ENode>;
+  families: string[];
 }
 
 /** The pages a site export writes: `exportedPages`, narrowed to `frames` when given, with a home page (`/`) always among them. */
@@ -262,6 +303,10 @@ export function buildPlan(
   const siteAssets = new Set<string>();
   // a section's links lead to the pages of the site it came from (by their routes)
   const routeOf = new Map([...(options.only && options.onlyAs === "section" ? exportedPages(source) : []), ...pagesList].map((p) => [p.id, p.route]));
+  const behaviour = behaviourPlan(doc);
+  const coded = new Set(behaviour.layers.map((l) => l.id));
+  warnings.push(...behaviour.warnings);
+  for (const file of behaviour.files.values()) siteAssets.add(file.id);
   const transitions = options.only ? null : siteTransitionsOf(source, pagesList);
   const switches: VariantSwitch[] = [];
   const used = new Set<string>(); // class names, across the whole site
@@ -308,13 +353,17 @@ export function buildPlan(
     const classOf = new Map<string, string>();
     const blocks: CssBlock[] = [];
     const baseRules: Rule[] = [];
+    const ruleOf = new Map<string, Rule>();
     walk(baseView.roots, (n) => {
       if (n.tag === "#text" || n.style.length === 0) return;
       const key = keyOf.get(n)!;
       const layerId = n.attrs["data-element-id"];
       const cls = classNameFor(layerId ? (layers[layerId]?.name ?? "el") : "el", layerId ?? key.replace(/[^a-zA-Z0-9]/g, ""), used);
       classOf.set(key, cls);
-      baseRules.push({ selector: `.${cls}`, decls: n.style });
+      // a layer's own code (the Code tab) is read by itself, without the site's reset, so it says everything
+      const rule: Rule = { selector: `.${cls}`, decls: n.style };
+      ruleOf.set(cls, rule);
+      baseRules.push(rule);
     });
     blocks.push({ wrapper: null, rules: baseRules });
     // Snap scrolling (Design track D11): the page's `scroll-snap-type` belongs to the scrolling element, which is the document
@@ -402,6 +451,17 @@ export function buildPlan(
           placement.push(["translate", `${number("transform.x")}px ${number("transform.y")}px`]);
         }
         if (row.props["transform.rotate"] !== undefined) placement.push(["rotate", `${number("transform.rotate")}deg`]);
+        // a loop on the layer's transform never lets go of it, so the state's scale goes on the property of its own
+        if (Object.values(doc.clips).some((c) => c.layerId === row.layerId && c.enabled && c.repeat === -1 && c.tracks.some((t) => t.property.startsWith("transform.")))) {
+          const ratio = (axis: string) => {
+            const at = (p: Record<string, unknown>) => ["transform.scale", axis].reduce((all, path) => all * (typeof p[path] === "number" ? (p[path] as number) : typeof own[path] === "number" ? (own[path] as number) : 1), 1);
+            return Math.round((at(row.props) / (at(own) || 1)) * 1e4) / 1e4;
+          };
+          if (["transform.scale", "transform.scaleX", "transform.scaleY"].some((path) => row.props[path] !== undefined)) {
+            for (const rule of rules) if (rule.selector === `.${className}${suffix}`) rule.decls = rule.decls.filter(([property]) => property !== "transform");
+            placement.push(["scale", `${ratio("transform.scaleX")} ${ratio("transform.scaleY")}`]);
+          }
+        }
         if (placement.length) rules.push({ selector: `.${className}${suffix}`, decls: placement });
       }
       for (const r of rules) {
@@ -447,12 +507,16 @@ export function buildPlan(
     const drivenLayerIds = exportableProps(doc).layerIds;
     const viewLayerIds = viewLayerIdsOf(exportedDrivers);
     const liveEffectorIds = new Set(exportableEffectors(doc).map((e) => e.layer));
+    const tiltedLayerIds = new Set(exportableProps(doc).props.filter((p) => p.prop === "transform.rotateX" || p.prop === "transform.rotateY").map((p) => p.layer));
     const scrollLayerIds = exportableScrollClips(doc).layerIds;
     const nodeOfLayer = new Map<string, ENode>();
+    const first = kind === "page" ? firstScreen(baseView.roots, layers) : null;
     const finalize = (nodes: ENode[]): ENode[] =>
       nodes.map((n) => {
         if (n.tag === "#text") return n;
         const key = keyOf.get(n)!;
+        // words side by side: a line break added between them in the file would show as a space
+        const tight = n.children.some((c) => c.style.some(([k, v]) => k === "display" && v.startsWith("inline") && v !== "inline-block"));
         const attrs = { ...n.attrs };
         const layerId = attrs["data-element-id"];
         const copyOf = attrs["data-repeat-of"];
@@ -460,9 +524,11 @@ export function buildPlan(
         // the editor's own attributes never reach shipped code
         for (const name of EDITOR_ONLY_ATTRIBUTES) delete attrs[name];
         const cls = classOf.get(key);
-        let out: ENode = { ...n, attrs, style: [], children: finalize(n.children), ...(layerId ? { layerId } : {}) };
+        let out: ENode = { ...n, attrs, ...(tight ? { tight } : {}), style: [], children: finalize(n.children), ...(layerId ? { layerId } : {}) };
         // a layer a driver moves is found by the driver script through this mark (only layers drivers carry get one)
         if (layerId && drivenLayerIds.has(layerId)) out.attrs["data-ll"] = layerId;
+        // a tilt is drawn with perspective, in front of the layer's own transform, so the script is told both
+        if (layerId && tiltedLayerIds.has(layerId)) out.attrs["data-ll-tilt"] = `${Number(layers[layerId]?.properties["transform.perspective"]) || 0}|${n.style.find(([property]) => property === "transform")?.[1] ?? ""}`;
         // a layer a driver reads the scroll position of (view) is found by its box
         if (layerId && viewLayerIds.has(layerId)) out.attrs["data-ll-view"] = layerId;
         // a text with motion carries its words and settings for the script to compute from
@@ -475,7 +541,18 @@ export function buildPlan(
         if (layerId && scrollLayerIds.has(layerId)) out.attrs["data-ll-scroll"] = layerId;
         // and so is each copy of a layer whose copies react to the pointer or the scroll
         if (copyOf && copyIndex && liveEffectorIds.has(copyOf)) out.attrs["data-ll-copy"] = `${copyOf}:${copyIndex}`;
+        // a layer with behaviour code, and the layers its code asks for by name
+        if (layerId && coded.has(layerId)) out.attrs["data-ll-code"] = layerId;
+        if (layerId && behaviour.names.has(layers[layerId]?.name)) out.attrs["data-name"] = layers[layerId].name;
+        if (layerId && out.tag === "div") out.tag = exportTag(layers[layerId], out);
         if (cls) out.attrs.class = cls;
+        // the element's tag is known now: its rule loses what says nothing on that tag, and takes off what the tag brings
+        const rule = cls && !options.only ? ruleOf.get(cls) : undefined;
+        if (rule) {
+          const lean = leanDecls(rule.decls, out.tag);
+          rule.decls = out.tag === n.tag ? lean : [...tagReset(out.tag).filter(([k]) => !lean.some(([other]) => other === k)), ...lean];
+        }
+        if (out.tag === "img" && !options.only) out.attrs = { ...(first?.later.has(n) ? { loading: "lazy" } : n === first?.main ? { fetchpriority: "high" } : {}), decoding: "async", ...out.attrs };
         if (layerId) {
           out.animationBaseFilter = n.style.find(([property]) => property === "filter")?.[1];
           out.keeps3d = n.style.some(([property, value]) => property === "transform-style" && value === "preserve-3d");
@@ -490,12 +567,17 @@ export function buildPlan(
             let blank = false;
             if (dest.kind === "url") {
               href = dest.url;
-              blank = true;
+              blank = !/^(?:\/|mailto:|tel:)/.test(dest.url); // another site opens beside this one; the same site and an address don't
             } else {
               const to = routeOf.get(dest.pageId);
               if (to) href = hrefBetween(fromRoute, to, hrefs, dest.kind === "anchor" ? dest.anchor : undefined);
             }
-            if (href) {
+            if (href && layer.properties["export.tag"] === "a" && (out.tag === "div" || out.tag === "a")) {
+              // the layer is the link itself: it takes the focus, and there is no element around it
+              out.tag = "a";
+              Object.assign(out.attrs, { href, ...(blank ? { target: "_blank", rel: "noopener noreferrer" } : {}) });
+              nodeOfLayer.set(layerId!, out);
+            } else if (href) {
               const wrap: ENode = { tag: "a", attrs: { class: "lnk", href, ...(blank ? { target: "_blank", rel: "noopener noreferrer" } : {}) }, style: [], children: [out] };
               nodeOfLayer.set(layerId!, out);
               out = wrap;
@@ -505,7 +587,8 @@ export function buildPlan(
         return out;
       });
     switches.push(...variants);
-    return { tree: finalize(baseView.roots), blocks, classOf, nodeOfLayer };
+    const tree = finalize(baseView.roots);
+    return { tree, blocks, classOf, nodeOfLayer, families: first?.families ?? [] };
   };
 
   const pageAssets = new Map<string, Set<string>>();
@@ -537,7 +620,7 @@ export function buildPlan(
       applyTailwind([plan.tree], blocks);
       blocks = [];
     }
-    return { id: page.id, name: page.name, route: page.route, title: page.title, tree: plan.tree, blocks, assets: pageAssets.get(page.id)!, ...(loadingOf.has(page.id) ? { kind: "loading" as const } : {}) };
+    return { id: page.id, name: page.name, route: page.route, title: page.title, tree: plan.tree, blocks, assets: pageAssets.get(page.id)!, families: plan.families, ...(loadingOf.has(page.id) ? { kind: "loading" as const } : {}) };
   });
   const comps = [...components.values()];
   if (options.styling === "tailwind") {
@@ -551,9 +634,13 @@ export function buildPlan(
   const effects = markEffects(trees, liveMattes);
   const motion = buildTimedMotion(doc, trees);
   const variants = variantsIn(trees, switches);
-  const motionCss = [variants.css, motion.source, transitions ? pageTransitionsCss(transitions, options.hrefs === "files") : ""].filter(Boolean).join("\n\n");
+  let linked = false;
+  walk(trees, (n) => {
+    if (n.tag === "a" && n.attrs.class !== "lnk") linked = true;
+  });
+  const motionCss = [linked ? LINK_RESET : "", variants.css, motion.source, transitions ? pageTransitionsCss(transitions, options.hrefs === "files") : ""].filter(Boolean).join("\n\n");
   warnings.push(...motion.warnings);
-  return { ...finishFonts(doc, pages, doc.layers, uploads, siteAssets, warnings, modeIds.slice(1), comps), motionCss, effects, transitions, variantSwaps: variants.used ? variants.swaps : null };
+  return { ...finishFonts(doc, pages, doc.layers, uploads, siteAssets, warnings, modeIds.slice(1), comps), motionCss, behaviour, textMotion: motion.text, effects, transitions, variantSwaps: variants.used ? variants.swaps : null };
 }
 
 /** Tailwind: the declarations become utilities on the element; modes and media become variants. */
@@ -577,6 +664,8 @@ function applyTailwind(trees: ENode[][] | ENode[], blocks: CssBlock[]): void {
   });
 }
 
+import { firstScreen, leanDecls } from "./optimize";
+import { behaviourPlan, type BehaviourPlan } from "../runtime/behaviour";
 import { fontPlan, googleFontsUrl, missingFamilies } from "../../fonts/families";
 import { EDITOR_ONLY_ATTRIBUTES } from "../../document/editorOnly";
 import { exportableDrivers, exportableEffectors, exportableProps, viewLayerIdsOf } from "../runtime/drivers";
@@ -584,7 +673,7 @@ import { exportableScrollClips } from "../runtime/scrollClips";
 import { textFxOf } from "../../text/textFx";
 import { CUSTOM_STYLE_PATH, customDeclaration } from "../../style/styleCode";
 
-function finishFonts(doc: MotionDocument, pages: PagePlan[], layers: Record<string, Layer>, uploads: { id: string; family: string; mime: string }[], siteAssets: Set<string>, warnings: string[], extraModes: string[], components: ComponentPlan[] = []): SitePlan {
+function finishFonts(doc: MotionDocument, pages: PagePlan[], layers: Record<string, Layer>, uploads: { id: string; family: string; mime: string }[], siteAssets: Set<string>, warnings: string[], extraModes: string[], components: ComponentPlan[] = []): Omit<SitePlan, "behaviour"> {
   const display: FontDisplay = doc.fontDisplay ?? "swap";
   // only the layers of the exported pages and components: a frame that isn't exported doesn't bring its fonts
   const inPages: Record<string, Layer> = {};

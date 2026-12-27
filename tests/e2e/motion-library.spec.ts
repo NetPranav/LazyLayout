@@ -4,7 +4,7 @@
  * ordinary animation behind. Hover effects are refused on text with the reason.
  */
 import { test, expect, type Page } from "@playwright/test";
-import { openEditor } from "./support/editor";
+import { openEditor, openFineTune } from "./support/editor";
 
 type Win = {
   __LL_TEST__: boolean;
@@ -22,6 +22,7 @@ test("Phase 91: search, insert, tune and detach a library effect", async ({ page
   await page.waitForFunction(() => !!(window as unknown as Win).__LL_DOC__);
   const id = await page.evaluate(() => (window as unknown as Win).__LL_DOC__.commands.addLayer({ archetype: "text", parentId: "hero", name: "Words", properties: { positioning: "absolute", "frame.x": 20, "frame.y": 40, "frame.width": 200, "frame.height": 40 } }));
   await page.evaluate((i) => (window as unknown as Win).__LL_SELECT__(i), id);
+  await openFineTune(page);
   const section = page.locator('[data-section="motion-library"]');
   await section.scrollIntoViewIfNeeded();
   await expect(section.getByRole("status", { name: "Library results" })).toContainText("56 effects");

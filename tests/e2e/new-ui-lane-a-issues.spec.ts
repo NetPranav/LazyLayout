@@ -391,7 +391,7 @@ test.describe("Lane A issue fixes", () => {
     await expect.poll(async () => (await layers(page))[ln.id].properties["shape.endCap"]).toBe("lineArrow");
   });
 
-  test("round 3: Animation is in Motion, Data and Logic are in Code, none of them in Design", async ({ page }) => {
+  test("round 3: Motion opens on Animate, Data and Logic are in Code, no Add buttons for them in Design", async ({ page }) => {
     await ready(page);
     await pick(page, "Shape", "Rectangle");
     await drag(page, await art(page, 0.2, 0.3), await art(page, 0.4, 0.5));
@@ -399,7 +399,7 @@ test.describe("Lane A issue fixes", () => {
     await expect(page.getByRole("button", { name: "Add data" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Add logic" })).toHaveCount(0);
     await page.getByRole("tab", { name: "Motion" }).click().catch(async () => page.getByText("Motion", { exact: true }).first().click());
-    await expect(page.getByTestId("inspector-extras-animation")).toBeVisible();
+    await expect(page.getByTestId("right-panel").getByRole("group", { name: "When it moves" })).toBeVisible(); // the Animate card (FD1, FD5)
     await page.getByText("Code", { exact: true }).first().click();
     await expect(page.getByTestId("inspector-extras-data-logic")).toBeVisible();
   });

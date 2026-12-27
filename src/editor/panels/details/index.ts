@@ -19,7 +19,6 @@ export { Object3DSection, Object3DMore } from "./sections/Object3DSection";
 export { FillSection } from "./sections/FillSection";
 export { StrokeSection } from "./sections/StrokeSection";
 export { EffectsSection } from "./sections/EffectsSection";
-export { AnimationSection } from "./sections/AnimationSection";
 export { DataSection } from "./sections/DataSection";
 export { LogicSection } from "./sections/LogicSection";
 export { AccessibilitySection } from "./sections/AccessibilitySection";
@@ -39,7 +38,6 @@ export { TypographySection as typography } from "./sections/TypographySection";
 export { FillSection as fill } from "./sections/FillSection";
 export { StrokeSection as stroke } from "./sections/StrokeSection";
 export { EffectsSection as effects } from "./sections/EffectsSection";
-export { AnimationSection as animation } from "./sections/AnimationSection";
 export { DataSection as data } from "./sections/DataSection";
 export { LogicSection as logic } from "./sections/LogicSection";
 export { AccessibilitySection as accessibility } from "./sections/AccessibilitySection";
@@ -66,7 +64,6 @@ import { TypographySection } from "./sections/TypographySection";
 import { FillSection } from "./sections/FillSection";
 import { StrokeSection } from "./sections/StrokeSection";
 import { EffectsSection } from "./sections/EffectsSection";
-import { AnimationSection } from "./sections/AnimationSection";
 import { DataSection } from "./sections/DataSection";
 import { LogicSection } from "./sections/LogicSection";
 import { AccessibilitySection } from "./sections/AccessibilitySection";
@@ -83,7 +80,6 @@ export const SECTION_COMPONENTS: Record<string, React.ComponentType<SectionCompo
   fill: FillSection,
   stroke: StrokeSection,
   effects: EffectsSection,
-  animation: AnimationSection,
   data: DataSection,
   logic: LogicSection,
   accessibility: AccessibilitySection,

@@ -138,6 +138,7 @@ export const transportStore = createStore<TransportState>(() => ({ ...DEFAULT_TR
 
 export const getTransport = (): TransportState => transportStore.getState();
 export const subscribeTransport = (listener: (state: TransportState, prev: TransportState) => void): (() => void) => transportStore.subscribe(listener);
+let readMotionEnd: () => number = () => 0;
 const patch = (next: Partial<TransportState>) => transportStore.setState(next);
 
 export const transport = {
@@ -178,7 +179,16 @@ export const transport = {
     patch({ playing: false });
   },
 
+  /** How to learn when the last animation is over, in seconds (Infinity while something loops). The document's side sets it. */
+  setMotionEnd(read: () => number): void {
+    readMotionEnd = read;
+  },
+
+  /** The person's Play button. With every animation already over there would be nothing to see, so it starts from the beginning. */
   togglePlay(): void {
+    const s = getTransport();
+    const motionEnd = s.playing ? 0 : readMotionEnd();
+    if (s.rate >= 0 && motionEnd > 0 && s.time >= motionEnd && s.time > s.workArea.start && motionEnd > s.workArea.start) patch({ time: s.workArea.start });
     if (getTransport().playing) transport.pause();
     else transport.play();
   },

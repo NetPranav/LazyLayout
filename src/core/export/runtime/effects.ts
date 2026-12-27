@@ -46,13 +46,16 @@ export function markEffects(trees: readonly ENode[], live: readonly LiveMatte[])
 const HALFTONE = `
   /* Halftone: the dots open round the pointer, trail it a little, and close when it leaves the layer. */
   var pointer = null, spots = {};
-  addEventListener("pointermove", function (e) { pointer = { x: e.clientX, y: e.clientY }; }, { passive: true });
-  document.documentElement.addEventListener("pointerleave", function () { pointer = null; });
+  addEventListener("pointermove", function (e) { pointer = { x: e.clientX, y: e.clientY }; wake(); }, { passive: true });
+  document.documentElement.addEventListener("pointerleave", function () { pointer = null; wake(); });
+  addEventListener("scroll", function () { wake(); }, { passive: true });
   function set(el, name, value) {
     var text = String(Math.round(value * 100) / 100);
     if (el.getAttribute(name) !== text) el.setAttribute(name, text);
   }
+  /* returns whether a spot is still on its way */
   function halftone() {
+    var moving = false;
     document.querySelectorAll("feImage[data-ll-halftone]").forEach(function (image) {
       var id = image.getAttribute("data-ll-halftone"), filter = image.parentElement;
       var blend = filter.querySelector("feComposite[data-ll-halftone-k]");
@@ -66,18 +69,21 @@ const HALFTONE = `
         if (x > -reach / 2 && y > -reach / 2 && x < w + reach / 2 && y < h + reach / 2) {
           target = 1;
           if (spot.on < 0.01) { spot.x = x; spot.y = y; }
+          if (Math.abs(x - spot.x) + Math.abs(y - spot.y) > 0.01) moving = true;
           spot.x += (x - spot.x) * 0.22;
           spot.y += (y - spot.y) * 0.22;
         }
       }
       spot.on += (target - spot.on) * 0.12;
       if (target === 0 && spot.on < 0.005) spot.on = 0;
+      if (Math.abs(target - spot.on) > 0.001) moving = true;
       set(image, "x", spot.x - reach);
       set(image, "y", spot.y - reach);
       set(image, "width", reach * 2);
       set(image, "height", reach * 2);
       set(blend, "k3", -k * spot.on);
     });
+    return moving;
   }`;
 
 const LENS = `
@@ -94,7 +100,8 @@ const LENS = `
       var ks = source.offsetWidth ? s.width / source.offsetWidth : 1;
       var cx = l.left + l.width / 2, cy = l.top + l.height / 2;
       copy.style.transformOrigin = "0 0";
-      copy.style.transform = "translate(" + round((cx - b.left + m * (s.left - cx)) / (kx || 1), 100) + "px, " + round((cy - b.top + m * (s.top - cy)) / (ky || 1), 100) + "px) scale(" + round((m * ks) / (kx || 1), 10000) + ", " + round((m * ks) / (ky || 1), 10000) + ")";
+      var next = "translate(" + round((cx - b.left + m * (s.left - cx)) / (kx || 1), 100) + "px, " + round((cy - b.top + m * (s.top - cy)) / (ky || 1), 100) + "px) scale(" + round((m * ks) / (kx || 1), 10000) + ", " + round((m * ks) / (ky || 1), 10000) + ")";
+      if (copy.getAttribute("data-at") !== next) { copy.setAttribute("data-at", next); copy.style.transform = next; }
     });
   }`;
 
@@ -135,12 +142,18 @@ const MASKS = `
 /** The script, with only the effects the site uses; null when it uses none. */
 export function buildEffectsSource(uses: PageEffects | undefined): string | null {
   if (!uses || (!uses.halftone && !uses.lens && uses.mattes.length === 0)) return null;
+  const follows = uses.lens || uses.mattes.length > 0;
   return `/* Effects that follow the pointer or the page, exported from LazyLayout. This file stands alone: it imports nothing. */
 (function () {${uses.halftone ? HALFTONE : ""}${uses.lens ? LENS : ""}${uses.mattes.length > 0 ? `\n  var MASKS = ${JSON.stringify(uses.mattes)};${MASKS}` : ""}
-  (function frame() {
-    ${[uses.halftone ? "halftone();" : "", uses.lens ? "lenses();" : "", uses.mattes.length > 0 ? "masks();" : ""].filter(Boolean).join("\n    ")}
-    requestAnimationFrame(frame);
-  })();
+  /* ${follows ? "a lens or a mask follows whatever moves on the page, so it looks every frame (a hidden tab has none)" : "asleep until the pointer moves"} */
+  var awake = false;
+  function wake() { if (!awake) { awake = true; requestAnimationFrame(frame); } }
+  function frame() {
+    var moving = ${follows};
+    ${[uses.halftone ? "if (halftone()) moving = true;" : "", uses.lens ? "lenses();" : "", uses.mattes.length > 0 ? "masks();" : ""].filter(Boolean).join("\n    ")}
+    if (moving) requestAnimationFrame(frame); else awake = false;
+  }
+  wake();
 })();
 `;
 }

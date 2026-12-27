@@ -32,7 +32,7 @@ export const Button: React.FC<ArchetypeRenderProps> = ({ layer, resolved, ctx, n
         border: "none",
         borderRadius: px(resolved.num("appearance.radius", 8)),
         cursor: disabled ? "not-allowed" : "pointer",
-        opacity: disabled ? 0.6 : undefined,
+        ...(disabled ? { opacity: 0.6 * resolved.num("appearance.opacity", 1) } : {}),
         font: "inherit",
         fontFamily: "inherit",
       }}

@@ -73,7 +73,14 @@ export async function openBlankEditor(page: Page) {
 export async function openMotionInteractions(page: Page) {
   const workspace = page.getByRole("tab", { name: "Motion", exact: true });
   if ((await workspace.getAttribute("aria-selected")) !== "true") await workspace.click();
-  await page.getByTestId("right-panel").getByRole("tab", { name: "Interactions", exact: true }).click();
+  await page.getByTestId("right-panel").getByRole("tab", { name: "Animate", exact: true }).click();
+}
+
+/** The clip and keyframe settings of the selected layer: Motion's second tab. */
+export async function openFineTune(page: Page) {
+  const workspace = page.getByRole("tab", { name: "Motion", exact: true });
+  if ((await workspace.getAttribute("aria-selected")) !== "true") await workspace.click();
+  await page.getByTestId("right-panel").getByRole("tab", { name: "Fine-tune", exact: true }).click();
 }
 
 export async function openSequencer(page: Page) {

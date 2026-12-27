@@ -84,6 +84,7 @@ export const RightPanelFrame: React.FC<RightPanelFrameProps> = ({
   designSections = DEFAULT_DESIGN_SECTIONS,
   motionRows = DEFAULT_MOTION_ROWS,
   codeRows = DEFAULT_CODE_ROWS,
+  designFooter,
   workspaceTabs,
   children,
   className = "",
@@ -213,6 +214,7 @@ export const RightPanelFrame: React.FC<RightPanelFrameProps> = ({
                     {sec.children}
                   </RightPanelSection>
                 ))}
+                {designFooter}
               </div>
             ) : mode === "motion" ? (
               <div id={motionContainerId} className="ll:flex ll:flex-col ll:min-w-0">

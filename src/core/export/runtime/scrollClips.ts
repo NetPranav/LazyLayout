@@ -100,26 +100,32 @@ const SCRIPT = String.raw`
   }
   function measure() {
     vh = window.innerHeight;
+    /* every layer at rest first: one inside a pinned or moving layer would be measured where that one has taken it */
+    var kept = [];
     items.forEach(function (it) {
       if (!it.el) it.el = document.querySelector('[data-ll-scroll="' + it.c.layer + '"]');
-      var el = it.el; if (!el) return;
-      var keep = [el.style.translate, el.style.rotate, el.style.scale];
-      el.style.translate = ""; el.style.rotate = ""; el.style.scale = "";
-      var r = el.getBoundingClientRect();
+      var st = it.el && it.el.style; if (!st) return;
+      kept.push([st, st.translate, st.rotate, st.scale]);
+      st.translate = ""; st.rotate = ""; st.scale = "";
+    });
+    items.forEach(function (it) {
+      if (!it.el) return;
+      var r = it.el.getBoundingClientRect();
       it.top = r.top + window.scrollY; it.h = r.height;
-      el.style.translate = keep[0]; el.style.rotate = keep[1]; el.style.scale = keep[2];
       it.from = scrollAt(pos(it.c.start), it.top, it.h, vh); it.to = scrollAt(pos(it.c.end), it.top, it.h, vh);
     });
+    /* backwards: a layer with two clips was kept twice, and the first time holds its own values */
+    kept.reverse().forEach(function (k) { k[0].translate = k[1]; k[0].rotate = k[2]; k[0].scale = k[3]; });
   }
   function progress(it, y) { var span = it.to - it.from; return span > 0 ? Math.min(1, Math.max(0, (y - it.from) / span)) : (y >= it.from ? 1 : 0); }
-  var last = performance.now(), waited = 0;
+  var last = performance.now(), awake = false, lastY = NaN;
   function frame(now) {
     var dt = Math.min(0.1, (now - last) / 1000); last = now;
     var y = window.scrollY;
     /* in an app the pages come and go: a layer that has left is looked for again, and starts over */
-    var missing = false;
+    var missing = false, moving = y !== lastY; lastY = y;
     items.forEach(function (it) { if (it.el && it.el.isConnected === false) { it.el = null; it.entered = false; it.last = null; } if (!it.el) missing = true; });
-    if (missing && ++waited % 10 === 0 && items.some(function (it) { return !it.el && document.querySelector('[data-ll-scroll="' + it.c.layer + '"]'); })) measure();
+    if (missing && items.some(function (it) { return !it.el && document.querySelector('[data-ll-scroll="' + it.c.layer + '"]'); })) { measure(); moving = true; }
     items.forEach(function (it) {
       if (!it.el) return;
       var p = progress(it, y), pin = 0;
@@ -129,20 +135,29 @@ const SCRIPT = String.raw`
         var s = it.c.smoothing; it.target = p;
         it.shown = s > 0 ? it.shown + (p - it.shown) * (1 - Math.exp(-dt / s)) : p;
         if (Math.abs(p - it.shown) < 1e-4) it.shown = p;
+        if (it.shown !== p) moving = true;
         apply(it, it.shown, pin);
       } else {
         if (it.last === null) it.last = p;
         if (!it.entered && p > 0) { it.entered = true; it.startedAt = now; }
         it.last = p;
         var t = !it.entered ? 0 : reduce ? 1 : Math.min(1, (now - it.startedAt) / 1000 / it.c.duration);
+        if (it.entered && t < 1) moving = true;
         apply(it, t, pin);
       }
     });
-    requestAnimationFrame(frame);
+    /* nothing left to move: sleep until the page scrolls, changes size or gets new elements */
+    if (moving) requestAnimationFrame(frame); else awake = false;
   }
-  function start() { measure(); requestAnimationFrame(frame); }
-  window.addEventListener("resize", measure);
-  window.addEventListener("load", measure);
+  function wake() { if (awake) return; awake = true; last = performance.now(); requestAnimationFrame(frame); }
+  function again() { measure(); lastY = NaN; wake(); }
+  function start() {
+    again();
+    window.addEventListener("scroll", wake, { passive: true });
+    if (window.ResizeObserver) new ResizeObserver(again).observe(document.body);
+    if (window.MutationObserver) new MutationObserver(wake).observe(document.body, { childList: true, subtree: true });
+  }
+  window.addEventListener("resize", again);
   if (document.readyState === "complete") start(); else window.addEventListener("load", start);
 })();
 `;

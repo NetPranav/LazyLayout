@@ -297,8 +297,23 @@ export function layerBoxStyle(layer: Layer, resolved: ResolvedProps, ctx: Render
     }
   }
   // Style code (D3): declarations written by hand come last, so they win over the controls they overlap.
+  return withStyleCode(style, resolved);
+}
+
+/**
+ * `style` with the layer's Style code last, so what was typed always wins. `layerBoxStyle` ends with it, and an archetype that
+ * writes more of its own after the box (a text's typography, a frame's layout) ends with it again. Each declaration is taken out
+ * and put back at the end: a property that keeps its old place would let a later longhand (`background-color`) undo a shorthand
+ * that was typed (`background`).
+ */
+export function withStyleCode(style: CSSProperties, resolved: ResolvedProps): CSSProperties {
   const custom = customDeclarationsOf(resolved.get(CUSTOM_STYLE_PATH));
-  if (custom.length > 0) Object.assign(style, declarationsToStyle(custom));
+  if (custom.length === 0) return style;
+  const out = style as Record<string, unknown>;
+  for (const [key, value] of Object.entries(declarationsToStyle(custom))) {
+    delete out[key];
+    out[key] = value;
+  }
   return style;
 }
 

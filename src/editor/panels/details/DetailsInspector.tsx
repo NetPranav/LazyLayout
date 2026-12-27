@@ -23,13 +23,12 @@ import { Object3DSection } from "./sections/Object3DSection";
 import { FillSection } from "./sections/FillSection";
 import { StrokeSection } from "./sections/StrokeSection";
 import { EffectsSection } from "./sections/EffectsSection";
-import { AnimationSection } from "./sections/AnimationSection";
 import { DataSection } from "./sections/DataSection";
 import { LogicSection } from "./sections/LogicSection";
 import { AccessibilitySection } from "./sections/AccessibilitySection";
+import { BehaviourCodeSection, SvgCodeSection } from "./sections/CodeBoxSection";
 import { StyleCodeSection } from "./sections/StyleCodeSection";
 import { DrivenBySection } from "./sections/DrivenBySection";
-import { InteractionPresets } from "@/editor/components/InteractionPresets";
 import { LayerStatesSection } from "./sections/LayerStatesSection";
 import { SequenceSection } from "./sections/SequenceSection";
 import { TextMotionSection } from "./sections/TextMotionSection";
@@ -78,6 +77,8 @@ import type { DesignSectionConfig } from "@/editor/shell/right-panel/types";
 import { RightPanelSection } from "@/editor/shell/right-panel/RightPanelSection";
 import { ColorToolsSection } from "./sections/ColorToolsSection";
 import { SpaceSection } from "./sections/SpaceSection";
+import { AddSection } from "./AddSection";
+import { splitByUse, useSectionUse } from "./sectionUse";
 import { spaceOf } from "@/core/editing/spaceOps";
 import { TextPathSection } from "./sections/TextPathSection";
 import { TypeDetailsSection } from "./sections/TypeDetailsSection";
@@ -93,7 +94,6 @@ type AddRef = { current?: () => void };
 const fillAddRef: AddRef = {};
 const strokeAddRef: AddRef = {};
 const effectsAddRef: AddRef = {};
-const animAddRef: AddRef = {};
 const dataAddRef: AddRef = {};
 const logicAddRef: AddRef = {};
 const a11yAddRef: AddRef = {};
@@ -195,11 +195,6 @@ function getInspectorSections(
       children: <LayoutSection {...sectionProps} isFrame={isFrame} />,
       moreContent: <LayoutOptions {...sectionProps} isFrame={isFrame} />,
     },
-    ...(!inspector.isMulti && inspector.primaryLayer ? [{
-      id: "interaction-presets",
-      title: "Add interaction",
-      children: <InteractionPresets key={inspector.primaryLayer.id} layer={inspector.primaryLayer} />,
-    }] : []),
     {
       id: "appearance",
       title: "Appearance",
@@ -525,6 +520,12 @@ function getInspectorSections(
       title: "Style code",
       children: <StyleCodeSection {...sectionProps} />,
     },
+    ...(archetype === "svgGroup" ? [{ id: "svg-code", title: "SVG code", children: <SvgCodeSection {...sectionProps} /> }] : []),
+    {
+      id: "behaviour-code",
+      title: "Behaviour code",
+      children: <BehaviourCodeSection {...sectionProps} />,
+    },
     {
       id: "accessibility",
       title: "Accessibility",
@@ -542,7 +543,6 @@ function getInspectorSections(
  */
 const MOTION_SECTION_TITLES = new Map([
   ["link", "Link to a page"],
-  ["interaction-presets", "Add interaction"],
   ["layer-states", "Hover, press & focus"],
   ["states", "Button states"],
   ["transition", "State & layout transitions"],
@@ -599,16 +599,10 @@ export function getInspectorExtraSections(
   };
   if (kind === "animation") {
     return [
-      {
-        id: "animation",
-        title: "Animation",
-        onAdd: () => animAddRef.current?.(),
-        children: <AnimationSection {...sectionProps} onAddAnimationRef={animAddRef} />,
-      },
       // Phase 88: how the animation plays at the breakpoint being viewed
       { id: "motion-at", title: "Motion at this size", children: <MotionAtSection {...sectionProps} /> },
       { id: "motion-safety", title: "Motion safety", children: <MotionSafetySection {...sectionProps} /> },
-      { id: "motion-library", title: "Motion library", children: <MotionLibrarySection {...sectionProps} /> },
+      { id: "motion-library", title: "Effects library", children: <MotionLibrarySection {...sectionProps} /> },
 
     ];
   }
@@ -632,14 +626,17 @@ export function getInspectorExtraSections(
 export const InspectorExtras: React.FC<{ kind: "animation" | "data-logic" }> = ({ kind }) => {
   const inspector = useSelectionInspector();
   const sections = getInspectorExtraSections(inspector, kind);
+  const use = useSectionUse();
   if (sections.length === 0) return null;
+  const { shown, waiting } = splitByUse(sections, inspector.selectedIds, use);
   return (
     <div className="ll:flex ll:flex-col ll:w-full ll:border-t ll:border-border" data-testid={`inspector-extras-${kind}`}>
-      {sections.map((sec) => (
+      {shown.map((sec) => (
         <RightPanelSection key={sec.id} id={sec.id} title={sec.title} onAdd={sec.onAdd}>
           {sec.children}
         </RightPanelSection>
       ))}
+      {kind === "animation" && <AddSection layerId={inspector.selectedId} waiting={waiting} />}
     </div>
   );
 };

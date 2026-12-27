@@ -738,22 +738,6 @@ export const LayerInspector: React.FC<LayerInspectorProps> = ({ layer, className
             </button>
           )}
 
-          {/* Quick Presets */}
-          <div className="ll:flex ll:flex-col ll:gap-1 ll:mt-2">
-            <span className="ll:text-micro ll:font-medium ll:text-muted">Presets</span>
-            <div className="ll:grid ll:grid-cols-2 ll:gap-1">
-              {["Fade in", "Slide up", "Pop", "Stagger"].map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  onClick={() => motionActions.applyPreset(layer.id, p)}
-                  className="ll:h-7 ll:px-2 ll:border ll:border-border ll:rounded-sm ll:text-micro ll:font-medium ll:text-secondary ll:hover:bg-surface-bar ll:hover:text-primary ll:transition-colors"
-                >
-                  {p}
-                </button>
-              ))}
-            </div>
-          </div>
         </div>
       </section>
     </div>

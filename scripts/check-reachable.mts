@@ -2,7 +2,7 @@
  * `npm run check:reachable`: new code must be reachable from the product, not only from its own tests.
  *
  * Walks the static imports (`import ... from`, `export ... from`, `import()`) from every real entry point:
- * the app routes under `src/app/**` (page, layout, route), the `bin/` CLIs, and the export-runtime build script.
+ * the app routes under `src/app/**` (page, layout, route, and the metadata files Next.js finds by name), the `bin/` CLIs, and the export-runtime build script.
  * Lab routes (`/editor/*-lab`, the render gallery) count as reachable too, but are listed separately.
  *
  * Every non-test `.ts`/`.tsx` file under `src/` that no entry point reaches is "unwired". Code that was unwired on
@@ -62,7 +62,8 @@ function depsOf(file: string): Set<string> {
   return out;
 }
 
-const routes = all.filter((f) => /\/src\/app\/.*(page|layout|route)\.tsx?$/.test(f));
+// Next.js finds these files by name; nothing imports them.
+const routes = all.filter((f) => /\/src\/app\/.*(page|layout|route|robots|sitemap|manifest|opengraph-image)\.tsx?$/.test(f));
 const isLab = (f: string) =>
   /\/src\/app\/editor\/(canvas-lab|components-lab|gpu-lab|interactive-lab|render-gallery|rig-lab|scene3d-lab|stage-lab|surface-lab)\//.test(f);
 const prodEntries = routes.filter((f) => !isLab(f));

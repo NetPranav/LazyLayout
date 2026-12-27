@@ -12,6 +12,7 @@ import { NEXT_PAGE_TRANSITIONS, pageTransitionsModule } from "../runtime/pageTra
 import { assetFamily } from "../../fonts/families";
 import type { AssetEntry } from "../../document/schema";
 import { cssText } from "./css";
+import { groupRules } from "./optimize";
 import { toHtml, toJsx } from "./serialize";
 import { scopeSvelteCss, toSvelteMarkup } from "./serializeSvelte";
 import { toVueTemplate } from "./serializeVue";
@@ -54,6 +55,7 @@ const MIME_EXT: Record<string, string> = {
   "font/ttf": "ttf",
   "font/otf": "otf",
   "application/font-woff2": "woff2",
+  "model/gltf-binary": "glb",
 };
 
 /** The file name an asset has in the export: its hash's start and its type. */
@@ -97,7 +99,14 @@ function fontFaceRules(plan: SitePlan, input: TargetInput, urlOf: (id: string) =
 
 const RESET = `*,\n*::before,\n*::after {\n  box-sizing: border-box;\n}\n\nhtml,\nbody {\n  margin: 0;\n  padding: 0;\n}\n\n.lnk {\n  display: contents;\n  color: inherit;\n  text-decoration: none;\n}\n`;
 
-const pageCss = (p: PagePlan): string => cssText(p.blocks);
+const pageCss = (p: PagePlan): string => cssText(groupRules(p.blocks));
+
+/** The imported fonts the first screen of these pages is written in: fetched with the page, before its stylesheet asks for them. */
+function fontPreloads(pages: readonly PagePlan[], input: TargetInput, names: Map<string, string>, prefix: string, close = " />"): string[] {
+  const wanted = [...new Set(pages.flatMap((p) => p.families ?? []))];
+  const files = wanted.flatMap((family) => input.plan.fonts.uploads.filter((u) => u.family === family && names.has(u.id)));
+  return files.slice(0, 3).map((u) => `<link rel="preload" href="${prefix}${names.get(u.id)}" as="font" type="${u.mime.replace("application/font-", "font/")}" crossorigin${close}`);
+}
 
 const fontLinks = (plan: SitePlan): string =>
   plan.fonts.googleUrl ? `    <link rel="preconnect" href="https://fonts.googleapis.com" />\n    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />\n    <link rel="stylesheet" href="${plan.fonts.googleUrl}" />\n` : "";
@@ -116,7 +125,7 @@ function htmlTarget(input: TargetInput): SiteFile[] {
     const modes = plan.extraModes.length > 0 ? " data-mode=\"light\"" : "";
     out.push({
       path,
-      content: `<!doctype html>\n<html lang="en"${modes}>\n  <head>\n    <meta charset="utf-8" />\n    <meta name="viewport" content="width=device-width, initial-scale=1" />\n    <title>${p.title.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</title>\n${fontLinks(plan)}    <link rel="stylesheet" href="${up || "./"}styles.css" />\n  </head>\n  <body>\n${body}  </body>\n</html>\n`,
+      content: `<!doctype html>\n<html lang="en"${modes}>\n  <head>\n    <meta charset="utf-8" />\n    <meta name="viewport" content="width=device-width, initial-scale=1" />\n    <title>${p.title.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</title>\n${fontPreloads([p], input, names, `${up || "./"}assets/`).map((l) => `    ${l}\n`).join("")}${fontLinks(plan)}    <link rel="stylesheet" href="${up || "./"}styles.css" />\n  </head>\n  <body>\n${body}  </body>\n</html>\n`,
     });
   }
   const css = [`/* Exported from LazyLayout. One class for each layer; narrower screens and other modes are the @media and [data-mode] rules. */`, fontFaceRules(plan, input, (id) => `assets/${names.get(id)}`), RESET, ...plan.pages.map((p) => `/* ${p.name} (${p.route}) */\n${pageCss(p)}`), plan.motionCss].filter(Boolean).join("\n");
@@ -194,7 +203,7 @@ function componentSource(c: ComponentPlan, input: TargetInput, names: Map<string
 }
 
 function componentCss(c: ComponentPlan, names: Map<string, string>): string {
-  return withAssetPaths(c.variants.map((v) => cssText(v.blocks)).join("\n"), "/assets/", names);
+  return withAssetPaths(c.variants.map((v) => cssText(groupRules(v.blocks))).join("\n"), "/assets/", names);
 }
 
 /** The Vite projects are ES modules (`"type": "module"`), where `module.exports` is an error; the Next project is not. */

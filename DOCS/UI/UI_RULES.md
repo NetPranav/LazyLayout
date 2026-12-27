@@ -75,6 +75,12 @@ Need an off-limits change? List it under "Engine changes requested" in `INTEGRAT
 - **No full checks per task.** A phase is a group of areas in `PARITY.md`. At its end run `npm run typecheck`, `npm run lint`, `npm run build` and `npm run test:e2e`.
 - A phase closes when all four pass. The user reviews it in a batch.
 
+## 9b. One door for motion (2026-12-25, ROADMAP Law 26)
+
+- Making a layer move starts in the Animate card (`src/editor/panels/animate/AnimateCard.tsx`). A new motion feature is a look, a setting of a look, or a section under "Add more". Never a section that is always open.
+- A new inspector section says in `src/editor/panels/details/sectionUse.ts` which properties mean a layer uses it.
+- A choice that makes something move plays it at once, on the real layer.
+
 ## 10. Handoff (mandatory)
 
 End every worker session with `DOCS/UI/handoffs/YYYY-MM-DD-HHMM-<short-name>.md` from `TEMPLATE.md`. No handoff, no pass.

@@ -4,7 +4,7 @@
  * the whole-page line counts what is left.
  */
 import { test, expect, type Page } from "@playwright/test";
-import { openEditor } from "./support/editor";
+import { openEditor, openFineTune } from "./support/editor";
 
 type Win = {
   __LL_TEST__: boolean;
@@ -28,6 +28,7 @@ test("Phase 93: motion safety lists a strobing endless loop and fixes it", async
     return layerId;
   });
   await page.evaluate((i) => (window as unknown as Win).__LL_SELECT__(i), id);
+  await openFineTune(page);
   const section = page.locator('[data-section="motion-safety"]');
   await section.scrollIntoViewIfNeeded();
   await expect(section.getByRole("status", { name: "Motion safety", exact: true })).toContainText("2 problems");

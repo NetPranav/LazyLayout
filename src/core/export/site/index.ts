@@ -15,9 +15,11 @@ import { toSvelteMarkup } from "./serializeSvelte";
 import { toVueTemplate } from "./serializeVue";
 import { buildDriversExport } from "../runtime/drivers";
 import { buildScrollClipsSource, exportableScrollClips } from "../runtime/scrollClips";
+import { buildTextMotionSource } from "../runtime/textMotion";
 import { buildSmoothScrollSource } from "../runtime/smoothScroll";
 import { buildVariantsSource } from "../runtime/variants";
 import { buildEffectsSource } from "../runtime/effects";
+import { buildBehaviourSource, type BehaviourPlan } from "../runtime/behaviour";
 import { pageTransitionsScript } from "../runtime/pageTransitions";
 import { chosenPages } from "./plan";
 
@@ -30,6 +32,8 @@ export interface SiteExportOptions {
   projectName?: string;
   /** The bytes of an imported file by its id; null when it is missing. */
   readAsset?: (id: string) => Promise<AssetBytes | null>;
+  /** The 3D runtime's source (`public/runtime/scene3d.js`), asked for only when a page's behaviour code uses 3D. */
+  readRuntime?: () => Promise<string | null>;
   /** The project's loading pages (see `PlanOptions.loading`). Only the Next.js target writes them, as `loading.tsx`. */
   loading?: { rootId: string; toRootId: string | null }[];
   /** Write a grid of identical plain dots as one element (default true); false draws every dot, for a test to compare the two. */
@@ -76,7 +80,10 @@ function linkScript(files: SiteFile[], target: Target, name: string, source: str
       const up = "../".repeat(f.path.split("/").length - 1);
       f.content = inHead ? f.content.replace("</head>", `  <script src="${up}${name}"></script>\n  </head>`) : f.content.replace("</body>", `    <script src="${up}${name}" defer></script>\n  </body>`);
     } else if (target === "next" && f.path === "app/layout.tsx") {
-      f.content = f.content.replace("<body>{children}</body>", "<body>\n        {children}\n      </body>").replace("</body>", `  <script src="/${name}" defer />\n      </body>`);
+      // `next/script` starts it once React has taken the page over: a script that changes an element before that makes React
+      // draw the page again from nothing, and the script is left holding elements that are gone
+      if (!f.content.includes('from "next/script"')) f.content = `import Script from "next/script";\n${f.content}`;
+      f.content = f.content.replace("<body>{children}</body>", "<body>\n        {children}\n      </body>").replace("</body>", `  <Script src="/${name}" />\n      </body>`);
     } else if (target !== "html" && target !== "next" && f.path === "index.html") {
       f.content = f.content.replace("</body>", `    <script src="/${name}" defer></script>\n  </body>`);
     }
@@ -90,6 +97,8 @@ function finalizeSiteExport(
   plan: SitePlan,
   warnings: string[],
   assets: Map<string, AssetBytes>,
+  behaviour: BehaviourPlan,
+  runtime3d: string | null,
 ): SiteExport {
   const drivers = buildDriversExport(doc);
   const scroll = exportableScrollClips(doc);
@@ -105,6 +114,7 @@ function finalizeSiteExport(
   // Drivers (Design track D4): a standalone script with only the operators the project uses. It finds its layers by `data-ll`
   // each frame, so it also works for elements a framework draws after it has loaded.
   if (drivers.source) addScript("lazylayout-drivers.js", drivers.source);
+  if (plan.textMotion?.length) addScript("lazylayout-text.js", buildTextMotionSource(plan.textMotion));
   // Scroll animations (Design track D11): one script for the clips that scrub, reveal or pin
   if (scroll.clips.length > 0) addScript("lazylayout-scroll.js", buildScrollClipsSource(scroll.clips));
   // Smooth scrolling (Design track D14): one small script for the site, when a page frame asks for it
@@ -118,6 +128,13 @@ function finalizeSiteExport(
   // The pointer halftone and lenses
   const effects = buildEffectsSource(plan.effects);
   if (effects) addScript("lazylayout-effects.js", effects);
+  // Behaviour code: the scripts written for layers, last, so everything the others set up is there
+  const code = buildBehaviourSource(behaviour, (entry) => `assets/${assetFileName(entry.id, entry.mime)}`);
+  if (code) addScript("lazylayout-code.js", code);
+  if (behaviour.three) {
+    if (runtime3d) files.push({ path: options.target === "html" ? "lazylayout-3d.js" : "public/lazylayout-3d.js", content: runtime3d });
+    else warnings.push("The 3D runtime (lazylayout-3d.js) could not be read and is missing from this export.");
+  }
   // Page transitions: a framework app has them in its own code (`targets.ts`), a plain site in a script of the head
   if (options.target === "html" && plan.transitions) addScript("lazylayout-pages.js", pageTransitionsScript(plan.transitions), true);
   // Phase 130: stock photos' credits, as their licences ask (Phase 126 kept them with each photo)
@@ -134,12 +151,13 @@ function finalizeSiteExport(
 export async function buildSiteExport(doc: MotionDocument, options: SiteExportOptions): Promise<SiteExport> {
   const { styling, plan, warnings } = prepareSiteExport(doc, options);
   const assets = new Map<string, AssetBytes>();
+  const behaviour = plan.behaviour;
   for (const id of plan.assets) {
     const bytes = options.readAsset ? await options.readAsset(id) : null;
     if (bytes) assets.set(id, bytes);
     else warnings.push(`A picture or font (${id.slice(0, 8)}) is missing from this browser's asset store and was left out.`);
   }
-  return finalizeSiteExport(doc, options, styling, plan, warnings, assets);
+  return finalizeSiteExport(doc, options, styling, plan, warnings, assets, behaviour, behaviour.three && options.readRuntime ? await options.readRuntime() : null);
 }
 
 /** Synchronous site export for live Code mode preview; resolves asset filenames from `doc.assets` metadata when raw bytes aren't preloaded. */
@@ -156,7 +174,7 @@ export function buildSiteExportSync(doc: MotionDocument, options: SiteExportSync
       warnings.push(`A picture or font (${id.slice(0, 8)}) is missing from this browser's asset store and was left out.`);
     }
   }
-  const site = finalizeSiteExport(doc, options, styling, plan, warnings, assets);
+  const site = finalizeSiteExport(doc, options, styling, plan, warnings, assets, plan.behaviour, "/* The 3D runtime: three.js with the parts a page uses. The downloaded site has it whole. */\n");
   return { ...site, layerLines: options.layerLines ? takeLayerLines(site.files) : {} };
 }
 

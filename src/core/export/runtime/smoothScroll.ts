@@ -22,7 +22,7 @@ export function buildSmoothScrollSource(options: SmoothScrollOptions): string {
 (function () {
   if (typeof window === "undefined") return;
   if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return; /* the page scrolls as the browser does */
-  var TAU = ${JSON.stringify(Math.round(tau * 1000) / 1000)};
+  var TAU = ${JSON.stringify(Math.round(tau * 1e4) / 1e4)};
   var y = window.scrollY, target = y, last = 0, running = false, written = y;
   function max() { return Math.max(0, document.documentElement.scrollHeight - window.innerHeight); }
   function inner(el) {

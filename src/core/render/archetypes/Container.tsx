@@ -1,5 +1,5 @@
 import React from "react";
-import { layerBoxStyle, px } from "../geometry";
+import { layerBoxStyle, px, withStyleCode } from "../geometry";
 import { a11yAttrs } from "../a11y";
 import type { ArchetypeRenderProps } from "../types";
 import { useFillStyle } from "../paintStyle";
@@ -103,7 +103,7 @@ const FlexContainer: React.FC<ArchetypeRenderProps> = ({ layer, resolved, ctx, c
       role={layer.archetype === "form" ? "form" : undefined}
       {...a11yAttrs(resolved)}
       data-frame-kind={kind !== "frame" ? kind : undefined}
-      style={{
+      style={withStyleCode({
         ...layerBoxStyle(layer, resolved, ctx, { bands: true }),
         display,
         flexDirection: direction,
@@ -132,7 +132,7 @@ const FlexContainer: React.FC<ArchetypeRenderProps> = ({ layer, resolved, ctx, c
         borderRadius: px(resolved.num("appearance.radius", 0)),
         ...border,
         ...(surface ? { background: "transparent", backgroundImage: "none", isolation: "isolate" as const } : {}),
-      }}
+      }, resolved)}
     >
       {surface ? (
         <SurfaceView

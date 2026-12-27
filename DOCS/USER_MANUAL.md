@@ -418,6 +418,22 @@ When you enter Motion mode, the **Layer Timeline drawer** automatically slides u
 
 ---
 
+### The quick way: Animate
+
+You don't need the timeline to make something move. Select a layer in **Design** and use **Animate**, the first card in the right panel (or the **Animate** button under the canvas):
+
+1. **When:** Appears, Hover, Press, Scroll, Pointer or Always.
+2. **Which look:** rest the pointer on a look to see it on your layer, click to keep it. A layer has one look for each moment; choosing another replaces it.
+3. **How much:** Time, Strength, Feel and Delay. It plays again after every change.
+
+- **Several layers:** select them all and choose a look. **One by one** sets the gap between them.
+- **Text** can come in as a whole, by **Words** or by **Letters**.
+- **Show me…:** drag the layer, or use the sliders, to show where it starts (or how it looks on hover), then press **Done, play it**. Your design stays as it was.
+- **Or say it:** type "lift on hover, bouncy".
+- **Fine-tune** opens the same animation on the timeline.
+
+The panel shows only the sections a layer uses. **Add more** has the rest, and **Always show everything** brings back the full panel. To start from something that already moves, choose a finished piece on the **Projects** page.
+
 ### Step-by-Step Tutorial: Creating Your First Animation
 Follow these exact steps to create a smooth entrance animation for a heading:
 

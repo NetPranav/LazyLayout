@@ -19,6 +19,13 @@ import { useCollabStore } from "@/core/store/useCollabStore";
 import type { CollabUser } from "@/editor/components/AvatarStack";
 import { useProjectFiles } from "@/legacy-editor/shell/hooks/useProjectFiles";
 import { useProjectLock } from "@/legacy-editor/shell/hooks/useProjectLock";
+import { afterDraw } from "./afterDraw";
+import { defineCommand } from "@/core/commands";
+import { getDocument } from "@/core/store/documentState";
+import { registerLayerMeasurer } from "@/core/animate/animateOps";
+import { registerAnimateCommands } from "@/core/animate/animateCommands";
+import { bindingsOf } from "@/core/bindings/bindingCommands";
+import { measureStageLayer } from "@/editor/components/measureStageLayer";
 import { useShellCommands } from "@/legacy-editor/shell/hooks/useShellCommands";
 import { projectSession } from "@/core/storage/ProjectSession";
 import { isUntouchedSeed, seedPrototypeDocument, upgradeSavedProject } from "./prototypeDocument";
@@ -323,6 +330,27 @@ export function EditorShell({
     },
   });
 
+  // Animate (Front door track, FD1): the button on the canvas opens the card, whatever is folded away
+  useEffect(() => {
+    registerLayerMeasurer((id) => measureStageLayer(id, getDocument().layers[id], bindingsOf(id)));
+    const offLooks = registerAnimateCommands();
+    const offOpen = defineCommand({
+      id: "animate.open",
+      title: "Animate the Selection",
+      category: "Animate",
+      run: () => {
+        setAiPanelOpen(false);
+        togglePanel("rc", true);
+        afterDraw(() => {
+          const card = document.querySelector<HTMLElement>('[data-section-id="animate"]');
+          card?.scrollIntoView({ block: "start" });
+          card?.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
+        });
+      },
+    });
+    return () => { registerLayerMeasurer(null); offLooks(); offOpen(); };
+  }, [togglePanel]);
+
   // Real collaborator presence resolution
   const connectedPeers = useCollabStore((s) => s.connectedPeers);
   const localUser = useCollabStore((s) => s.localUser);
@@ -584,9 +612,6 @@ export function EditorShell({
             isRightCollapsed={actions.isRightCollapsed}
             onToggleLeftPanel={() => actions.togglePanel("lc")}
             onToggleRightPanel={() => actions.togglePanel("rc")}
-            onPreview={() =>
-              actions.setMode(actions.mode === "design" ? "motion" : "design")
-            }
             onRunCode={() => {
               if (actions.mode !== "code") {
                 actions.setMode("code");
