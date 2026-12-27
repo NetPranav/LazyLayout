@@ -159,7 +159,8 @@ test.describe("Phase 49: static export looks like the canvas", () => {
         if (!r || r.w === 0 || r.h === 0) continue; // hidden at this width (or drawn as nothing)
         checked++;
         const d = differing(a, b, r);
-        if (d.n / d.area > 0.005) failures.push(`${w}px: ${id} differs in ${((100 * d.n) / d.area).toFixed(2)}% of its pixels`);
+        // 0.5% of a small button is 4 pixels, which edge smoothing alone can reach on another machine: 16 is the least that counts
+        if (d.n > Math.max(16, d.area * 0.005)) failures.push(`${w}px: ${id} differs in ${((100 * d.n) / d.area).toFixed(2)}% of its pixels`);
       }
       expect(checked, `cases checked at ${w}`).toBeGreaterThan(40);
     }
