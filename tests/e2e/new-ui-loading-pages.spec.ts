@@ -165,6 +165,8 @@ test.describe("loading pages", () => {
     await row(page, "Home").click({ button: "right" });
     await expect(page.getByRole("menuitem", { name: "Delete" }), "the last real page stays").toBeDisabled();
     await page.keyboard.press("Escape");
+    await page.waitForTimeout(600); // longer than a surface takes to fade out
+    await expect(page.getByRole("listbox", { name: "Pages", exact: true }), "Escape closes the menu, not the list behind it").toBeVisible();
     // a loading page is not a page anyone visits on its own: it can always go
     await row(page, "Loading").click({ button: "right" });
     await expect(page.getByRole("menuitem", { name: "Delete" })).toBeEnabled();
